@@ -44,4 +44,4 @@ The Mac app encrypts your key with the system keychain. Everywhere else it is in
 
 ## Reporting a problem
 
-Please report security problems privately. When the source code is public, use private vulnerability reporting on GitHub. Include what you did, what happened and which version you used. Only the newest version gets fixes.
+Please report security problems privately. Use [private vulnerability reporting on GitHub](https://github.com/devdotco/audre-ai/security/advisories/new). Include what you did, what happened and which version you used. Only the newest version gets fixes.

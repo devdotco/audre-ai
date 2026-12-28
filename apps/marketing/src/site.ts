@@ -8,7 +8,7 @@ export const SITE = {
   /** Until this is on, search engines are told to stay away. Set AUDRE_SITE_LIVE=1 when building the public site. */
   live: process.env.AUDRE_SITE_LIVE === '1',
   /** Turn on when the GitHub repository is public. Links to it are hidden before that, because they would not work. */
-  sourcePublic: false,
+  sourcePublic: true,
   sourceUrl: 'https://github.com/devdotco/audre-ai',
   /** The preview shows the download link before launch. The public site shows it only once it works for everyone. */
   get sourceLink(): boolean { return this.sourcePublic || !this.live },

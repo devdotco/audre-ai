@@ -21,9 +21,11 @@ When there is a download, it will be here, with a checksum so you can verify it.
 
 ## Running it from source
 
-These steps need a copy of the source code and [Node.js 24](https://nodejs.org) or later.
+You need [Git](https://git-scm.com) and [Node.js 24](https://nodejs.org) or later.
 
 ```
+git clone https://github.com/devdotco/audre-ai
+cd audre-ai
 corepack enable
 pnpm install
 pnpm build

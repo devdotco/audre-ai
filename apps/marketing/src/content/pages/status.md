@@ -11,7 +11,7 @@ group: resources
 | Opening EPUB, PDF, Word, HTML, Markdown and text | Automatic tests on Mac, Windows and Linux |
 | Listening, resuming, notes and search | Browser tests with the real voice, on Mac and Linux |
 | Reading with no internet | Tests on a Mac with outgoing traffic blocked |
-| Audiobook export | Two chapters, 21 minutes, with correct chapter marks |
+| Audiobook export | All of *Alice’s Adventures in Wonderland*: 2 hours 13 minutes, with 12 chapter marks and no long silences |
 | Nothing skipped or repeated | Five minutes written down by a separate program and compared |
 | The Mac app | Tested on Apple silicon, unsigned |
 | MCP server | Automatic tests, and one session with Claude Code |
@@ -20,7 +20,7 @@ group: resources
 
 ## Works, but not proven
 
-- **A whole long book.** It has not been narrated and heard from start to finish.
+- **Hearing a whole book.** One has been made, but nobody has listened to it from start to finish.
 - **Voice quality.** So far it has been checked by machines, not by a panel of listeners.
 - **Screen readers.** Nobody has tested Audre with VoiceOver or NVDA yet.
 - **Docker on ARM,** such as a Raspberry Pi.

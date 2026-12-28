@@ -4,7 +4,7 @@
 
 1. **Listen first.** Run `pnpm start` and hear a chapter, in Heart and in Audre. No person has judged the voice yet.
 2. Confirm AGPL-3.0-only with counsel. Nead, LLC holds copyright in Audre's own code. Users' content is settled: Audre claims no rights in it.
-3. Make `github.com/devdotco/audre-ai` public when ready. It is private, so the app's source link does not work for others yet.
+3. Done 2026-12-28: `github.com/devdotco/audre-ai` is public.
 4. Signing certificates for Apple and Windows.
 5. Whether iOS matters enough to replace eSpeak NG. See `docs/LICENSE-AUDIT.md`.
 
@@ -14,7 +14,7 @@
 
 ## To launch the website
 
-1. Make the repository public and set `sourcePublic` in `apps/marketing/src/site.ts`
+1. Done: the repository is public
 2. Do owner decisions 6 and 7
 3. Check the competitor figures again. They were read on 2026-12-28
 4. Build with `AUDRE_SITE_LIVE=1`. Any other build tells search engines to stay away

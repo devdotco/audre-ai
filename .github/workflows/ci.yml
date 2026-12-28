@@ -66,6 +66,25 @@ jobs:
       - uses: actions/checkout@v4
       - run: AUDRE_PASSWORD=correct-horse-battery docker compose up -d --build --wait
       - run: curl -fsS http://localhost:4747/api/v1/health && test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:4747/api/v1/documents)" = 401
+  # Builds the real app on each system and uses it: opens books, plays, quits and starts again.
+  desktop:
+    strategy: { fail-fast: false, matrix: { include: [{ os: ubuntu-latest, app: Audre-linux-x64/Audre, run: xvfb-run -a }, { os: windows-latest, app: Audre-win32-x64/Audre.exe }] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm build && pnpm build:desktop
+      - uses: actions/cache@v4
+        with: { path: .data/ci, key: kokoro-1939ad2a, enableCrossOsArchive: true }
+      - run: pnpm audre model install
+        env: { AUDRE_DATA_DIR: .data/ci }
+      # Ubuntu blocks the sandbox of apps that were not installed as a package.
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: ${{ matrix.run }} node tests/desktop.mjs release/${{ matrix.app }} .data/ci/models/kokoro-v1.0
+        shell: bash
   hosted-docker:
     runs-on: ubuntu-latest
     env: { COMPOSE_FILE: infra/cloud/compose.yaml, AUDRE_ORIGIN: http://localhost:4748, AUDRE_DB_PASSWORD: only-for-this-test, POSTGRES_PASSWORD: only-for-this-test-too, AUDRE_SECRET: only-for-this-test-and-never-anywhere-else }
