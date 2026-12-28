@@ -12,6 +12,8 @@ For people who would rather listen: long reading lists, commutes, tired eyes, dy
 4. The original text is never rewritten. Speech changes affect audio only.
 5. If something is missing or uncertain, the app says so: skipped pages, unsupported scans, sentence-level timing.
 
+6. Audre claims no rights in people's books, notes or audio (owner's decision, 2026-12-28). People are responsible for having the rights to what they import and share.
+
 ## Not doing
 
 DRM removal, paywall bypass, sharing of uploads, voice cloning, training on private files.

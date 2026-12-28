@@ -59,6 +59,13 @@ describe('narrator', () => {
     await narrator.sentence(id, document, sentences[1]!, voice); provider.fail = undefined
     await narrator.sentence(id, document, sentences[0]!, voice); expect(provider.calls).toEqual(['One.', 'Two.', 'One.'])
   })
+  test('asking again right after cancelling works, even while the old work is still stopping', async () => {
+    const { narrator, id, document, sentences, voice, provider } = setup(); provider.delay = 40
+    const stop = new AbortController(), first = narrator.sentence(id, document, sentences[0]!, voice, { signal: stop.signal })
+    await new Promise(r => setTimeout(r, 10)); stop.abort()
+    await expect(first).rejects.toMatchObject({ code: 'cancelled' })
+    await expect(narrator.sentence(id, document, sentences[0]!, voice)).resolves.toBeTruthy()
+  })
   test('long sentences reach the engine whole, in pieces', async () => {
     const long = `${'word '.repeat(40)}end.`, { narrator, id, document, sentences, voice, provider } = setup([[long]])
     await narrator.sentence(id, document, sentences[0]!, voice); expect(provider.calls.join('')).toBe(long); expect(provider.calls.length).toBeGreaterThan(3)

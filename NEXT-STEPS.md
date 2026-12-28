@@ -3,14 +3,14 @@
 ## Owner decisions
 
 1. **Listen first.** Run `pnpm start` and hear a chapter. No person has judged the voice yet.
-2. Confirm the copyright owner and AGPL-3.0-only with counsel.
-3. Create the public repository. The app's source link points to `github.com/devdotco/audre-ai`, **which does not exist yet**.
+2. Name the legal holder of copyright in Audre's own code, and confirm AGPL-3.0-only with counsel. Users' content is settled: Audre claims no rights in it.
+3. Make `github.com/devdotco/audre-ai` public when ready. It is private, so the app's source link does not work for others yet.
 4. Signing certificates for Apple and Windows.
 5. Whether iOS matters enough to replace eSpeak NG. See `docs/LICENSE-AUDIT.md`.
 
 ## To finish Phase 1
 
-1. Push to GitHub so CI runs Docker, Windows and Linux: `git push`
+1. Keep CI passing on Docker, Windows and Linux
 2. Narrate a whole book: `pnpm audre export <id> --format m4b`
 3. Test with VoiceOver and NVDA
 4. Store API keys in the system keychain on desktop

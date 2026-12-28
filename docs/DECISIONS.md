@@ -6,6 +6,7 @@ All dated 2026-12-28.
 |---|---|
 | Tagline "Audre.ai - Free AI Audio Reader" | The owner's instruction. It replaces the earlier line. |
 | Quantized Kokoro by default, 4 threads | Real-time factor 0.107, against 0.215 for full precision, with less memory. Six threads were no faster. Word accuracy when transcribed was equal within the test's noise. |
+| Users keep their rights in content and audio, and Audre claims none | The owner's instruction, to stay out of copyright disputes. It covers content, not Audre's own code. |
 | No CoreML | Same speed as the CPU on an M4, with 2 GB of memory and a 4.5 s load. |
 | ONNX Runtime in Node, no Python | One runtime for the app, server, command line and desktop. |
 | English only | The npm `phonemizer` build has English data only. Other languages would sound wrong. |

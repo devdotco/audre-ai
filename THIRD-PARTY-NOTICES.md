@@ -126,7 +126,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## @napi-rs/canvas-darwin-arm64 1.2.1
+## @napi-rs/canvas-<system> 1.2.1
 
 https://github.com/Brooooooklyn/canvas#readme
 

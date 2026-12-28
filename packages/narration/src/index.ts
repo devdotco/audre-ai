@@ -73,7 +73,9 @@ export class Narrator {
       // Work stops only when nobody is waiting for it any more.
       if (--shared.waiting === 0 && signal?.aborted) {
         shared.controller.abort()
-        if (!shared.started) { this.#jobs.delete(key); const q = this.#queues.get(provider.info.id)!; const at = q.indexOf(shared); if (at >= 0) q.splice(at, 1) }
+        // Forgotten at once, so asking again starts fresh instead of joining cancelled work.
+        if (this.#jobs.get(key) === shared) this.#jobs.delete(key)
+        if (!shared.started) { const q = this.#queues.get(provider.info.id)!; const at = q.indexOf(shared); if (at >= 0) q.splice(at, 1) }
       }
     }
   }

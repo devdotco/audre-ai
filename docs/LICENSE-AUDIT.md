@@ -21,7 +21,8 @@ Checked on 2026-12-28. This is an engineering review, not legal advice.
 
 ## For counsel
 
-- AGPL-3.0-only and the copyright owner
+- AGPL-3.0-only, and the legal name that holds copyright in Audre's own code. This is separate from users' content, which Audre claims no rights in. The AGPL is granted by a copyright holder, so the code needs one
+- Whether the wording on users' content and responsibility is enough
 - Apple and Google store terms with AGPL and GPL code
 - Whether separate billing services are independent works
 - Terms, privacy and takedown policy before any hosted service

@@ -50,6 +50,10 @@ pnpm audre export <book id> --format m4b
 
 Audre uses the internet in three cases only: to download the voice, to fetch a web address you enter, and to reach an online voice service if you connect one yourself. The browser tests run the server with outbound network access switched off.
 
+## Your books and your audio
+
+Audre claims no rights in anything you import or make with it. Whatever rights you have in your files, notes and exported audio stay yours. Audre does not give you rights you did not have: making audio from someone else's book does not make it yours to publish. You are responsible for having permission to use what you import and share.
+
 ## License
 
 [GNU AGPL, version 3 only](LICENSE). You may use Audre for any purpose, including commercially. If you change it and let others use it over a network, you must offer them your source. Included work is listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
