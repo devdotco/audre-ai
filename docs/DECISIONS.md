@@ -1,0 +1,19 @@
+# Decisions
+
+All dated 2026-12-28.
+
+| Decision | Why |
+|---|---|
+| Tagline "Audre.ai - Free AI Audio Reader" | The owner's instruction. It replaces the earlier line. |
+| Quantized Kokoro by default, 4 threads | Real-time factor 0.107, against 0.215 for full precision, with less memory. Six threads were no faster. Word accuracy when transcribed was equal within the test's noise. |
+| No CoreML | Same speed as the CPU on an M4, with 2 GB of memory and a 4.5 s load. |
+| ONNX Runtime in Node, no Python | One runtime for the app, server, command line and desktop. |
+| English only | The npm `phonemizer` build has English data only. Other languages would sound wrong. |
+| Condensed phoneme symbols, punctuation restored | Kokoro was trained on them, and eSpeak drops punctuation, which carries phrasing. |
+| Electron, not Tauri | The engine and database run in Node. Tauri would have to ship a separate Node program as well. The cost is a 375 MB app. |
+| React and Vite for the reader, not Next.js | It is a private, local app with nothing to render for search engines. Next.js is still the plan for the public site. |
+| `node:sqlite` | Built in, so there is no native module to compile. |
+| WAV in the cache | Lossless input for exports. The size is capped, 4 GB by default. |
+| FFmpeg found, never bundled | See LICENSE-AUDIT. |
+| One audio element, no Web Audio | Keeps playing in the background and keeps pitch at other speeds. |
+| Remote providers count characters before sending | A crash can overcount, but can never overspend. |

@@ -1,0 +1,27 @@
+# Working on Audre
+
+Audre.ai - Free AI Audio Reader. TypeScript run directly by Node 24. No build step except for the interface.
+
+```sh
+corepack pnpm install
+corepack pnpm check                  # types, tests, build, licenses
+corepack pnpm test:e2e               # real voice in a real browser, offline on macOS
+corepack pnpm start                  # http://localhost:4747
+corepack pnpm audre bench
+```
+
+- `test:e2e` needs a voice model in `.data/fresh/models/kokoro-v1.0`, or set `AUDRE_MODEL_DIR`. Set `AUDRE_CHROMIUM` to use a browser that is already installed.
+- Set `AUDRE_DATA_DIR` when experimenting, or you will use the real library.
+
+## Rules
+
+- Keep the promises in `docs/PRODUCT.md`.
+- Raise `NORMALIZER_VERSION` or `PIPELINE` when speech output changes. Otherwise old audio is reused.
+- Add database changes to the end of `MIGRATIONS`. Never edit an earlier one.
+- Never log book text. Never ship `ffmpeg-static`.
+- Write interface text for readers, not developers.
+- Do not say something works unless it was run. Record it in `docs/ACCEPTANCE.md`.
+
+## Progress
+
+- 2026-12-28: Phase 0 done. Phase 1 works on macOS. See `NEXT-STEPS.md`.

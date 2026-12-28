@@ -1,13 +1,33 @@
-import {pipeline,env} from '@huggingface/transformers'; import {phonemize} from 'phonemizer'; import * as ort from 'onnxruntime-node'; import fs from 'node:fs'
-import {KokoroProvider,ModelStore} from '../packages/kokoro/src/index.ts'
-env.cacheDir='./hf'
-const M='../.data/models/kokoro-v1.0'
-const T=['Four score and seven years ago our fathers brought forth on this continent a new nation, conceived in liberty, and dedicated to the proposition that all men are created equal.','Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading.','Call me Ishmael. Some years ago, never mind how long precisely, having little or no money in my purse, I thought I would sail about a little and see the watery part of the world.','It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.','The little bottle of butter on the table was hotter than the water in the kettle, but she thought better of it.','Whether the weather be mild or whether the weather be hot, we will weather the weather, whether we like it or not.']
-const asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-base.en',{dtype:'q8'})
-const norm=s=>s.toLowerCase().replace(/[^a-z0-9' ]/g,' ').split(/\s+/).filter(Boolean)
-const wer=(a,b)=>{const d=[...Array(a.length+1)].map((_,i)=>[i,...Array(b.length).fill(0)]);for(let j=0;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]!==b[j-1]));return d[a.length][b.length]}
-const to16=x=>{const o=new Float32Array(Math.floor(x.length/1.5));for(let i=0;i<o.length;i++){const p=i*1.5,k=p|0,f=p-k;o[i]=x[k]*(1-f)+(x[k+1]??0)*f}return o}
-const k=new KokoroProvider(new ModelStore(M));k.health=async()=>({ready:true})
-const vocab=JSON.parse(fs.readFileSync(M+'/tokenizer.json')).model.vocab,s=await ort.InferenceSession.create(M+'/model_quantized.onnx')
-const raw=async(t,voice)=>{const v=new Float32Array(new Uint8Array(fs.readFileSync(M+`/voices/${voice}.bin`)).buffer);const ids=[...(await phonemize(t,voice[0]=='b'?'en':'en-us')).join(' ')].map(c=>vocab[c]).filter(x=>x!=null);return (await s.run({input_ids:new ort.Tensor('int64',BigInt64Array.from([0,...ids,0].map(BigInt)),[1,ids.length+2]),style:new ort.Tensor('float32',v.slice(ids.length*256,ids.length*256+256),[1,256]),speed:new ort.Tensor('float32',[1],[1])})).waveform.data}
-for(const voice of ['af_heart','bm_george'])for(const [n,f] of [['raw',raw],['engine',async(t,voice)=>(await k.synthesize({text:t,voice,locale:'en-US',rate:1})).samples]]){let e=0,w=0,sec=0;for(const t of T){const a=await f(t,voice);sec+=a.length/24000;const h=(await asr(to16(a))).text;const x=wer(norm(t),norm(h));if(x)console.log('  ',n,x,h);e+=x;w+=norm(t).length}console.log(voice,n,`errors ${e}/${w}`,sec.toFixed(1)+'s')}
+// SPDX-License-Identifier: AGPL-3.0-only
+// Transcribes an export and compares it with the text, to find skipped or repeated words.
+// Usage: node scripts/qa/intelligibility.mjs <audio file> <timings.json> <folder with @huggingface/transformers installed> [seconds]
+// Whisper is a development tool here. It is not part of Audre.
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import ffmpeg from 'ffmpeg-static'
+
+const [audio, timingsFile, modules, limit = '300'] = process.argv.slice(2)
+const { pipeline, env } = await import(pathToFileURL(createRequire(join(modules, 'x.js')).resolve('@huggingface/transformers')))
+env.cacheDir = join(modules, 'models')
+const raw = execFileSync(ffmpeg, ['-loglevel', 'error', '-t', limit, '-i', audio, '-f', 'f32le', '-ac', '1', '-ar', '16000', '-'], { maxBuffer: 1e9 }), pcm = new Float32Array(new Uint8Array(raw).buffer)
+const listen = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-base.en', { dtype: 'q8' })
+const words = s => s.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean)
+const groups = []
+for (const s of JSON.parse(readFileSync(timingsFile)).sentences) {
+  if (s.end > +limit) break
+  const g = groups.at(-1); if (g && s.end - g.start < 27) { g.end = s.end; g.text += ` ${s.text}` } else groups.push({ start: s.start, end: s.end, text: s.text })
+}
+let wrong = 0, total = 0, missing = 0, extra = 0
+for (const g of groups) {
+  const a = words(g.text), b = words((await listen(pcm.slice(Math.max(0, g.start - 0.1) * 16000, (g.end + 0.1) * 16000), g.end - g.start > 28 ? { chunk_length_s: 30, stride_length_s: 5 } : {})).text)
+  const d = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => i ? j ? 0 : i : j))
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] !== b[j - 1]))
+  let i = a.length, j = b.length; const notes = []
+  while (i || j) { if (i && j && d[i][j] === d[i - 1][j - 1] + (a[i - 1] !== b[j - 1])) { if (a[i - 1] !== b[j - 1]) notes.unshift(`${a[i - 1]}→${b[j - 1]}`); i--; j-- } else if (i && d[i][j] === d[i - 1][j] + 1) { missing++; notes.unshift(`−${a[--i]}`) } else { extra++; notes.unshift(`+${b[--j]}`) } }
+  if (notes.length) console.log(`${g.start.toFixed(0).padStart(5)} s  ${notes.join('  ')}`)
+  wrong += d[a.length][b.length]; total += a.length
+}
+console.log(`${total} words, ${wrong} differences (${(wrong / total * 100).toFixed(1)}%), ${missing} not heard, ${extra} extra`)

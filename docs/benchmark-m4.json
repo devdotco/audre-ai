@@ -1,0 +1,37 @@
+{
+  "machine": "Apple M4, 10 cores, 16 GB",
+  "node": "v24.20.0",
+  "engine": "kokoro-82m-v1.0/1939ad2a/standard/p1",
+  "threads": 4,
+  "coldStartMs": 527,
+  "peakMemoryMB": 753,
+  "rows": [
+    {
+      "listeners": 1,
+      "realTimeFactor": 0.109,
+      "firstAudioP50Ms": 392,
+      "firstAudioP95Ms": 1231,
+      "charactersPerSecond": 142,
+      "charactersPerAudioHour": 55552,
+      "errors": 0
+    },
+    {
+      "listeners": 10,
+      "realTimeFactor": 0.107,
+      "firstAudioP50Ms": 3827,
+      "firstAudioP95Ms": 6519,
+      "charactersPerSecond": 144,
+      "charactersPerAudioHour": 55412,
+      "errors": 0
+    },
+    {
+      "listeners": 50,
+      "realTimeFactor": 0.109,
+      "firstAudioP50Ms": 16711,
+      "firstAudioP95Ms": 33166,
+      "charactersPerSecond": 141,
+      "charactersPerAudioHour": 55465,
+      "errors": 0
+    }
+  ]
+}
