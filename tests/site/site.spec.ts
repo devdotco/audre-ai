@@ -53,6 +53,8 @@ test('menus work from the keyboard and on a phone', async ({ page }) => {
 })
 // Four groups, so the pages are checked side by side.
 for (let group = 0; group < 4; group++) test(`accessible, no sideways scrolling and nothing from elsewhere, group ${group + 1}`, async ({ browser }) => {
+  // Over 30 page checks each. A small CI machine needs more time.
+  test.setTimeout(150_000)
   const problems: string[] = []
   for (const [colorScheme, width] of [['light', 1280], ['dark', 1280], ['light', 360]] as const) {
     const page = await (await browser.newContext({ colorScheme, viewport: { width, height: 800 }, reducedMotion: 'reduce', baseURL: 'http://localhost:4793' })).newPage()
