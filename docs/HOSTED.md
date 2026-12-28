@@ -1,0 +1,76 @@
+# Running the hosted service
+
+`apps/cloud` serves many people from one address, with separate accounts. It is for operators. For your own library, use the local app or the ordinary Docker setup in [DEPLOYMENT.md](DEPLOYMENT.md), which need none of this.
+
+> It has not been deployed for anyone yet. See [ACCEPTANCE.md](ACCEPTANCE.md) for what was tested.
+
+## Parts
+
+| Part | Does | Needs |
+|---|---|---|
+| `web` | The interface, `/api/v1`, accounts | PostgreSQL, file storage |
+| `worker` | Opens files, makes speech, audiobooks and backups, deletes old files | The same, plus the voice model and FFmpeg |
+| PostgreSQL | Accounts, books, places, notes, usage and the queue | An ordinary database user. Audre refuses a superuser |
+| File storage | Book files and audio | A private folder, or a private S3 or R2 bucket |
+
+## Start
+
+```sh
+cd infra/cloud
+# .env: AUDRE_ORIGIN, AUDRE_DB_PASSWORD (letters and digits only) and POSTGRES_PASSWORD
+docker compose up -d --build --wait
+docker compose exec web node apps/cloud/src/main.ts invite ann@example.com --hours 5 --gb 2
+```
+
+The last command prints a link to send yourself. Audre sends no email. The link works once, for 14 days. The worker downloads the voice, about 107 MB, on its first start.
+
+Put a proxy with TLS in front of `127.0.0.1:4748`. Set `AUDRE_TRUST_PROXY=1` **only** if that proxy adds the visitor's address as the last entry of `X-Forwarded-For`. Without it, everyone shares one sign-in limit. Allow uploads of 100 MB and requests of up to 3 minutes. Behind Cloudflare, which stops waiting sooner, a large import or backup can appear to fail while it finishes. Reload the library to see it.
+
+## Everyday commands
+
+Run each with `docker compose exec web node apps/cloud/src/main.ts …`
+
+| Command | Effect |
+|---|---|
+| `invite [email] --hours 5 --gb 2` | An invitation with its monthly speech and storage |
+| `reset <email>` | A password link for one hour. Check who is asking first |
+| `disable <email>`, `enable <email>` | Lock or unlock an account, and sign it out |
+| `stats` | Totals. Never names, titles or content |
+
+## Watching it
+
+`/api/v1/ready` answers 200 only when the database does. It also lists waiting work: alert when `oldestSeconds` for `speech` passes 10, or for `import` passes 120. `stats` shows failed jobs.
+
+Logs hold where an error happened, never its message, because a message can contain book text.
+
+## More speed
+
+One worker makes speech for one listener at a time. Start more on other machines with the same database and an S3 bucket. Each takes work nobody else has. Each needs its own `AUDRE_WORK_DIR`. Measure a server with `audre bench` before promising anything.
+
+## When something stops
+
+| What | What happens |
+|---|---|
+| A worker | Its work returns to the queue at once, or after a minute if it crashed. Finished sentences are kept |
+| The same work fails three times | It is marked failed, its allowance is given back, and the person can retry an audiobook |
+| The web server | Nothing is lost. Waiting work continues |
+| The billing service | Last known plans count for a day. An allowance from an invitation always counts |
+| File storage | Requests fail and are retried. A book is listed only when all its files are stored |
+
+## Backup, upgrade and rollback
+
+1. Back up PostgreSQL and the files together, the database first: `docker compose exec database pg_dump -U postgres -Fc audre > audre.dump`. Speech can be left out, because it is made again.
+2. Upgrade with `docker compose up -d --build --wait`. The database updates itself, one server at a time.
+3. An older version refuses a newer database. To go back, restore the backup.
+4. **Restoring an old backup brings back accounts and books people have since deleted.** Keep backups for a short, published time, and repeat the deletions after a restore.
+
+## What it promises people
+
+- Books are sent to the service and opened there. This is **not** end-to-end encrypted, and the interface says so.
+- At the monthly limit, new speech stops. Nothing extra is charged. The same speech counts once a month, even if it is made again.
+- Deleting a book or an account removes its rows at once and its files within seconds, once a worker is running. Backups are the exception.
+- People can take their library with them. A backup opens in the local app.
+
+## Not built
+
+Two-step sign-in, email, open sign-up, an admin page, syncing the local app with an account, and team accounts.

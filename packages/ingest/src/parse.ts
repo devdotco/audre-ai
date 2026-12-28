@@ -25,6 +25,10 @@ export function detectFormat(data: Uint8Array, name: string): Format {
   }
   if (/^BOOKMOBI/.test(head.slice(60))) throw new ImportError('Kindle files are not supported. Try an EPUB version.')
   if (data.subarray(0, 8192).includes(0) && !/^(\xFF\xFE|\xFE\xFF)/.test(head)) throw new ImportError('Audre can open EPUB, PDF, Word (.docx), Markdown, HTML and text files.')
+  // Text has no control characters beyond spacing, and a book file that is not one inside is damaged.
+  const named = /\.(epub|pdf|docx)$/i.exec(name)?.[1]?.toLowerCase()
+  if (named) throw new ImportError(`This is not a readable ${named === 'epub' ? 'EPUB' : named === 'pdf' ? 'PDF' : 'Word'} file. It may be damaged.`)
+  if (!/^(\xFF\xFE|\xFE\xFF)/.test(head) && /[\x01-\x08\x0E-\x1A]/.test(head)) throw new ImportError('Audre can open EPUB, PDF, Word (.docx), Markdown, HTML and text files.')
   if (/\.(md|markdown)$/i.test(name)) return 'markdown'
   if (/\.x?html?$/i.test(name) || /^\s*(<!doctype html|<html)/i.test(head)) return 'html'
   return 'text'

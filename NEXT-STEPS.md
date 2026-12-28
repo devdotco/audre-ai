@@ -29,7 +29,13 @@
 
 ## Phase 2: hosted reader
 
-Run `audre bench` on a Hetzner CPU server before choosing between hosting Kokoro and buying it. Then: PostgreSQL storage with tenant tests, durable jobs, private R2, accounts, and a character ledger with idempotency. Billing is written, but has only run against a stand-in for Stripe. See `docs/BILLING.md`.
+Built and tested locally. See `docs/HOSTED.md`. Before anyone is invited:
+
+1. Choose a server and an address, run `audre bench` there, and put the result in `docs/COST-MODEL.md`
+2. A private R2 or S3 bucket, tried for real
+3. A Stripe test key, then an outside look at billing. See `docs/BILLING.md`
+4. Two-step sign-in, and a security review
+5. Privacy and terms pages that cover stored books, and how long backups are kept
 
 ## Phase 3: mobile
 

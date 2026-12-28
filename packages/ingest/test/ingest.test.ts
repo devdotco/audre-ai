@@ -79,6 +79,8 @@ describe('pdf', () => {
   })
 })
 
+test.each([['x.epub', [1, 2, 3], 'not a readable EPUB'], ['x.pdf', [72, 105], 'not a readable PDF'], ['x.docx', [72, 105], 'not a readable Word'], ['x.txt', [72, 1, 2], 'Audre can open']] as const)('%s that is not one inside is refused', async (name, data, message) => { await expect(importFile({ data: new Uint8Array(data), name })).rejects.toThrow(message) })
+
 test('markdown, html and text', async () => {
   expect(texts(await load('---\ntitle: x\n---\n# Book\n\n## A\n\nHi *you*.\n\n- one\n- two\n\n## B\n\n| a | b |\n|-|-|\n| 1 | 2 |\n\n<script>x</script>', 'n.md'))).toEqual([['A', 'Book', 'A', 'Hi you.', 'one', 'two'], ['B', 'B', 'a | b\n1 | 2']])
   const text = await load('Chapter 1\n\nIt was\nlate.\n\nPart of me knew.\n\nChapter 2\n\nEnd.', 't.txt')

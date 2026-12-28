@@ -5,6 +5,8 @@ import type { ProviderInfo, VoiceInfo } from '../../../packages/tts-contract/src
 
 export type { Annotation, AudreDocument, DocumentSummary, Settings }
 export interface Status {
+  /** Set when Audre is a hosted service, and not a program on this computer. */
+  hosted?: { hoursUsed: number; hours: number }
   version: string; source: string; ffmpeg: boolean; keychain: boolean; audio: { files: number; bytes: number }
   model: { selected: string; ready: boolean; installing?: { variant: string; done: number; total: number }; error?: string; variants: { id: 'standard' | 'high'; label: string; installed: boolean }[] }
   providers: (ProviderInfo & { ready: boolean; detail?: string; charactersThisMonth?: number })[]
@@ -18,7 +20,7 @@ export class ApiError extends Error { readonly status: number; readonly code: st
 export async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response
   try { response = await fetch(`/api/v1${path}`, init) }
-  catch (error) { if (init?.signal?.aborted) throw error; throw new ApiError(0, 'offline', 'Audre is not running. Start it again, then retry.') }
+  catch (error) { if (init?.signal?.aborted) throw error; throw new ApiError(0, 'offline', 'Audre could not be reached. Check that it is running and that you are connected, then try again.') }
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: { code: string; message: string } } | null
     if (response.status === 401 && body?.error?.code === 'sign_in') window.dispatchEvent(new Event('audre:signin'))
@@ -31,7 +33,7 @@ const send = <T = void>(method: string, path: string, body?: unknown) => json<T>
 
 export const api = {
   get: json, post: <T = void>(p: string, b?: unknown) => send<T>('POST', p, b), patch: <T = void>(p: string, b: unknown) => send<T>('PATCH', p, b),
-  put: (p: string, b: unknown) => send('PUT', p, b), delete: (p: string) => send('DELETE', p),
+  put: (p: string, b: unknown) => send('PUT', p, b), delete: (p: string) => send('DELETE', p), remove: (p: string, b: unknown) => send('DELETE', p, b),
   upload: (file: File) => json<Imported>(`/documents?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }),
 }
 export const message = (e: unknown) => e instanceof Error ? e.message : 'Something went wrong.'

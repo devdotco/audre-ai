@@ -52,4 +52,19 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | MCP server | Unit tests, a test as a separate program, and one session with Claude Code in read-only mode |
 | Keys in the system keychain | Passed in the packaged Mac app: encrypted on disk, and still working after a restart |
 
-## Phases 2, 3, 5 and the catalog: not started
+## Phase 2, hosted reader: built, not deployed
+
+| Gate | State |
+|---|---|
+| Real hosted Kokoro | Passed on this Mac: join, import, listen, export and delete in a browser, with separate web, worker and PostgreSQL processes |
+| Accounts kept apart | Passed: every address tried from another account, and queries without a filter |
+| No double counting | Passed for usage. **No money has been involved.** Plans have only met a stand-in for Stripe |
+| Deletion | Passed: rows and files of a deleted book and account are gone, another account's stay |
+| Recovery | Passed: a worker stopped in mid-book, a lost worker, repeated failure |
+| Sent to the cloud only knowingly | Passed: asked when joining, and shown when adding |
+| Signed access to files | Signed links tested against a stand-in for S3. **No real R2 or S3 was used** |
+| Accessibility | Automated WCAG 2.2 AA checks pass on the sign-in and account screens |
+| Cost | 0.17 real-time factor through the whole service on an M4. **Not measured on a server** |
+| Two-step sign-in, email, sync with the local app | **Not built** |
+
+## Phases 3, 5 and the catalog: not started

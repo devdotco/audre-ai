@@ -37,7 +37,19 @@ The first pass makes every sentence and learns exact lengths. The second streams
 
 ## Local and hosted
 
-The local library is for one person, in SQLite. A hosted service needs its own storage behind the same interfaces: PostgreSQL with tenant rules, object storage and durable jobs. It is not built. The cache key already includes a tenant.
+The local library is for one person, in SQLite. `apps/cloud` is the hosted service. It answers the same `/api/v1` addresses, so both use one interface, and it shares the importer, narration and voice.
+
+```
+ browser ── web (accounts, API) ── PostgreSQL ── worker (files, speech, audiobooks)
+                     └────────── private files ──────────┘
+```
+
+- **Separation.** Every private table has forced row level security. A query runs inside one account, and a query that names none sees nothing. File names start with the account.
+- **Jobs** are rows in PostgreSQL, taken with a one-minute lease. A job holds a book's id and a sentence number, never text. People take turns.
+- **Usage.** Time is held before speech is made, corrected after, and given back on failure. The row's key is the cache key, so the same speech cannot count twice in a month.
+- **Deletion.** A list of files to delete is written in the same transaction that removes the rows. The worker empties the list.
+
+The local app never needs `apps/cloud`, and `apps/cloud` works without `apps/billing`.
 
 ## Phony
 

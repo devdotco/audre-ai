@@ -36,4 +36,4 @@ Use a restricted key with only these permissions: write for Customers, Subscript
 
 ## Not done
 
-Sales tax, refunds, usage limits and receipts. Usage limits belong in the hosted service, which does not exist.
+Sales tax, refunds, usage limits and receipts. Usage limits are in the hosted service, `apps/cloud`.

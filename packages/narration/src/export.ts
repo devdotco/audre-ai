@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { delimiter, join as joinPath } from 'node:path'
 import { finished } from 'node:stream/promises'
-import { listSentences } from '@audre/document-format'
+import { listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import type { ExportJob, Library } from '@audre/library'
 import { encodeWav } from '@audre/tts-contract'
 import { pauseAfter, type Narrator, type Voice } from './index.ts'
@@ -62,67 +62,80 @@ export class Exporter {
   }
 
   async #make(job: ExportJob, signal: AbortSignal): Promise<string> {
-    const options = JSON.parse(job.options) as ExportOptions, document = this.#library.content(job.documentId)!, summary = this.#library.get(job.documentId)!
-    const ffmpeg = findFfmpeg()
-    if (options.format !== 'wav' && !ffmpeg) throw new Error('This format needs FFmpeg, which is not installed. Export WAV, or install FFmpeg and try again.')
-    const wanted = options.sections && new Set(options.sections), sentences = listSentences(document).filter(s => !wanted || wanted.has(s.section.id))
-    this.#library.updateExport(job.id, { total: sentences.length, done: 0 })
-    const speak = async (s: typeof sentences[number]) => {
-      const spoken = await this.#narrator.sentence(job.documentId, document, s, options, { priority: 'background', signal })
-      if (spoken && spoken.sampleRate !== RATE) return resample(spoken.samples, spoken.sampleRate, RATE)
-      return spoken?.samples
-    }
-
-    // First pass: make every sentence, and learn exact lengths for the chapter marks.
-    const lengths: number[] = [], timings: { sentence: number; section: number; start: number; end: number; text: string }[] = []
-    const chapters: { title: string; section: number; start: number; end: number }[] = []
-    let at = 0
-    for (const [i, s] of sentences.entries()) {
-      const samples = await speak(s), length = samples ? samples.length + Math.round(pauseAfter(s) * RATE) : 0
-      if (chapters.at(-1)?.section !== s.section.id) chapters.push({ title: s.section.title, section: s.section.id, start: at, end: at })
-      if (samples) timings.push({ sentence: s.id, section: s.section.id, start: at / RATE, end: (at + samples.length) / RATE, text: s.text })
-      at += length; lengths.push(length); chapters.at(-1)!.end = at
-      this.#library.updateExport(job.id, { done: i + 1 })
-    }
-    if (!at) throw new Error('There is nothing to read in the selected chapters.')
-    if (options.format === 'wav' && at * 2 > 4e9) throw new Error('This book is too long for one WAV file. Choose another format or fewer chapters.')
-
-    const dir = joinPath(this.#library.dir, 'exports', job.id), name = `${safeName(summary.title)}.${options.format}`, partial = joinPath(dir, 'partial')
-    await mkdir(dir, { recursive: true, mode: 0o700 })
-    // Second pass: stream the same audio to the encoder without holding a whole book in memory.
-    const pcm = async function* () {
-      for (const [i, s] of sentences.entries()) {
-        signal.throwIfAborted()
-        if (!lengths[i]) continue
-        const out = new Float32Array(lengths[i]!), samples = await speak(s)
-        if (samples) out.set(samples.subarray(0, out.length))
-        yield Buffer.from(encodeWav(out, RATE).buffer, 44)
-      }
-    }
-    try {
-      if (options.format === 'wav') {
-        const file = await open(partial, 'w')
-        try {
-          const header = Buffer.from(encodeWav(new Float32Array(0), RATE))
-          header.writeUInt32LE(36 + at * 2, 4); header.writeUInt32LE(at * 2, 40)
-          await file.write(header)
-          for await (const chunk of pcm()) await file.write(chunk)
-        } finally { await file.close() }
-      } else {
-        const metadata = joinPath(dir, 'chapters.txt')
-        const live = chapters.filter(c => c.end > c.start), ms = (n: number) => Math.round(n / RATE * 1000)
-        await writeFile(metadata, [';FFMETADATA1', `title=${escape(summary.title)}`, `album=${escape(summary.title)}`, ...(summary.author ? [`artist=${escape(summary.author)}`] : []), 'genre=Audiobook', 'comment=Narrated by a synthetic voice. Made with Audre.ai.',
-          ...live.flatMap(c => ['[CHAPTER]', 'TIMEBASE=1/1000', `START=${ms(c.start)}`, `END=${ms(c.end)}`, `title=${escape(c.title)}`])].join('\n'))
-        await encode(ffmpeg!, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0', '-f', 'ffmetadata', '-i', metadata, '-map', '0:a', '-map_metadata', '1', '-map_chapters', '1',
-          // Spoken-word loudness, with headroom so nothing clips.
-          '-af', `loudnorm=I=-19:TP=-2:LRA=11,aresample=${options.format === 'opus' ? 48000 : RATE},aformat=channel_layouts=mono`, ...CODECS[options.format], partial], pcm(), signal)
-        await rm(metadata, { force: true })
-      }
-      await rename(partial, joinPath(dir, name))
-      await writeFile(joinPath(dir, 'timings.json'), JSON.stringify({ title: summary.title, voice: options.voice, engine: options.provider, synthetic: true, precision: 'sentence', durationSeconds: at / RATE, chapters: chapters.map(c => ({ title: c.title, start: c.start / RATE, end: c.end / RATE })), sentences: timings }))
-      return name
-    } catch (error) { await rm(dir, { recursive: true, force: true }); throw error }
+    const options = JSON.parse(job.options) as ExportOptions, document = this.#library.content(job.documentId)!, { title, author } = this.#library.get(job.documentId)!
+    return buildAudiobook({ document, title, author, options, signal, dir: joinPath(this.#library.dir, 'exports', job.id),
+      speak: s => this.#narrator.sentence(job.documentId, document, s, options, { priority: 'background', signal }),
+      progress: (done, total) => this.#library.updateExport(job.id, { done, total }) })
   }
+}
+
+export interface AudiobookRequest {
+  document: AudreDocument; title: string; author: string; options: ExportOptions; dir: string; signal: AbortSignal
+  /** Called twice for each sentence, so finished audio must be kept somewhere. */
+  speak: (s: SentenceRef) => Promise<{ samples: Float32Array; sampleRate: number } | null>
+  progress: (done: number, total: number) => void | Promise<void>
+}
+/** Writes the audiobook and its sentence times into dir, and returns the file name. */
+export async function buildAudiobook({ document, title, author, options, dir, signal, speak: make, progress }: AudiobookRequest): Promise<string> {
+  const ffmpeg = findFfmpeg()
+  if (options.format !== 'wav' && !ffmpeg) throw new Error('This format needs FFmpeg, which is not installed. Export WAV, or install FFmpeg and try again.')
+  const wanted = options.sections && new Set(options.sections), sentences = listSentences(document).filter(s => !wanted || wanted.has(s.section.id))
+  await progress(0, sentences.length)
+  const speak = async (s: typeof sentences[number]) => {
+    const spoken = await make(s)
+    if (spoken && spoken.sampleRate !== RATE) return resample(spoken.samples, spoken.sampleRate, RATE)
+    return spoken?.samples
+  }
+
+  // First pass: make every sentence, and learn exact lengths for the chapter marks.
+  const lengths: number[] = [], timings: { sentence: number; section: number; start: number; end: number; text: string }[] = []
+  const chapters: { title: string; section: number; start: number; end: number }[] = []
+  let at = 0
+  for (const [i, s] of sentences.entries()) {
+    const samples = await speak(s), length = samples ? samples.length + Math.round(pauseAfter(s) * RATE) : 0
+    if (chapters.at(-1)?.section !== s.section.id) chapters.push({ title: s.section.title, section: s.section.id, start: at, end: at })
+    if (samples) timings.push({ sentence: s.id, section: s.section.id, start: at / RATE, end: (at + samples.length) / RATE, text: s.text })
+    at += length; lengths.push(length); chapters.at(-1)!.end = at
+    await progress(i + 1, sentences.length)
+  }
+  if (!at) throw new Error('There is nothing to read in the selected chapters.')
+  if (options.format === 'wav' && at * 2 > 4e9) throw new Error('This book is too long for one WAV file. Choose another format or fewer chapters.')
+
+  const name = `${safeName(title)}.${options.format}`, partial = joinPath(dir, 'partial')
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  // Second pass: stream the same audio to the encoder without holding a whole book in memory.
+  const pcm = async function* () {
+    for (const [i, s] of sentences.entries()) {
+      signal.throwIfAborted()
+      if (!lengths[i]) continue
+      const out = new Float32Array(lengths[i]!), samples = await speak(s)
+      if (samples) out.set(samples.subarray(0, out.length))
+      yield Buffer.from(encodeWav(out, RATE).buffer, 44)
+    }
+  }
+  try {
+    if (options.format === 'wav') {
+      const file = await open(partial, 'w')
+      try {
+        const header = Buffer.from(encodeWav(new Float32Array(0), RATE))
+        header.writeUInt32LE(36 + at * 2, 4); header.writeUInt32LE(at * 2, 40)
+        await file.write(header)
+        for await (const chunk of pcm()) await file.write(chunk)
+      } finally { await file.close() }
+    } else {
+      const metadata = joinPath(dir, 'chapters.txt')
+      const live = chapters.filter(c => c.end > c.start), ms = (n: number) => Math.round(n / RATE * 1000)
+      await writeFile(metadata, [';FFMETADATA1', `title=${escape(title)}`, `album=${escape(title)}`, ...(author ? [`artist=${escape(author)}`] : []), 'genre=Audiobook', 'comment=Narrated by a synthetic voice. Made with Audre.ai.',
+        ...live.flatMap(c => ['[CHAPTER]', 'TIMEBASE=1/1000', `START=${ms(c.start)}`, `END=${ms(c.end)}`, `title=${escape(c.title)}`])].join('\n'))
+      await encode(ffmpeg!, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', 'pipe:0', '-f', 'ffmetadata', '-i', metadata, '-map', '0:a', '-map_metadata', '1', '-map_chapters', '1',
+        // Spoken-word loudness, with headroom so nothing clips.
+        '-af', `loudnorm=I=-19:TP=-2:LRA=11,aresample=${options.format === 'opus' ? 48000 : RATE},aformat=channel_layouts=mono`, ...CODECS[options.format], partial], pcm(), signal)
+      await rm(metadata, { force: true })
+    }
+    await rename(partial, joinPath(dir, name))
+    await writeFile(joinPath(dir, 'timings.json'), JSON.stringify({ title: title, voice: options.voice, engine: options.provider, synthetic: true, precision: 'sentence', durationSeconds: at / RATE, chapters: chapters.map(c => ({ title: c.title, start: c.start / RATE, end: c.end / RATE })), sentences: timings }))
+    return name
+  } catch (error) { await rm(dir, { recursive: true, force: true }); throw error }
 }
 
 async function encode(ffmpeg: string, args: string[], input: AsyncIterable<Buffer>, signal: AbortSignal): Promise<void> {

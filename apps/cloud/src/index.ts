@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/** The hosted Audre. It answers the same addresses as the local server, so the same reader works with both. */
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { extname, join, resolve, sep } from 'node:path'
+import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { getCookie, setCookie } from 'hono/cookie'
+import { z } from 'zod'
+import { listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { ALL_VOICES } from '@audre/kokoro'
+import type { DocumentSummary } from '@audre/library'
+import { pauseAfter, spokenText } from '@audre/narration'
+import { decodeWav, encodeWav } from '@audre/tts-contract'
+import { Details, NewAnnotation, NewExport, NewText, NewUrl, Note, Position, SettingsChange, VoiceQuery } from '@audre/server/openapi'
+import { headers } from '@audre/server/security'
+import { Accounts, CloudError, type Account } from './accounts.ts'
+import type { Job, Jobs } from './jobs.ts'
+import { PROVIDER, type Ledger, type Store } from './store.ts'
+import { exportFolder, sampleName, speechKey, type HostedVoice, type Limits } from './worker.ts'
+
+export * from './accounts.ts'; export * from './db.ts'; export * from './jobs.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './worker.ts'
+
+export interface CloudOptions {
+  accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
+  /** The engine version the workers use. Part of every speech key. */
+  engine: string
+  /** The one public address, such as https://app.audre.ai. */
+  origin: string; version: string; source: string; webDir?: string | undefined
+  /** Believe the last X-Forwarded-For entry. Only right behind a proxy that writes it. */
+  trustProxy?: boolean
+  /** True when the account has a plan that would keep charging after the account is gone. */
+  paying?: (account: string) => Promise<boolean>
+}
+type Env = { Variables: { account: Account; token: string }; Bindings: { incoming?: { socket: { remoteAddress?: string } } } }
+const MAX_UPLOAD = 100e6, Password = z.string().min(12, 'Use at least 12 characters.').max(200), Email = z.email('Enter a valid email address.').max(254)
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' }
+
+export function createCloud(o: CloudOptions): Hono<Env> {
+  const { accounts, store, jobs, ledger } = o, secure = o.origin.startsWith('https://'), host = new URL(o.origin).host, COOKIE = secure ? '__Host-audre' : 'audre'
+  const app = new Hono<Env>()
+  const fail = (c: Context, e: CloudError) => c.json({ error: { code: e.code, message: e.message } }, e.status)
+  app.use(headers); if (secure) app.use(async (c, next) => { await next(); c.header('Strict-Transport-Security', 'max-age=31536000') })
+  app.onError((e, c) => {
+    if (e instanceof CloudError) return fail(c, e)
+    if (e instanceof z.ZodError) return fail(c, new CloudError(422, 'invalid_request', e.issues.map(i => `${i.path.join('.') || 'request'}: ${i.message}`).join('; ')))
+    // Only where it happened. Messages could contain book text.
+    console.error(`[audre] ${c.req.method} ${c.req.path}\n${e.stack?.split('\n').slice(1, 6).join('\n')}`)
+    return fail(c, new CloudError(500, 'internal', 'Something went wrong. Your library was not changed.'))
+  })
+  app.use(async (c, next) => {
+    if (c.req.path === '/api/v1/health' || c.req.path === '/api/v1/ready') return next()
+    if (c.req.header('host') !== host) throw new CloudError(403, 'forbidden_host', 'This address is not allowed.')
+    if (!['GET', 'HEAD'].includes(c.req.method)) { const origin = c.req.header('origin'), site = c.req.header('sec-fetch-site'); if ((origin && origin !== o.origin) || (site && !['same-origin', 'none'].includes(site))) throw new CloudError(403, 'cross_site', 'Requests from other websites are not allowed.') }
+    await next()
+  })
+  const json = bodyLimit({ maxSize: 6e6, onError: () => { throw new CloudError(413, 'too_large', 'That is too long.') } }), big = bodyLimit({ maxSize: MAX_UPLOAD, onError: () => { throw new CloudError(413, 'too_large', `This file is larger than ${MAX_UPLOAD / 1e6} MB.`) } })
+  const body = async <T extends z.ZodType>(c: Context, s: T): Promise<z.infer<T>> => s.parse(await c.req.json().catch(e => { throw e instanceof CloudError ? e : new CloudError(400, 'invalid_json', 'The request is not valid JSON.') }))
+  const from = (c: Context<Env>) => (o.trustProxy && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()) || c.env?.incoming?.socket.remoteAddress || 'unknown'
+  const enter = (c: Context, t: string) => setCookie(c, COOKIE, t, { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 30 * 86400, secure })
+  const leave = (c: Context) => setCookie(c, COOKIE, '', { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 0, secure })
+  const token = (c: Context) => /^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')?.[1] ?? getCookie(c, COOKIE)
+
+  const api = new Hono<Env>()
+  api.get('/health', c => c.json({ ok: true, version: o.version }))
+  api.get('/ready', async c => { await store.db.pool.query('SELECT 1'); return c.json({ ok: true, waiting: await jobs.waiting() }) })
+  api.get('/session', async c => { const a = await accounts.who(token(c)); return c.json({ hosted: true, passwordRequired: true, signedIn: !!a, ...(a ? { email: a.email } : {}) }) })
+  api.post('/session', json, async c => { const { email, password } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200) })); enter(c, await accounts.signIn(email, password, from(c))); return c.json({ signedIn: true }) })
+  api.delete('/session', async c => { const t = token(c); if (t) await accounts.signOut(t); leave(c); return c.body(null, 204) })
+  api.post('/account', json, async c => { const b = await body(c, z.object({ invite: z.string().max(100), email: Email, password: Password })); enter(c, await accounts.join(b.invite, b.email, b.password, from(c))); return c.json({ signedIn: true }, 201) })
+  api.post('/account/reset', json, async c => { const b = await body(c, z.object({ link: z.string().max(100), password: Password })); enter(c, await accounts.reset(b.link, b.password, from(c))); return c.json({ signedIn: true }) })
+
+  api.use(async (c, next) => { const t = token(c), a = await accounts.who(t); if (!a) throw new CloudError(401, 'sign_in', 'Sign in to open your library.'); c.set('account', a); c.set('token', t!); await next() })
+  const me = (c: Context<Env>) => c.get('account').id, bytes = async (c: Context<Env>) => (await o.limits(c.get('account'))).storageGigabytes * 1e9
+  api.get('/account', async c => { const a = c.get('account'), l = await o.limits(a); return c.json({ email: a.email, usage: { hours: await ledger.usedMs(a.id) / 3_600_000, bytes: await store.storage(a.id) }, limits: l, sessions: await accounts.sessions(a.id, c.get('token')) }) })
+  api.post('/account/password', json, async c => { const b = await body(c, z.object({ current: z.string().max(200), password: Password })); await accounts.confirm(me(c), b.current); enter(c, await accounts.setPassword(me(c), b.password)); return c.body(null, 204) })
+  api.post('/account/tokens', json, async c => { const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200) })); await accounts.confirm(me(c), b.password); return c.json({ token: await accounts.createToken(me(c), b.name) }, 201) })
+  api.delete('/account/sessions/:id', async c => { if (!await accounts.revoke(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That session was not found.'); return c.body(null, 204) })
+  api.delete('/account', json, async c => {
+    const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password)
+    if (await o.paying?.(me(c))) throw new CloudError(409, 'has_plan', 'Cancel your plan first, so that it does not keep charging you.')
+    await accounts.remove(me(c)); leave(c); return c.body(null, 204)
+  })
+
+  const voices = () => ({ provider: { id: PROVIDER, name: 'Audre Cloud', local: false, timestamps: 'none', streaming: false, maxInputCharacters: 1200, license: 'Apache-2.0 (weights)' }, ready: true, voices: ALL_VOICES })
+  api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }] }) })
+  api.get('/voices', c => c.json([voices()]))
+  api.get('/voices/sample', async c => {
+    const { voice } = hosted(VoiceQuery.parse(c.req.query())), name = sampleName(o.engine, voice); let wav = await store.objects.get(name)
+    if (!wav) { const job = await jobs.add(me(c), 'speech', { sample: voice }, { same: name }); await jobs.wait(me(c), job.id, { seconds: 60, signal: c.req.raw.signal, drop: true }); wav = await store.objects.get(name) }
+    if (!wav) throw new CloudError(503, 'busy', 'The voice is being updated. Try again in a moment.')
+    return c.body(new Uint8Array(wav), 200, { 'Content-Type': 'audio/wav' })
+  })
+  api.get('/settings', async c => c.json(await store.settings(me(c))))
+  api.patch('/settings', json, async c => c.json(await store.saveSettings(me(c), await body(c, SettingsChange))))
+
+  // Books that are open are kept briefly, so each sentence does not fetch the whole text again.
+  const open = new Map<string, Promise<{ document: AudreDocument; sentences: SentenceRef[] }>>()
+  const load = (account: string, id: string) => { const key = `${account}/${id}`; let e = open.get(key); if (!e) { e = store.content(account, id).then(document => ({ document, sentences: listSentences(document) })); e.catch(() => open.delete(key)); if (open.size >= 50) open.delete(open.keys().next().value!); open.set(key, e) } return e }
+  const book = (c: Context<Env>): Promise<DocumentSummary> => store.get(me(c), c.req.param('id')!)
+  const added = async (c: Context<Env>, job: Job) => { const { result: r } = await jobs.wait(me(c), job.id, { seconds: 180 }); return c.json({ document: await store.get(me(c), r.id), existing: r.existing, warnings: r.warnings }, r.existing ? 200 : 201) }
+  /** The upload is stored under the job's own number, then the job is released. */
+  const withFile = async (c: Context<Env>, kind: 'import' | 'restore', input: object, data: Uint8Array) => {
+    if (!data.length) throw new CloudError(400, 'empty', 'Choose a file.')
+    if (await store.storage(me(c)) + data.length > await bytes(c)) throw new CloudError(413, 'storage_full', 'Your storage is full. Delete a book or an audiobook, then try again.')
+    return jobs.add(me(c), kind, input, { before: async id => { const name = `a/${me(c)}/in/${id}`; await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING", [name]); await store.objects.put(name, data) } })
+  }
+  api.get('/documents', async c => c.json(await store.list(me(c))))
+  api.post('/documents', big, async c => { const name = z.string().min(1).max(255).parse(c.req.query('name')); return added(c, await withFile(c, 'import', { name }, new Uint8Array(await c.req.arrayBuffer()))) })
+  api.post('/documents/url', json, async c => added(c, await jobs.add(me(c), 'import', { name: 'page.html', url: (await body(c, NewUrl)).url })))
+  api.post('/documents/text', json, async c => { const { title, text } = await body(c, NewText), name = title || text.trim().split(/\s+/).slice(0, 7).join(' ').slice(0, 80); return added(c, await withFile(c, 'import', { name: 'pasted.txt', title: name, format: 'text' }, new TextEncoder().encode(text))) })
+  api.get('/documents/:id', async c => { const s = await book(c), [{ document }, annotations] = await Promise.all([load(me(c), s.id), store.annotations(me(c), s.id)]); await store.opened(me(c), s.id); return c.json({ summary: s, document, annotations }) })
+  api.patch('/documents/:id', json, async c => c.json(await store.update(me(c), (await book(c)).id, await body(c, Details))))
+  api.delete('/documents/:id', async c => { const { id } = await book(c); open.delete(`${me(c)}/${id}`); await store.remove(me(c), id); return c.body(null, 204) })
+  const image = async (c: Context<Env>, name?: string) => { const a = await store.asset(me(c), c.req.param('id')!, name); return c.body(await store.objects.stream(a.object), 200, { 'Content-Type': a.mime, 'Cache-Control': 'private, max-age=3600' }) }
+  api.get('/documents/:id/cover', c => image(c)); api.get('/documents/:id/assets/:name', c => image(c, c.req.param('name')))
+  api.put('/documents/:id/cover', bodyLimit({ maxSize: 10e6, onError: () => { throw new CloudError(413, 'too_large', 'Choose a picture smaller than 10 MB.') } }), async c => {
+    const { id } = await book(c), data = new Uint8Array(await c.req.arrayBuffer()), hex = Buffer.from(data.subarray(0, 12)).toString('hex'), [mime, extension] = hex.startsWith('ffd8ff') ? ['image/jpeg', 'jpg'] : hex.startsWith('89504e47') ? ['image/png', 'png'] : /^52494646.{8}57454250/.test(hex) ? ['image/webp', 'webp'] : []
+    if (!mime) throw new CloudError(422, 'not_an_image', 'Choose a JPEG, PNG or WebP picture.')
+    await store.setCover(me(c), id, { data, mime, extension: extension! }, await bytes(c)); return c.body(null, 204)
+  })
+  const download = async (c: Context<Env>, object: string, name: string) => { const link = await store.objects.link(object, name, 300); return link ? c.redirect(link, 302) : c.body(await store.objects.stream(object), 200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="audre"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, x => `%${x.charCodeAt(0).toString(16)}`)}` }) }
+  api.get('/documents/:id/original', async c => { const s = await book(c); return download(c, `${store.folder(me(c), s.id)}original`, s.sourceName) })
+  api.put('/documents/:id/position', json, async c => { const s = await book(c), { sentence } = await body(c, Position); if (sentence > Math.max(0, s.sentenceCount - 1)) throw new CloudError(422, 'invalid_position', 'That sentence does not exist.'); await store.setPosition(me(c), s.id, sentence); return c.body(null, 204) })
+  api.post('/documents/:id/annotations', json, async c => { const s = await book(c), a = await body(c, NewAnnotation); if (a.endSentence < a.sentence || a.endSentence >= s.sentenceCount) throw new CloudError(422, 'invalid_range', 'That passage does not exist.'); return c.json(await store.annotate(me(c), { ...a, documentId: s.id }), 201) })
+  const noted = (ok: boolean) => { if (!ok) throw new CloudError(404, 'not_found', 'That note was not found.') }
+  api.patch('/documents/:id/annotations/:annotation', json, async c => { noted(await store.setNote(me(c), (await book(c)).id, c.req.param('annotation'), (await body(c, Note)).note)); return c.body(null, 204) })
+  api.delete('/documents/:id/annotations/:annotation', async c => { noted(await store.removeAnnotation(me(c), (await book(c)).id, c.req.param('annotation'))); return c.body(null, 204) })
+
+  const hosted = (q: z.infer<typeof VoiceQuery>): HostedVoice => { if (q.provider !== PROVIDER) throw new CloudError(422, 'unknown_voice', 'That voice is not available here.'); if (!ALL_VOICES.some(v => v.id === q.voice)) throw new CloudError(422, 'unknown_voice', `There is no voice called "${q.voice}".`); return { voice: q.voice, rate: q.rate } }
+  api.get('/documents/:id/sentences/:n/audio', async c => {
+    const s = await book(c), voice = hosted(VoiceQuery.parse(c.req.query())), n = Number(c.req.param('n')), { document, sentences } = await load(me(c), s.id), ref = sentences[n]
+    if (!ref) throw new CloudError(404, 'not_found', 'That sentence was not found.')
+    const text = spokenText(ref, document.language, await store.settings(me(c))); if (text === null) return c.body(null, 204)
+    const key = speechKey(me(c), o.engine, text, document.language, voice); let wav = await store.speech(me(c), s.id, key); const cached = !!wav
+    if (!wav) { const job = await jobs.add(me(c), 'speech', { sentence: n, voice }, { document: s.id, same: key }); await jobs.wait(me(c), job.id, { seconds: 60, signal: c.req.raw.signal, drop: true }); wav = await store.speech(me(c), s.id, key) }
+    if (!wav) throw new CloudError(503, 'busy', 'The voice is being updated. Try again in a moment.')
+    const { samples, sampleRate } = decodeWav(wav), out = new Float32Array(samples.length + Math.round(pauseAfter(ref) * sampleRate)); out.set(samples)
+    return c.body(encodeWav(out, sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(cached) })
+  })
+
+  const shown = (j: Job) => ({ id: j.id, documentId: j.documentId, status: j.status, done: j.done, total: j.total, file: j.result?.file ?? null, error: j.error?.message ?? null, createdAt: j.createdAt, ...j.input })
+  const exported = async (c: Context<Env>): Promise<Job> => { const j = await jobs.get(me(c), c.req.param('id')!); if (j?.kind !== 'export') throw new CloudError(404, 'not_found', 'That export was not found.'); return j }
+  api.get('/exports', async c => c.json((await jobs.list(me(c), 'export')).map(shown)))
+  api.post('/documents/:id/exports', json, async c => { const s = await book(c), b = await body(c, NewExport); return c.json({ id: (await jobs.add(me(c), 'export', { ...hosted(b), provider: PROVIDER, format: b.format, ...(b.sections ? { sections: b.sections } : {}) }, { document: s.id })).id }, 202) })
+  api.post('/exports/:id/cancel', async c => { await jobs.cancel(me(c), (await exported(c)).id); return c.body(null, 204) })
+  api.post('/exports/:id/retry', async c => { if (!await jobs.retry(me(c), (await exported(c)).id)) throw new CloudError(409, 'busy', 'This export has not stopped.'); return c.body(null, 204) })
+  api.delete('/exports/:id', async c => { const j = await exported(c); await jobs.remove(me(c), j.id, exportFolder(store, j)); return c.body(null, 204) })
+  api.get('/exports/:id/file', async c => { const j = await exported(c); if (j.status !== 'done') throw new CloudError(404, 'not_found', 'That file is not ready.'); const timings = c.req.query('part') === 'timings'; return download(c, `${exportFolder(store, j)}${timings ? 'timings' : 'audio'}`, timings ? 'timings.json' : j.result.file) })
+
+  api.get('/backup', async c => { const job = await jobs.add(me(c), 'backup', {}, { same: 'backup', before: async id => { await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING", [`a/${me(c)}/in/${id}`]) } }); await jobs.wait(me(c), job.id, { seconds: 600, signal: c.req.raw.signal }); return download(c, `a/${me(c)}/in/${job.id}`, `audre-backup-${new Date().toISOString().slice(0, 10)}.zip`) })
+  api.post('/restore', big, async c => c.json((await jobs.wait(me(c), (await withFile(c, 'restore', {}, new Uint8Array(await c.req.arrayBuffer()))).id, { seconds: 600 })).result))
+  api.all('*', () => { throw new CloudError(404, 'not_found', 'There is nothing at this address.') })
+  app.route('/api/v1', api)
+
+  if (o.webDir) {
+    const root = resolve(o.webDir)
+    app.get('*', c => {
+      let path = '/'; try { path = decodeURIComponent(c.req.path) } catch { /* serve the app */ }
+      const target = resolve(root, `.${path}`), found = target.startsWith(root + sep) && existsSync(target) && statSync(target).isFile(), file = found ? target : join(root, 'index.html')
+      return c.body(readFileSync(file) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': found && path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'X-Robots-Tag': 'noindex' })
+    })
+  }
+  return app
+}

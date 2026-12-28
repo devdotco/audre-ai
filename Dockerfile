@@ -7,7 +7,7 @@ COPY packages packages
 COPY apps apps
 RUN pnpm install --frozen-lockfile --filter '!@audre/desktop' && pnpm --filter @audre/web build \
  && rm -rf node_modules packages/*/node_modules apps/*/node_modules \
- && pnpm install --frozen-lockfile --prod --filter '@audre/server...' --filter '@audre/cli...'
+ && pnpm install --frozen-lockfile --prod --filter '@audre/server...' --filter '@audre/cli...' --filter '@audre/cloud...'
 
 FROM node:24-bookworm-slim
 # Debian's FFmpeg package may be redistributed. See docs/LICENSE-AUDIT.md.
@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 WORKDIR /app
 COPY --from=build /app .
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
-RUN mkdir /data && chown node:node /data
+RUN mkdir /data /work && chown node:node /data /work
 USER node
 ENV NODE_ENV=production AUDRE_DATA_DIR=/data AUDRE_HOST=0.0.0.0 AUDRE_PORT=4747
 VOLUME /data

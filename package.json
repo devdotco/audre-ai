@@ -25,6 +25,7 @@
     "typecheck": "tsc && tsc -p apps/marketing",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:hosted": "playwright test -c playwright.hosted.config.ts",
     "licenses:check": "node scripts/licenses.mjs",
     "check": "tsc && tsc -p apps/marketing && vitest run && node apps/web/build.mjs && node scripts/licenses.mjs",
     "build:desktop": "node apps/desktop/build.mjs",

@@ -21,6 +21,7 @@ export function ModelNotice({ status, refresh }: Pick<Shared, 'status' | 'refres
 }
 
 export function LibraryView({ status, refresh }: Shared) {
+  const hosted = !!status.hosted
   const [books, setBooks] = useState<DocumentSummary[]>(), [query, setQuery] = useState(''), [tag, setTag] = useState(''), [sort, setSort] = useState('recent'), [list, setList] = useState(() => localStorage.getItem('audre.view') === 'list')
   const [adding, setAdding] = useState(false), [editing, setEditing] = useState<DocumentSummary>(), [error, setError] = useState(''), [dragging, setDragging] = useState(false), [queue, setQueue] = useState<{ name: string; state: 'waiting' | 'done' | 'failed'; note?: string }[]>([])
   const load = () => api.get<DocumentSummary[]>('/documents').then(setBooks, e => setError(message(e)))
@@ -48,7 +49,7 @@ export function LibraryView({ status, refresh }: Shared) {
       <ModelNotice status={status} refresh={refresh} />
       {error && <p className="error" role="alert">{error}</p>}
       {queue.length > 0 && <section className="imports" aria-live="polite">{queue.map((q, i) => <p key={i} className={q.state}><strong>{q.name}</strong> {q.state === 'waiting' ? 'Opening…' : q.state === 'done' ? `Added. ${q.note ?? ''}` : q.note}</p>)}{queue.every(q => q.state !== 'waiting') && <button className="quiet" onClick={() => setQueue([])}>Dismiss</button>}</section>}
-      {books && !books.length ? <section className="empty"><h1>What would you like to hear?</h1><p>Add a book, paper or article and Audre reads it to you. Your files stay on this computer.</p><button className="primary large" onClick={() => setAdding(true)}><Icon name="plus" />Add something to read</button><p className="muted">EPUB, PDF, Word, Markdown, HTML, plain text or a web address. You can also drop files here.</p></section>
+      {books && !books.length ? <section className="empty"><h1>What would you like to hear?</h1><p>Add a book, paper or article and Audre reads it to you. {hosted ? 'What you add is sent to your Audre account.' : 'Your files stay on this computer.'}</p><button className="primary large" onClick={() => setAdding(true)}><Icon name="plus" />Add something to read</button><p className="muted">EPUB, PDF, Word, Markdown, HTML, plain text or a web address. You can also drop files here.</p></section>
         : books && <><div className="tools"><h1>Library</h1><div className="spacer" />
           <label className="search"><Icon name="search" size={17} /><input type="search" placeholder="Search" aria-label="Search the library" value={query} onChange={e => setQuery(e.target.value)} /></label>
           {tags.length > 0 && <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}><option value="">All tags</option>{tags.map(t => <option key={t}>{t}</option>)}</select>}
@@ -62,15 +63,16 @@ export function LibraryView({ status, refresh }: Shared) {
             </a><button className="icon more" aria-label={`Edit ${b.title}`} onClick={() => setEditing(b)}><Icon name="more" /></button></li>
           })}</ul> : <p className="muted">Nothing matches that search.</p>}</>}
     </main>
-    {adding && <AddDialog onClose={() => setAdding(false)} onFiles={f => void add(f)} />}
-    {editing && <EditDialog book={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void load(); void refresh() }} />}
+    {adding && <AddDialog hosted={hosted} onClose={() => setAdding(false)} onFiles={f => void add(f)} />}
+    {editing && <EditDialog hosted={hosted} book={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void load(); void refresh() }} />}
   </div>
 }
 
-function AddDialog({ onClose, onFiles }: { onClose: () => void; onFiles: (f: File[]) => void }) {
+function AddDialog({ hosted, onClose, onFiles }: { hosted: boolean; onClose: () => void; onFiles: (f: File[]) => void }) {
   const picker = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const submit = (path: string, body: object) => { setBusy(true); setError(''); api.post<Imported>(path, body).then(r => { location.hash = `#/book/${r.document.id}` }, e => { setError(message(e)); setBusy(false) }) }
   return <Dialog title="Add something to read" onClose={onClose}>
+    {hosted && <p className="muted">What you add is sent to your Audre account, which opens it and reads it aloud. Only add what you may use this way.</p>}
     <button className="drop" onClick={() => picker.current!.click()}><strong>Choose files</strong><span>EPUB, PDF, DOCX, Markdown, HTML or text</span></button>
     <input ref={picker} type="file" hidden multiple accept=".epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml" onChange={e => { if (e.target.files?.length) onFiles([...e.target.files]) }} />
     <form onSubmit={e => { e.preventDefault(); submit('/documents/url', { url: String(new FormData(e.currentTarget).get('url')) }) }}><label>Web address<div className="join"><input name="url" type="url" required placeholder="https://" /><button disabled={busy}>Fetch</button></div></label><small className="muted">Audre contacts that website to get the page.</small></form>
@@ -79,7 +81,7 @@ function AddDialog({ onClose, onFiles }: { onClose: () => void; onFiles: (f: Fil
   </Dialog>
 }
 
-function EditDialog({ book, onClose, onSaved }: { book: DocumentSummary; onClose: () => void; onSaved: () => void }) {
+function EditDialog({ hosted, book, onClose, onSaved }: { hosted: boolean; book: DocumentSummary; onClose: () => void; onSaved: () => void }) {
   const [error, setError] = useState(''), [confirm, setConfirm] = useState(false)
   const run = (work: Promise<unknown>) => work.then(onSaved, e => setError(message(e)))
   return <Dialog title="Edit details" onClose={onClose}>
@@ -89,7 +91,7 @@ function EditDialog({ book, onClose, onSaved }: { book: DocumentSummary; onClose
     })()) }}>
       <label>Title<input name="title" defaultValue={book.title} required /></label><label>Author<input name="author" defaultValue={book.author} /></label><label>Tags, separated by commas<input name="tags" defaultValue={book.tags.join(', ')} /></label><label>Cover picture<input name="cover" type="file" accept="image/jpeg,image/png,image/webp" /></label>
       {error && <p className="error" role="alert">{error}</p>}<button className="primary">Save</button></form>
-    <div className="danger"><a href={`/api/v1/documents/${book.id}/original`} download>Download the original file</a><button onClick={() => void run(api.delete(`/documents/${book.id}/audio`))}>Delete its audio only</button>
+    <div className="danger"><a href={`/api/v1/documents/${book.id}/original`} download>Download the original file</a>{!hosted && <button onClick={() => void run(api.delete(`/documents/${book.id}/audio`))}>Delete its audio only</button>}
       {confirm ? <button className="destructive" onClick={() => void run(api.delete(`/documents/${book.id}`))}>Delete the book, notes and audio for good</button> : <button className="destructive" onClick={() => setConfirm(true)}>Delete book…</button>}</div>
   </Dialog>
 }

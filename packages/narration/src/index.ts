@@ -6,6 +6,9 @@ import { cacheKey, decodeWav, encodeWav, SpeechError, type ProviderRegistry, typ
 
 export * from './export.ts'
 
+/** Our own sentence, for trying a voice. */
+export const SAMPLE = 'The lamp was lit, the kettle was on, and there was nothing left to do but read.'
+
 export type Priority = 'interactive' | 'background'
 export interface Voice { provider: string; voice: string; rate: number }
 export interface Spoken { samples: Float32Array; sampleRate: number; cached: boolean }

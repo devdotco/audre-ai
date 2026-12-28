@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/** Opens files and makes speech, away from the web server. Runs as a separate process with no public address. */
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { listSentences, NORMALIZER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { ImportError, importFile, importUrl } from '@audre/ingest'
+import { Library, restoreBackup, writeBackup } from '@audre/library'
+import { buildAudiobook, join as concat, SAMPLE, spokenText, tidy } from '@audre/narration'
+import { cacheKey, decodeWav, encodeWav, SpeechError, type SpeechProvider } from '@audre/tts-contract'
+import { CloudError } from './accounts.ts'
+import type { Job, Jobs, Kind } from './jobs.ts'
+import { PROVIDER, type Ledger, type Store } from './store.ts'
+
+export interface Limits { hours: number; storageGigabytes: number }
+export interface WorkerOptions { store: Store; jobs: Jobs; ledger: Ledger; engine: SpeechProvider; limits: (account: string) => Promise<Limits>; /** How often to clean up, in milliseconds. */ sweepEvery?: number }
+export interface HostedVoice { voice: string; rate: number }
+const PER_SECOND = 15.9
+
+export function speechKey(account: string, engine: string, text: string, locale: string, { voice, rate }: HostedVoice): string { return cacheKey({ tenant: account, provider: PROVIDER, engineVersion: engine, voice, locale, rate, normalizerVersion: NORMALIZER_VERSION, text }) }
+
+/** One sentence of ours in each voice. It holds nobody's text, so everyone shares it and it is never counted. */
+export const sampleName = (engine: string, voice: string) => `a/00000000-0000-0000-0000-000000000000/sample/${sha256(`${engine} ${voice}`)}.wav`
+
+export class Worker {
+  readonly #o: WorkerOptions; readonly #running = new Set<Promise<void>>(); readonly #documents = new Map<string, Promise<AudreDocument>>()
+  #closed = false; #wake = () => {}; readonly #active = new Set<AbortController>()
+  /** The engine makes one piece at a time. Someone listening goes ahead of an audiobook. */
+  #busy = false; readonly #line: { now: boolean; go: () => void }[] = []
+  constructor(options: WorkerOptions) { this.#o = options }
+
+  /** Each lane takes its own kinds, so a long audiobook never holds up a listener or an import. */
+  start(): void { for (const kinds of [['speech'], ['import', 'backup', 'restore'], ['export']] as Kind[][]) this.#lane(kinds); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep() }) }
+  #lane(kinds: Kind[], chore?: () => Promise<void>): void {
+    const run = async () => {
+      while (!this.#closed) {
+        try {
+          if (chore) { await chore(); await this.#pause(this.#o.sweepEvery ?? 5000); continue }
+          const job = await this.#o.jobs.take(kinds)
+          if (job) await this.#do(job); else await this.#pause(1000)
+        } catch (e) { console.error(`[audre] worker: ${(e as Error).stack?.split('\n').slice(1, 4).join(' ')}`); await this.#pause(2000) }
+      }
+    }
+    const work = run(); this.#running.add(work); void work.finally(() => this.#running.delete(work))
+  }
+  readonly #sleepers = new Set<() => void>()
+  #pause(ms: number): Promise<void> { this.#listenOnce(); return new Promise(r => { const done = () => { clearTimeout(t); this.#sleepers.delete(done); r() }, t = setTimeout(done, ms); this.#sleepers.add(done) }) }
+  #listenOnce(): void { if (this.#heard) return; this.#heard = this.#o.jobs.onNew(() => this.#wake()); this.#wake = () => { for (const s of [...this.#sleepers]) s() } }
+  #heard: (() => void) | undefined
+  /** Unfinished work goes back in the queue and another worker, or the next start, picks it up. */
+  async close(): Promise<void> { this.#closed = true; for (const c of this.#active) c.abort(); this.#wake(); for (const s of [...this.#sleepers]) s(); await Promise.all(this.#running); this.#heard?.() }
+
+  async #do(job: Job): Promise<void> {
+    const stop = new AbortController(), { jobs } = this.#o; this.#active.add(stop)
+    const beat = setInterval(() => void jobs.keep(job).then(mine => { if (!mine) stop.abort() }, () => {}), 5000)
+    try {
+      const { result, bytes } = await this.#work(job, stop.signal)
+      if (!await jobs.finish(job, result, bytes) && job.kind === 'export') await this.#o.store.objects.removeAll(exportFolder(this.#o.store, job))
+    } catch (e) {
+      if (stop.signal.aborted) { if (this.#closed) await jobs.giveBack(job); return }
+      const known = e instanceof CloudError ? e : e instanceof ImportError ? new CloudError(422, 'import_failed', e.message) : e instanceof SpeechError && ['invalid_input', 'unknown_voice'].includes(e.code) ? new CloudError(422, e.code, e.message) : e
+      // Only where it happened. The message could contain someone's text.
+      if (!(known instanceof CloudError)) console.error(`[audre] ${job.kind} ${job.id} failed: ${(e as Error).stack?.split('\n').slice(1, 4).join(' ')}`)
+      await jobs.fail(job, known)
+    } finally { clearInterval(beat); this.#active.delete(stop) }
+  }
+
+  async #work(job: Job, signal: AbortSignal): Promise<{ result: unknown; bytes?: number }> {
+    const { store, jobs, limits } = this.#o, account = job.accountId, most = async () => (await limits(account)).storageGigabytes * 1e9
+    switch (job.kind) {
+      case 'speech': {
+        if (job.input.sample) {
+          const { samples, sampleRate } = await this.#turn(true, () => this.#o.engine.synthesize({ text: SAMPLE, voice: job.input.sample, locale: 'en', rate: 1, signal }))
+          await store.objects.put(sampleName(this.#o.engine.engineVersion(), job.input.sample), encodeWav(tidy(samples, sampleRate), sampleRate), 'audio/wav'); return { result: null }
+        }
+        const { sentence, voice } = job.input as { sentence: number; voice: HostedVoice }, document = await this.#document(account, job.documentId!), ref = listSentences(document)[sentence]
+        if (!ref) throw new CloudError(404, 'not_found', 'That sentence was not found.')
+        await this.#speak(account, job.documentId!, document, ref, voice, true, signal); return { result: null }
+      }
+      case 'import': {
+        const { name, url, title, format } = job.input as { name: string; url?: string; title?: string; format?: 'text' }, incoming = `a/${account}/in/${job.id}`
+        const page = url ? await importUrl(url) : undefined, file = page?.file ?? await store.objects.get(incoming)
+        if (!file) throw new CloudError(422, 'import_failed', 'The upload did not arrive. Try again.')
+        const raw = page?.document ?? await importFile({ data: new Uint8Array(file), name, ...(format ? { format } : {}) })
+        const added = await store.add(account, title ? { ...raw, title } : raw, { name: page?.name ?? name, file: new Uint8Array(file), url: page?.url }, await most(), undefined, signal)
+        await store.objects.removeAll(incoming); return { result: { id: added.summary.id, existing: added.existing, warnings: raw.warnings ?? [] } }
+      }
+      case 'export': {
+        const options = job.input, document = await this.#document(account, job.documentId!), { title, author } = await store.get(account, job.documentId!), dir = mkdtempSync(join(tmpdir(), 'audre-export-'))
+        try {
+          let told = 0
+          const file = await buildAudiobook({ document, title, author, options: { ...options, provider: PROVIDER }, dir, signal, speak: s => this.#speak(account, job.documentId!, document, s, options, false, signal),
+            progress: async (done, total) => { if (done !== total && Date.now() - told < 500) return; told = Date.now(); if (!await jobs.progress(job, done, total)) throw new CloudError(409, 'cancelled', 'That was cancelled.') } })
+          const folder = exportFolder(store, job), bytes = statSync(join(dir, file)).size
+          if (await store.storage(account) + bytes > await most()) throw new CloudError(413, 'storage_full', 'Your storage is full. Delete a book or an audiobook, then try again.')
+          await store.objects.put(`${folder}audio`, { path: join(dir, file) }); await store.objects.put(`${folder}timings`, readFileSync(join(dir, 'timings.json')), 'application/json')
+          return { result: { file }, bytes }
+        } finally { rmSync(dir, { recursive: true, force: true }) }
+      }
+      case 'backup': case 'restore': {
+        // Through a real local library, so a backup moves between this service and a person's own computer.
+        const dir = mkdtempSync(join(tmpdir(), 'audre-backup-')), library = new Library(dir), path = join(dir, 'b.zip'), object = `a/${account}/in/${job.id}`
+        try {
+          if (job.kind === 'backup') {
+            for (const d of await store.list(account)) {
+              signal.throwIfAborted(); const folder = store.folder(account, d.id), get = async (n: string) => (await store.objects.get(folder + n))!
+              const text = await get('text'), file = await get('original'), assets = await store.db.as(account, async q => (await q.query('SELECT name, mime FROM assets WHERE document_id = $1', [d.id])).rows as { name: string; mime: string }[]), cover = await store.db.as(account, async q => (await q.query('SELECT cover FROM documents WHERE id = $1', [d.id])).rows[0]?.cover as string | null)
+              const blobs: { name: string; mime: string; hash: string }[] = []; for (const a of assets) blobs.push({ ...a, hash: library.putBlob(await store.objects.get((await store.asset(account, d.id, a.name)).object) ?? new Uint8Array()) })
+              library.transaction(() => {
+                library.insertDocument({ id: d.id, revision: d.revision, title: d.title, author: d.author, language: d.language, source_name: d.sourceName, source_url: d.sourceUrl, content_hash: library.putBlob(text), file_hash: library.putBlob(file), cover, sentence_count: d.sentenceCount, character_count: d.characterCount, created_at: d.createdAt, opened_at: d.openedAt })
+                for (const a of blobs) library.addAsset({ document_id: d.id, name: a.name, mime: a.mime, hash: a.hash })
+              })
+              library.update(d.id, { tags: d.tags }); library.setPosition(d.id, d.position); for (const a of await store.annotations(account, d.id)) library.annotate(a)
+            }
+            await writeBackup(library, path); await store.objects.put(object, { path }); return { result: null }
+          }
+          const file = await store.objects.get(object); if (!file) throw new CloudError(422, 'bad_backup', 'The upload did not arrive. Try again.')
+          const { writeFileSync } = await import('node:fs'); writeFileSync(path, file, { mode: 0o600 })
+          try { await restoreBackup(library, path) } catch (e) { throw new CloudError(422, 'bad_backup', e instanceof Error && /backup/.test(e.message) ? e.message : 'This backup could not be read.') }
+          let added = 0, skipped = 0; const dump = library.dump()
+          for (const d of library.list()) {
+            const content = library.content(d.id)!, original = library.original(d.id)!, assets = dump.assets.filter(a => a['document_id'] === d.id).map(a => ({ name: String(a['name']), mime: String(a['mime']), data: new Uint8Array(library.readBlob(String(a['hash']))) })), coverName = library.coverName(d.id), cover = assets.find(a => a.name === coverName)
+            const r = await store.add(account, { title: d.title, author: d.author, language: content.language, sections: content.sections, warnings: content.warnings, assets, ...(cover ? { cover } : {}) }, { name: original.name, file: new Uint8Array(readFileSync(original.path)), url: d.sourceUrl ?? undefined }, await most(), undefined, signal)
+            if (r.existing) { skipped++; continue }
+            added++; await store.update(account, r.summary.id, { tags: d.tags })
+            // Places and notes count sentences. They only carry over if the sentences came out the same.
+            if (r.summary.sentenceCount === d.sentenceCount) { await store.setPosition(account, r.summary.id, d.position); for (const a of library.annotations(d.id)) await store.annotate(account, { kind: a.kind, sentence: a.sentence, endSentence: a.endSentence, note: a.note, createdAt: a.createdAt, documentId: r.summary.id }) }
+          }
+          await store.objects.removeAll(object); return { result: { added, skipped } }
+        } finally { library.close(); rmSync(dir, { recursive: true, force: true }) }
+      }
+    }
+  }
+  #document(account: string, id: string): Promise<AudreDocument> {
+    const key = `${account}/${id}`; let d = this.#documents.get(key)
+    if (!d) { d = this.#o.store.content(account, id); d.catch(() => this.#documents.delete(key)); if (this.#documents.size >= 16) this.#documents.delete(this.#documents.keys().next().value!); this.#documents.set(key, d) }
+    return d
+  }
+  /** Makes a sentence, or finds it. The allowance is held first and given back if the work fails. */
+  async #speak(account: string, id: string, document: AudreDocument, ref: SentenceRef, voice: HostedVoice, now: boolean, signal: AbortSignal): Promise<{ samples: Float32Array; sampleRate: number } | null> {
+    const { store, ledger, engine, limits } = this.#o, text = spokenText(ref, document.language, await store.settings(account)); if (text === null) return null
+    const key = speechKey(account, engine.engineVersion(), text, document.language, voice), made = await store.speech(account, id, key); if (made) return decodeWav(made)
+    await ledger.hold(account, key, Math.ceil(text.length / PER_SECOND / voice.rate * 1000), text.length, (await limits(account)).hours * 3_600_000)
+    try {
+      const parts: Float32Array[] = []; let sampleRate = 0
+      for (const part of splitLong(text, engine.info.maxInputCharacters)) { const r = await this.#turn(now, () => { signal.throwIfAborted(); return engine.synthesize({ text: part, voice: voice.voice, locale: document.language, rate: voice.rate, signal }) }); sampleRate = r.sampleRate; parts.push(tidy(r.samples, sampleRate)) }
+      const samples = concat(parts), wav = encodeWav(samples, sampleRate); await store.saveSpeech(account, id, key, wav); await ledger.use(account, key, Math.round(samples.length / sampleRate * 1000), text.length)
+      return { samples: decodeWav(wav).samples, sampleRate }
+    } catch (e) { await ledger.release(account, key).catch(() => {}); throw e }
+  }
+  async #turn<T>(now: boolean, work: () => Promise<T>): Promise<T> {
+    if (this.#busy) await new Promise<void>(go => { this.#line.push({ now, go }) })
+    this.#busy = true
+    try { return await work() } finally { const at = this.#line.findIndex(l => l.now), next = this.#line.splice(Math.max(at, 0), 1)[0]; if (next) next.go(); else this.#busy = false }
+  }
+}
+export const exportFolder = (store: Store, job: Pick<Job, 'accountId' | 'documentId' | 'id'>) => `${store.folder(job.accountId, job.documentId!)}export/${job.id}/`

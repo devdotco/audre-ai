@@ -26,3 +26,4 @@ export function duration(seconds: number): string {
   return h ? `${h} h ${m % 60} min` : `${Math.max(1, m)} min`
 }
 export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
+export const voiceName = (id: string) => id.replace(/^[ab][fm]_/, '').replace(/^./, c => c.toUpperCase())

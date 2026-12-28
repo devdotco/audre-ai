@@ -12,7 +12,7 @@ import { listSentences, type AudreDocument, type SentenceRef } from '@audre/docu
 import { ImportError, importFile, importUrl, MAX_FILE_BYTES } from '@audre/ingest'
 import { KokoroProvider, ModelStore, VARIANTS, type Progress, type Variant } from '@audre/kokoro'
 import { Library, type RemoteProvider, restoreBackup, writeBackup, type DocumentSummary } from '@audre/library'
-import { Exporter, exportFile, findFfmpeg, Narrator, pauseAfter } from '@audre/narration'
+import { Exporter, exportFile, findFfmpeg, Narrator, pauseAfter, SAMPLE } from '@audre/narration'
 import { MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
 import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider } from '@audre/tts-contract'
 import { Details, ModelChoice, NewAnnotation, NewExport, NewProvider, NewText, NewUrl, Note, openapi, Position, Session, SettingsChange, VoiceQuery } from './openapi.ts'
@@ -34,7 +34,6 @@ export interface AppOptions extends AccessOptions { dataDir: string; modelDir?: 
 
 class HttpError extends Error { readonly status: Status; readonly code: string; constructor(status: Status, code: string, message: string) { super(message); this.status = status; this.code = code } }
 const missing = (what: string) => new HttpError(404, 'not_found', `${what} was not found.`)
-const SAMPLE = 'The lamp was lit, the kettle was on, and there was nothing left to do but read.'
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.m4b': 'audio/mp4', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.json': 'application/json' }
 
 /** Held for as long as the app runs. The system releases it even after a crash. */

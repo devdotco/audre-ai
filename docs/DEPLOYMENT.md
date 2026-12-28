@@ -1,6 +1,6 @@
 # Deployment
 
-This covers one person or household running their own copy. There is no multi-tenant cloud yet.
+This covers one person or household running their own copy. To serve many people with separate accounts, see [HOSTED.md](HOSTED.md).
 
 > CI builds and starts the Docker setup on x64 for every push. It has not been run on arm64 or used day to day.
 

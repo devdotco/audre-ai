@@ -6,12 +6,14 @@ Audre.ai - Free AI Audio Reader. TypeScript run directly by Node 24. No build st
 corepack pnpm install
 corepack pnpm check                  # types, tests, build, licenses
 corepack pnpm test:e2e               # real voice in a real browser, offline on macOS
+corepack pnpm test:hosted            # the hosted service, with PostgreSQL
 corepack pnpm build:site && corepack pnpm test:site   # the website
 corepack pnpm start                  # http://localhost:4747
 corepack pnpm audre bench
 ```
 
 - `test:e2e` needs a voice model in `.data/fresh/models/kokoro-v1.0`, or set `AUDRE_MODEL_DIR`. Set `AUDRE_CHROMIUM` to use a browser that is already installed.
+- Hosted tests start their own temporary PostgreSQL. They are skipped if its programs are missing, unless `AUDRE_REQUIRE_POSTGRES=1`.
 - Set `AUDRE_DATA_DIR` when experimenting, or you will use the real library.
 
 ## Rules
@@ -19,6 +21,7 @@ corepack pnpm audre bench
 - Keep the promises in `docs/PRODUCT.md`.
 - Raise `NORMALIZER_VERSION` or `PIPELINE` when speech output changes. Otherwise old audio is reused.
 - Add database changes to the end of `MIGRATIONS`. Never edit an earlier one.
+- In `apps/cloud`, reach private tables only through `db.as(account, …)`. New private tables need the same row level security.
 - Never log book text. Never ship `ffmpeg-static`.
 - Write interface text for readers, not developers.
 - Do not say something works unless it was run. Record it in `docs/ACCEPTANCE.md`.
@@ -27,3 +30,4 @@ corepack pnpm audre bench
 
 - 2026-12-28: Phase 0 done. Phase 1 works on macOS. See `NEXT-STEPS.md`.
 - 2026-12-28: Website built, not published. Billing written, never connected to Stripe.
+- 2026-12-28: Phase 2 hosted service built, never deployed.

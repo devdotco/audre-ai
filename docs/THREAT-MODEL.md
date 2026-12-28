@@ -18,9 +18,27 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Damaged or altered backups | Everything is checked before anything is added | Yes |
 | FFmpeg misuse | Arguments passed as a list, no shell, only generated audio as input | By design |
 
+## The hosted service
+
+| Threat | Defense | Tested |
+|---|---|---|
+| One person reaching another's books | Row level security that the application's own database user cannot skip, and 404 for anything not yours | Yes, every address, on PostgreSQL |
+| Stolen database | scrypt passwords. Session, invitation and reset links are stored only as hashes | Yes |
+| Password guessing | Limits per address and per account, kept in the database. Unknown emails answer the same way after the same work | Yes |
+| Stolen session | HttpOnly, Secure, SameSite=Strict cookie. Listed and revocable. A new password ends all of them | Yes |
+| Surprise cost, or using more than allowed | Speech is held against a hard limit first, under a lock | Yes, 30 at once |
+| One person slowing everyone | Turns between people, and limits on waiting work and storage | Partly. Turns and speech limits are tested |
+| A harmful file | Opened in the worker, which has no public address, on a read-only system without privileges | The container settings run in CI. The worker can still reach the database and storage |
+| Private text in logs | Error messages are left out. Only their place is logged | By design |
+| Files left after deletion | Deletion list, written with the row changes | Yes |
+
 ## Known gaps
 
-- The parsing worker shares the process. It limits memory and time but is not a security sandbox. A hosted service needs separate, locked-down containers.
+- Hosted: no two-step sign-in, and no outside review. Do both before opening it to the public.
+- Hosted: operators can reach what is stored. It is not end-to-end encrypted.
+- Hosted: the operator gives reset links by hand, so checking who asks is up to the operator.
+
+- The parsing worker shares the process. It limits memory and time but is not a security sandbox.
 - The desktop app seals API keys with the system key store. The server and command line keep them in a file only its owner can read.
 - The MCP server gives an assistant the text of any book it asks for. It is read only unless started with `--allow-changes`, and has no tool that deletes, changes settings or makes audio. Book text can still try to mislead an assistant.
 - The library is not encrypted. Use disk encryption.

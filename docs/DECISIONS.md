@@ -35,6 +35,10 @@ The owner asked for a voice called Audre. It mixes Kokoro's style data for Heart
 
 A second, simpler player would drift from the app. `apps/web/demo` builds the same code and answers its requests from three public-domain passages. Run `node apps/web/demo/make.ts <model folder>` after changing the passages, the sentence rules or the voices.
 
+## The hosted service uses PostgreSQL for everything but files (2026-12-28)
+
+Accounts, usage and the queue share one database, so a job, its cost and its result change together, and there is no Redis to run. The database itself keeps accounts apart, so a forgotten filter returns nothing. It joins by invitation only, because an open door needs email, two-step sign-in and abuse controls first.
+
 ## Very long sentences are read in parts (2026-12-28)
 
 Above 300 characters, a sentence is divided at the pause nearest the middle. One with no pause stays whole. Books already in a library keep their old sentences, so places and notes do not move.
