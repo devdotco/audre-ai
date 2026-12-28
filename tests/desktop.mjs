@@ -9,7 +9,9 @@ import { epub, pdf } from '../packages/ingest/test/fixtures.ts'
 
 const [executable, models] = process.argv.slice(2).map(p => resolve(p)), data = mkdtempSync(join(tmpdir(), 'audre-desktop-'))
 cpSync(models, join(data, 'models/kokoro-v1.0'), { recursive: true, mode: constants.COPYFILE_FICLONE })
-const launch = async () => { const app = await _electron.launch({ executablePath: executable, args: ['--mute-audio'], env: { ...process.env, AUDRE_DATA_DIR: data } }); return { app, page: await app.firstWindow() } }
+const launch = async () => { const app = await _electron.launch({ executablePath: executable, args: ['--mute-audio'], env: { ...process.env, AUDRE_DATA_DIR: data } }); running = app; return { app, page: await app.firstWindow() } }
+const step = (await import('node:timers')).setTimeout(() => { console.error('Timed out.'); running?.process().kill(); process.exit(1) }, 80_000)
+let running
 try {
   let { app, page } = await launch()
   const add = async (name, buffer) => { await page.locator('.top .primary').click(); await page.locator('input[type=file][multiple]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(buffer) }) }
@@ -25,4 +27,8 @@ try {
   await app.close(); ({ app, page } = await launch())
   await page.getByRole('link', { name: /Test & Book/ }).click(); assert.equal(await page.locator('.current').getAttribute('data-s'), place); console.log('ok  the place is kept after quitting')
   assert.ok(!readdirSync(data).some(f => /Cache|Cookies|Local Storage/.test(f))); console.log('ok  the library folder holds only the library'); await app.close()
-} finally { rmSync(data, { recursive: true, force: true }) }
+  // Quitting while speech is being made must still end the process.
+  ;({ app, page } = await launch()); await page.getByRole('link', { name: /Test & Book/ }).click(); await page.locator('.play').click()
+  const child = app.process(), gone = new Promise(r => child.once('exit', r)); child.kill('SIGTERM')
+  assert.equal(await Promise.race([gone.then(() => 'quit'), new Promise(r => setTimeout(() => r('hung'), 12_000))]), 'quit'); console.log('ok  quits while speaking')
+} finally { clearTimeout(step); rmSync(data, { recursive: true, force: true }) }

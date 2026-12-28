@@ -21,11 +21,12 @@
     "start": "node apps/server/src/main.ts",
     "audre": "node apps/cli/src/main.ts",
     "dev": "pnpm --filter @audre/web dev",
-    "build": "pnpm --filter @audre/web build",
+    "build": "node apps/web/build.mjs",
     "typecheck": "tsc",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "licenses:check": "node scripts/licenses.mjs",
-    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm licenses:check"
+    "check": "tsc && vitest run && node apps/web/build.mjs && node scripts/licenses.mjs",
+    "build:desktop": "node apps/desktop/build.mjs"
   }
 }

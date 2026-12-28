@@ -9,7 +9,7 @@ app.setName('Audre')
 // Electron's own cache stays out of the folder that holds the person's books.
 app.setPath('userData', join(app.getPath('appData'), 'Audre Desktop'))
 if (!app.requestSingleInstanceLock()) app.exit(0)
-let window: BrowserWindow | undefined, origin = '', shutdown: (() => Promise<void>) | undefined
+let window: BrowserWindow | undefined, origin = '', shutdown: (() => Promise<void>) | undefined, quitting = false
 
 async function start(): Promise<void> {
   const { app: api, close } = createApp({ dataDir: dataDirectory(), webDir: join(import.meta.dirname, 'web') })
@@ -34,7 +34,24 @@ function open(): void {
 }
 Menu.setApplicationMenu(Menu.buildFromTemplate([...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []), { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }]))
 app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus() } })
-app.on('activate', () => { if (!window && origin) open() })
+app.on('activate', () => { if (!window && origin && !quitting) open() })
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
-app.on('before-quit', e => { if (shutdown) { e.preventDefault(); const close = shutdown; shutdown = undefined; void close().finally(() => app.quit()) } })
+
+/**
+ * Quits in a fixed order, then exits outright. Calling app.quit() again after
+ * the cleanup can leave a hidden process that blocks the next launch.
+ */
+async function quit(): Promise<void> {
+  const within = (work: Promise<unknown>, ms: number) => Promise.race([work.catch(() => {}), new Promise(r => setTimeout(r, ms))])
+  if (window) {
+    const closed = new Promise<void>(r => window!.once('closed', () => r()))
+    window.close()
+    await within(closed, 1500)
+    // The page saves the reading place as it closes.
+    await new Promise(r => setTimeout(r, 200))
+  }
+  if (shutdown) await within(shutdown(), 8000)
+  app.exit(0)
+}
+app.on('before-quit', e => { e.preventDefault(); if (!quitting) { quitting = true; void quit() } })
 app.whenReady().then(start).catch((e: Error) => { dialog.showErrorBox('Audre could not start', e.message); app.exit(1) })

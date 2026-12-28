@@ -1,7 +1,7 @@
 # Release
 
 1. `pnpm check` and `pnpm test:e2e`
-2. `pnpm --filter @audre/desktop build`, then `node tests/desktop.mjs <executable> <model folder>`
+2. `pnpm build:desktop`, then `node tests/desktop.mjs <executable> <model folder>`
 3. Update the version, write release notes, and tag
 
 | Build | State |
