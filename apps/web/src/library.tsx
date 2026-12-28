@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api, message, request, type DocumentSummary, type Imported, type Settings, type Status } from './api.ts'
+import { CHARACTERS_PER_SECOND } from './player.ts'
+import { Dialog, duration, Icon, Mark, megabytes } from './ui.tsx'
+
+export interface Shared { status: Status; settings: Settings; refresh: () => Promise<void> }
+const hue = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 5, 7)
+
+export const Header = ({ children }: { children?: React.ReactNode }) => <header className="top"><a className="brand" href="#/"><Mark /><span>Audre</span></a><div className="spacer" />{children}<a className="icon" href="#/settings" aria-label="Settings"><Icon name="settings" /></a></header>
+
+export function ModelNotice({ status, refresh }: Pick<Shared, 'status' | 'refresh'>) {
+  const { model } = status, [error, setError] = useState('')
+  if (model.ready && !model.installing) return null
+  if (model.installing) {
+    const { done, total } = model.installing, percent = Math.floor(done / total * 100)
+    return <section className="notice" aria-label="Voice download"><div><h2>Downloading the voice</h2><p>{megabytes(done)} of {megabytes(total)}</p><progress value={done} max={total} aria-label="Download progress">{percent}%</progress></div><button onClick={() => void api.delete('/model/download').then(refresh)}>Cancel</button></section>
+  }
+  return <section className="notice"><div><h2>Get the reading voice</h2><p>A one-time download of about 107 MB from Hugging Face. After that, reading aloud happens on this computer and works offline.</p>{(error || model.error) && <p className="error" role="alert">{error || model.error}</p>}</div>
+    <button className="primary" onClick={() => void api.post('/model', { variant: 'standard' }).then(refresh, e => setError(message(e)))}>Download voice</button></section>
+}
+
+export function LibraryView({ status, refresh }: Shared) {
+  const [books, setBooks] = useState<DocumentSummary[]>(), [query, setQuery] = useState(''), [tag, setTag] = useState(''), [sort, setSort] = useState('recent'), [list, setList] = useState(() => localStorage.getItem('audre.view') === 'list')
+  const [adding, setAdding] = useState(false), [editing, setEditing] = useState<DocumentSummary>(), [error, setError] = useState(''), [dragging, setDragging] = useState(false), [queue, setQueue] = useState<{ name: string; state: 'waiting' | 'done' | 'failed'; note?: string }[]>([])
+  const load = () => api.get<DocumentSummary[]>('/documents').then(setBooks, e => setError(message(e)))
+  useEffect(() => { void load() }, [])
+  const add = async (files: File[]) => {
+    setAdding(false)
+    setQueue(files.map(f => ({ name: f.name, state: 'waiting' })))
+    const imported: Imported[] = []
+    for (const [i, f] of files.entries()) {
+      const change = (c: object) => setQueue(q => q.map((x, j) => j === i ? { ...x, ...c } : x))
+      try { const r = await api.upload(f); imported.push(r); change({ state: 'done', note: r.existing ? 'Already in your library.' : r.warnings.join(' ') }) } catch (e) { change({ state: 'failed', note: message(e) }) }
+    }
+    await load()
+    if (files.length === 1 && imported[0] && !imported[0].warnings.length) location.hash = `#/book/${imported[0].document.id}`
+  }
+  const tags = useMemo(() => [...new Set(books?.flatMap(b => b.tags))].sort(), [books])
+  const shown = useMemo(() => {
+    const q = query.toLowerCase(), found = (books ?? []).filter(b => (!tag || b.tags.includes(tag)) && `${b.title} ${b.author} ${b.tags.join(' ')}`.toLowerCase().includes(q))
+    return sort === 'title' ? found.sort((a, b) => a.title.localeCompare(b.title)) : sort === 'author' ? found.sort((a, b) => a.author.localeCompare(b.author) || a.title.localeCompare(b.title)) : sort === 'added' ? found.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : found
+  }, [books, query, tag, sort])
+
+  return <div className={dragging ? 'page dragging' : 'page'} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={e => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files.length) void add([...e.dataTransfer.files]) }}>
+    <Header><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />Add</button></Header>
+    <main className="library">
+      <ModelNotice status={status} refresh={refresh} />
+      {error && <p className="error" role="alert">{error}</p>}
+      {queue.length > 0 && <section className="imports" aria-live="polite">{queue.map((q, i) => <p key={i} className={q.state}><strong>{q.name}</strong> {q.state === 'waiting' ? 'Opening…' : q.state === 'done' ? `Added. ${q.note ?? ''}` : q.note}</p>)}{queue.every(q => q.state !== 'waiting') && <button className="quiet" onClick={() => setQueue([])}>Dismiss</button>}</section>}
+      {books && !books.length ? <section className="empty"><h1>What would you like to hear?</h1><p>Add a book, paper or article and Audre reads it to you. Your files stay on this computer.</p><button className="primary large" onClick={() => setAdding(true)}><Icon name="plus" />Add something to read</button><p className="muted">EPUB, PDF, Word, Markdown, HTML, plain text or a web address. You can also drop files here.</p></section>
+        : books && <><div className="tools"><h1>Library</h1><div className="spacer" />
+          <label className="search"><Icon name="search" size={17} /><input type="search" placeholder="Search" aria-label="Search the library" value={query} onChange={e => setQuery(e.target.value)} /></label>
+          {tags.length > 0 && <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}><option value="">All tags</option>{tags.map(t => <option key={t}>{t}</option>)}</select>}
+          <select aria-label="Sort by" value={sort} onChange={e => setSort(e.target.value)}><option value="recent">Last opened</option><option value="added">Last added</option><option value="title">Title</option><option value="author">Author</option></select>
+          <button className="icon" aria-label={list ? 'Show as covers' : 'Show as a list'} onClick={() => { localStorage.setItem('audre.view', list ? 'grid' : 'list'); setList(!list) }}><Icon name={list ? 'grid' : 'list'} /></button></div>
+          {shown.length ? <ul className={list ? 'books rows' : 'books'}>{shown.map(b => {
+            const read = b.sentenceCount > 1 ? b.position / (b.sentenceCount - 1) : 0, left = b.characterCount * (1 - read) / CHARACTERS_PER_SECOND
+            return <li key={b.id}><a href={`#/book/${b.id}`}>
+              {b.hasCover ? <img className="cover" src={`/api/v1/documents/${b.id}/cover?v=${b.revision.slice(0, 6)}`} alt="" loading="lazy" /> : <div className={`cover drawn tone${hue(b.id)}`} aria-hidden="true"><span>{b.title}</span><small>{b.author}</small></div>}
+              <div className="about"><h2>{b.title}</h2>{b.author && <p>{b.author}</p>}<p className="muted">{read >= 1 ? 'Finished' : read > 0 ? `${Math.max(1, Math.round(read * 100))}% · about ${duration(left)} left` : `About ${duration(left)}`}</p>{read > 0 && read < 1 && <div className="bar" aria-hidden="true"><i style={{ width: `${read * 100}%` }} /></div>}</div>
+            </a><button className="icon more" aria-label={`Edit ${b.title}`} onClick={() => setEditing(b)}><Icon name="more" /></button></li>
+          })}</ul> : <p className="muted">Nothing matches that search.</p>}</>}
+    </main>
+    {adding && <AddDialog onClose={() => setAdding(false)} onFiles={f => void add(f)} />}
+    {editing && <EditDialog book={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void load(); void refresh() }} />}
+  </div>
+}
+
+function AddDialog({ onClose, onFiles }: { onClose: () => void; onFiles: (f: File[]) => void }) {
+  const picker = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const submit = (path: string, body: object) => { setBusy(true); setError(''); api.post<Imported>(path, body).then(r => { location.hash = `#/book/${r.document.id}` }, e => { setError(message(e)); setBusy(false) }) }
+  return <Dialog title="Add something to read" onClose={onClose}>
+    <button className="drop" onClick={() => picker.current!.click()}><strong>Choose files</strong><span>EPUB, PDF, DOCX, Markdown, HTML or text</span></button>
+    <input ref={picker} type="file" hidden multiple accept=".epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml" onChange={e => { if (e.target.files?.length) onFiles([...e.target.files]) }} />
+    <form onSubmit={e => { e.preventDefault(); submit('/documents/url', { url: String(new FormData(e.currentTarget).get('url')) }) }}><label>Web address<div className="join"><input name="url" type="url" required placeholder="https://" /><button disabled={busy}>Fetch</button></div></label><small className="muted">Audre contacts that website to get the page.</small></form>
+    <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget); submit('/documents/text', { title: d.get('title'), text: d.get('text') }) }}><label>Paste text<textarea name="text" rows={4} required /></label><div className="join"><input name="title" aria-label="Title (optional)" placeholder="Title (optional)" /><button disabled={busy}>Add text</button></div></form>
+    {error && <p className="error" role="alert">{error}</p>}
+  </Dialog>
+}
+
+function EditDialog({ book, onClose, onSaved }: { book: DocumentSummary; onClose: () => void; onSaved: () => void }) {
+  const [error, setError] = useState(''), [confirm, setConfirm] = useState(false)
+  const run = (work: Promise<unknown>) => work.then(onSaved, e => setError(message(e)))
+  return <Dialog title="Edit details" onClose={onClose}>
+    <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget), cover = d.get('cover') as File; void run((async () => {
+      await api.patch(`/documents/${book.id}`, { title: d.get('title'), author: d.get('author'), tags: String(d.get('tags')).split(',').map(t => t.trim()).filter(Boolean) })
+      if (cover?.size) await request(`/documents/${book.id}/cover`, { method: 'PUT', body: cover })
+    })()) }}>
+      <label>Title<input name="title" defaultValue={book.title} required /></label><label>Author<input name="author" defaultValue={book.author} /></label><label>Tags, separated by commas<input name="tags" defaultValue={book.tags.join(', ')} /></label><label>Cover picture<input name="cover" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+      {error && <p className="error" role="alert">{error}</p>}<button className="primary">Save</button></form>
+    <div className="danger"><a href={`/api/v1/documents/${book.id}/original`} download>Download the original file</a><button onClick={() => void run(api.delete(`/documents/${book.id}/audio`))}>Delete its audio only</button>
+      {confirm ? <button className="destructive" onClick={() => void run(api.delete(`/documents/${book.id}`))}>Delete the book, notes and audio for good</button> : <button className="destructive" onClick={() => setConfirm(true)}>Delete book…</button>}</div>
+  </Dialog>
+}

@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, test, type Page } from '@playwright/test'
+
+// Opening of Alice's Adventures in Wonderland (1865), public domain worldwide.
+const BOOK = `# Down the Rabbit-Hole
+
+Alice was beginning to get very tired of sitting by her sister on the bank. She had nothing to do. Once or twice she had peeped into the book her sister was reading. It had no pictures or conversations in it.
+
+So she was considering in her own mind. Suddenly a White Rabbit with pink eyes ran close by her.
+
+| Drink | Size |
+|-|-|
+| Bottle | Small |
+
+# The Pool of Tears
+
+Curiouser and curiouser! cried Alice. Good-bye, feet!
+`
+const outside: string[] = []
+test.beforeEach(({ page }) => { page.on('request', r => { if (!/^(http:\/\/localhost:4791|blob:|data:)/.test(r.url())) outside.push(r.url()) }) })
+test.afterEach(() => { expect(outside, 'no request may leave this computer').toEqual([]) })
+const at = (page: Page) => page.locator('.current').getAttribute('data-s').then(Number)
+
+test('import, listen, resume after a reload, and take notes', async ({ page }) => {
+  await page.goto('/'); await expect(page).toHaveTitle('Audre.ai - Free AI Audio Reader')
+  await expect(page.getByRole('heading', { name: 'What would you like to hear?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add something to read' }).click()
+  await page.locator('input[type=file][multiple]').setInputFiles({ name: 'alice.md', mimeType: 'text/markdown', buffer: Buffer.from(BOOK) })
+  await expect(page.getByRole('heading', { name: 'Down the Rabbit-Hole' })).toBeVisible()
+  const t = Date.now(); await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.locator('.play')).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 }); console.log(`first audio after ${Date.now() - t} ms`)
+  await expect.poll(() => at(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(2)
+  await page.getByRole('button', { name: 'Pause' }).click(); const place = await at(page)
+  await page.waitForTimeout(700); expect(await at(page)).toBe(place)
+  await page.keyboard.press('b'); await expect(page.getByText('Bookmark added.')).toBeVisible(); await page.keyboard.press('h')
+  await expect(page.locator('.lit')).toHaveCount(1)
+  await page.reload(); await expect.poll(() => at(page)).toBe(place); await expect(page.locator('.lit')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Bookmarks and notes' }).click(); await page.getByLabel('Note', { exact: true }).first().fill('Remember this'); await page.keyboard.press('Tab'); await page.keyboard.press('Escape')
+  await page.reload(); await page.getByRole('button', { name: 'Bookmarks and notes' }).click(); await expect(page.getByLabel('Note', { exact: true }).first()).toHaveValue('Remember this')
+})
+test('tables are skipped, chapters turn by themselves, and the end is the end', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('link', { name: /Down|alice/i }).first().click()
+  await page.getByLabel('Playback speed').selectOption('3'); await page.getByText('Suddenly a White Rabbit').click()
+  await expect(page.locator('.current')).toContainText('The Pool of Tears', { timeout: 30_000 })
+  await expect(page.locator('.current')).toContainText('Good-bye, feet!', { timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15_000 }); await expect(page.getByRole('alert')).toHaveCount(0)
+})
+test('search, contents, voice change and seeking', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('link', { name: /Down|alice/i }).first().click(); await page.getByRole('button', { name: 'Contents' }).click(); await page.locator('.contents button').first().click()
+  await expect.poll(() => at(page)).toBe(0); await page.keyboard.press('ArrowRight'); await expect.poll(() => at(page)).toBe(1); await page.keyboard.press('l'); await expect.poll(() => at(page)).toBeGreaterThan(3)
+  await page.keyboard.press('/'); await page.getByLabel('Search words').fill('curiouser'); await page.getByRole('button', { name: /curiouser/i }).click(); await expect(page.locator('.current')).toContainText('Curiouser')
+  await page.locator('.left .text-button').click(); await page.getByRole('button', { name: /George/ }).first().click(); await page.keyboard.press('Escape'); await expect(page.locator('.left')).toContainText('George')
+  const wait = page.waitForResponse(r => r.url().includes('voice=bm_george')); await page.getByRole('button', { name: 'Play', exact: true }).click(); expect((await wait).status()).toBe(200)
+})
+test('export a chapter as WAV', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('link', { name: /Down|alice/i }).first().click(); await page.getByRole('button', { name: 'Export audio' }).click(); await page.getByLabel('Read').selectOption('chapter'); await page.getByLabel('Format').selectOption('wav')
+  await page.getByRole('button', { name: 'Export', exact: true }).click(); const save = page.waitForEvent('download'); await page.getByRole('link', { name: 'Save' }).click({ timeout: 40_000 }); expect((await save).suggestedFilename()).toMatch(/\.wav$/)
+})
+test('web import fails clearly when offline, and private addresses are refused', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByLabel('Web address').fill('http://192.168.1.1/'); await page.getByRole('button', { name: 'Fetch' }).click(); await expect(page.getByRole('alert')).toContainText('private network')
+  if (process.platform === 'darwin') { await page.getByLabel('Web address').fill('http://1.1.1.1/'); await page.getByRole('button', { name: 'Fetch' }).click(); await expect(page.getByRole('alert')).toContainText('could not be reached') }
+})

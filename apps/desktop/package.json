@@ -1,0 +1,4 @@
+{ "name": "@audre/desktop", "productName": "Audre", "version": "0.1.0", "private": true, "license": "AGPL-3.0-only", "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "@audre/server": "workspace:*", "@hono/node-server": "^2.0.0" },
+  "devDependencies": { "@electron/packager": "^20.0.0", "electron": "45.8.2", "esbuild": "^0.28.0" } }

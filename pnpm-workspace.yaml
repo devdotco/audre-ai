@@ -5,3 +5,8 @@ packages:
 allowBuilds:
   onnxruntime-node: false
   ffmpeg-static: true
+  electron: true
+  esbuild: true
+overrides:
+  # Fixes denial of service on deeply nested pages (GHSA-pvqx-4ghw-x6gp and related).
+  domutils: ^4.1.0

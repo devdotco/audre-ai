@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+
+for (const theme of ['light', 'dark'] as const) for (const width of [1200, 390]) test(`WCAG 2.2 AA checks, ${theme}, ${width}px`, async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' }); await page.setViewportSize({ width, height: 800 })
+  const { document: { id } } = await (await request.post('/api/v1/documents/text', { data: { title: 'Access', text: 'Chapter 1\n\nOne here. Two here.\n\nChapter 2\n\nThree here.' } })).json()
+  await request.post(`/api/v1/documents/${id}/annotations`, { data: { kind: 'highlight', sentence: 1, endSentence: 2 } })
+  const check = async (name: string) => {
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+    expect(violations.map(v => `${name}: ${v.id} ${v.nodes.map(n => n.target.join(' ')).slice(0, 3)}`)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits the screen`).toBe(true)
+  }
+  await page.goto('/'); await page.getByRole('heading', { name: 'Library' }).waitFor(); await check('library')
+  await page.getByRole('button', { name: 'Add', exact: true }).click(); await check('add'); await page.keyboard.press('Escape')
+  await page.goto('/#/settings'); await page.getByRole('heading', { name: 'Settings' }).waitFor(); await page.getByRole('button', { name: 'Connect a service' }).click(); await check('settings')
+  await page.goto(`/#/book/${id}`); await page.locator('.current').waitFor(); await check('reader')
+  for (const [button, name] of [['Contents', 'contents'], ['Bookmarks and notes', 'notes'], ['Text and display', 'display'], ['Export audio', 'export'], ['Sleep timer', 'sleep']] as const) { await page.getByRole('button', { name: button }).click(); await page.locator('dialog[open]').waitFor(); await check(name); await page.keyboard.press('Escape'); await page.locator('dialog[open]').waitFor({ state: 'detached' }) }
+  await page.locator('.left .text-button').click(); await page.locator('.pick').first().waitFor(); await check('voices')
+})

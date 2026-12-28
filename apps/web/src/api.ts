@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type { AudreDocument } from '../../../packages/document-format/src/types.ts'
+import type { Annotation, DocumentSummary, ExportStatus, Settings } from '../../../packages/library/src/index.ts'
+import type { ProviderInfo, VoiceInfo } from '../../../packages/tts-contract/src/index.ts'
+
+export type { Annotation, AudreDocument, DocumentSummary, Settings }
+export interface Status {
+  version: string; source: string; ffmpeg: boolean; audio: { files: number; bytes: number }
+  model: { selected: string; ready: boolean; installing?: { variant: string; done: number; total: number }; error?: string; variants: { id: 'standard' | 'high'; label: string; installed: boolean }[] }
+  providers: (ProviderInfo & { ready: boolean; detail?: string; charactersThisMonth?: number })[]
+}
+export interface VoiceGroup { provider: ProviderInfo; ready: boolean; detail?: string; voices: VoiceInfo[] }
+export interface ExportInfo { id: string; documentId: string; status: ExportStatus; done: number; total: number; file: string | null; error: string | null; format: string; createdAt: string }
+export interface Imported { document: DocumentSummary; existing: boolean; warnings: string[] }
+
+export class ApiError extends Error { readonly status: number; readonly code: string; constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code } }
+
+export async function request(path: string, init?: RequestInit): Promise<Response> {
+  let response: Response
+  try { response = await fetch(`/api/v1${path}`, init) }
+  catch (error) { if (init?.signal?.aborted) throw error; throw new ApiError(0, 'offline', 'Audre is not running. Start it again, then retry.') }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: { code: string; message: string } } | null
+    if (response.status === 401 && body?.error?.code === 'sign_in') window.dispatchEvent(new Event('audre:signin'))
+    throw new ApiError(response.status, body?.error?.code ?? 'error', body?.error?.message ?? 'Something went wrong.')
+  }
+  return response
+}
+const json = async <T>(path: string, init?: RequestInit): Promise<T> => { const r = await request(path, init); return (r.status === 204 ? undefined : await r.json()) as T }
+const send = <T = void>(method: string, path: string, body?: unknown) => json<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) })
+
+export const api = {
+  get: json, post: <T = void>(p: string, b?: unknown) => send<T>('POST', p, b), patch: <T = void>(p: string, b: unknown) => send<T>('PATCH', p, b),
+  put: (p: string, b: unknown) => send('PUT', p, b), delete: (p: string) => send('DELETE', p),
+  upload: (file: File) => json<Imported>(`/documents?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }),
+}
+export const message = (e: unknown) => e instanceof Error ? e.message : 'Something went wrong.'

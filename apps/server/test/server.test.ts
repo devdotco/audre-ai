@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, test } from 'vitest'
+import { decodeWav, type SpeechProvider } from '@audre/tts-contract'
+import { createApp, type AppOptions } from '../src/index.ts'
+
+const tone: SpeechProvider = { info: { id: 'tone', name: 'Tone', local: true, timestamps: 'none', streaming: false, maxInputCharacters: 500, license: 't' }, engineVersion: () => '1', health: async () => ({ ready: true }), voices: async () => [{ id: 'v', name: 'V', locale: 'en-US' }],
+  synthesize: async ({ text }) => ({ samples: new Float32Array(text.length * 600).fill(0.2), sampleRate: 24000, engine: '1', characters: text.length, generationMs: 1 }) }
+const opened: (() => Promise<void>)[] = []
+afterEach(async () => { for (const close of opened.splice(0)) await close() })
+function start(options: Partial<AppOptions> = {}) {
+  const dataDir = mkdtempSync(join(tmpdir(), 'audre-srv-')), made = createApp({ dataDir, providers: [tone], ...options }); opened.push(made.close)
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const r = await made.app.request(`http://localhost:4747/api/v1${path}`, { method, headers: { host: 'localhost:4747', ...headers }, ...(body === undefined ? {} : { body: body instanceof Uint8Array ? body as Uint8Array<ArrayBuffer> : JSON.stringify(body) }) })
+    const bytes = new Uint8Array(await r.arrayBuffer()); let json: any; try { json = JSON.parse(Buffer.from(bytes).toString()) } catch { /* binary */ }
+    return { status: r.status, headers: r.headers, bytes, json }
+  }
+  return { ...made, dataDir, call }
+}
+const voice = 'provider=tone&voice=v'
+
+test('import, read, listen, resume, export, delete', async () => {
+  const { call, library } = start()
+  const added = await call('POST', '/documents?name=a.md', new TextEncoder().encode('# One\n\nHello there. Bye.\n\n# Two\n\n| a | b |\n|-|-|\n| 1 | 2 |\n'))
+  expect(added.status).toBe(201); const { id } = added.json.document
+  expect((await call('GET', `/documents/${id}`)).json.document.sections).toHaveLength(2)
+  const first = await call('GET', `/documents/${id}/sentences/1/audio?${voice}`); expect(first.headers.get('x-audre-cached')).toBe('false')
+  expect(decodeWav(first.bytes).samples.length).toBe(12 * 600 + 0.2 * 24000)
+  expect((await call('GET', `/documents/${id}/sentences/1/audio?${voice}`)).headers.get('x-audre-cached')).toBe('true')
+  expect((await call('GET', `/documents/${id}/sentences/4/audio?${voice}`)).status).toBe(204)
+  expect((await call('GET', `/documents/${id}/sentences/99/audio?${voice}`)).status).toBe(404)
+  expect((await call('PUT', `/documents/${id}/position`, { sentence: 2 })).status).toBe(204); expect((await call('PUT', `/documents/${id}/position`, { sentence: 99 })).status).toBe(422)
+  expect((await call('GET', '/documents')).json[0].position).toBe(2)
+  const job = (await call('POST', `/documents/${id}/exports`, { provider: 'tone', voice: 'v', format: 'wav' })).json.id
+  while (library.export(job)!.status !== 'done') await new Promise(r => setTimeout(r, 10))
+  const part = await call('GET', `/exports/${job}/file`, undefined, { range: 'bytes=0-3' }); expect([part.status, Buffer.from(part.bytes).toString()]).toEqual([206, 'RIFF'])
+  expect((await call('DELETE', `/documents/${id}`)).status).toBe(204); expect((await call('GET', `/exports/${job}/file`)).status).toBe(404); expect(library.audioUsage().files).toBe(0)
+})
+test('backup leaves no temporary files and restores into a new library', async () => {
+  const a = start(), b = start(); await a.call('POST', '/documents/text', { text: 'Some words to keep.' })
+  const zip = await a.call('GET', '/backup'); await new Promise(r => setTimeout(r, 50)); expect(readdirSync(a.dataDir).filter(f => f.startsWith('backup-'))).toEqual([])
+  expect((await b.call('POST', '/restore', zip.bytes)).json).toEqual({ added: 1, skipped: 0 }); expect((await b.call('POST', '/restore', new Uint8Array([1]))).json.error.code).toBe('bad_backup')
+})
+test('other websites and rebound hosts are refused', async () => {
+  const { call } = start()
+  expect((await call('GET', '/documents', undefined, { host: 'evil.example' })).status).toBe(403)
+  expect((await call('POST', '/documents/text', { text: 'x' }, { origin: 'https://evil.example' })).status).toBe(403)
+  expect((await call('POST', '/documents/text', { text: 'x' }, { origin: 'null' })).status).toBe(403)
+  expect((await call('DELETE', '/audio', undefined, { 'sec-fetch-site': 'cross-site' })).status).toBe(403)
+  expect((await call('POST', '/documents/text', { text: 'x' }, { origin: 'http://localhost:4747' })).status).toBe(201)
+  const h = (await call('GET', '/documents')).headers; expect(h.get('access-control-allow-origin')).toBeNull(); expect(h.get('content-security-policy')).toContain("default-src 'none'")
+})
+test('password mode', async () => {
+  const { call } = start({ password: 'correct horse battery' }), net = { host: 'books.example' }
+  expect((await call('GET', '/documents', undefined, net)).status).toBe(401); expect((await call('GET', '/health', undefined, net)).status).toBe(200)
+  const ok = await call('POST', '/session', { password: 'correct horse battery' }, net), cookie = ok.headers.get('set-cookie')!
+  expect(cookie).toMatch(/HttpOnly.*SameSite=Strict|SameSite=Strict.*HttpOnly/)
+  expect((await call('GET', '/documents', undefined, { ...net, cookie: cookie.split(';')[0]! })).status).toBe(200)
+  await call('DELETE', '/session', undefined, { ...net, cookie: cookie.split(';')[0]! }); expect((await call('GET', '/documents', undefined, { ...net, cookie: cookie.split(';')[0]! })).status).toBe(401)
+  for (let i = 0; i < 10; i++) expect((await call('POST', '/session', { password: 'no' }, net)).status).toBe(401)
+  expect((await call('POST', '/session', { password: 'correct horse battery' }, net)).status).toBe(401)
+  expect((await start({ password: 'correct horse battery', allowedHosts: ['a.example'] }).call('GET', '/health', undefined, net)).status).toBe(403)
+})
+test('remote services need consent, and the key is never returned or world readable', async () => {
+  const { call, dataDir } = start(), p = { id: 'custom-x', name: 'X', baseUrl: 'https://x.example/v1', model: 'm', voices: ['a'], apiKey: 'sk-secret' }
+  expect((await call('POST', '/providers', p)).status).toBe(422); expect((await call('PATCH', '/settings', { remoteProviders: [] })).status).toBe(422)
+  expect((await call('POST', '/providers', { ...p, consent: true })).status).toBe(201)
+  for (const path of ['/settings', '/status', '/voices']) expect(Buffer.from((await call('GET', path)).bytes).toString()).not.toContain('sk-secret')
+  if (process.platform !== 'win32') expect(statSync(join(dataDir, 'secrets.json')).mode & 0o777).toBe(0o600)
+  expect((await call('GET', '/voices/sample?provider=custom-x&voice=a')).status).toBe(422)
+  await call('PATCH', '/settings', { provider: 'custom-x', voice: 'a' }); await call('DELETE', '/providers/custom-x')
+  expect((await call('GET', '/settings')).json.provider).toBe('kokoro-local'); expect(readFileSync(join(dataDir, 'secrets.json'), 'utf8')).toBe('{}')
+})
+test('bad input gets clear errors', async () => {
+  const { call } = start()
+  expect((await call('POST', '/documents/url', { url: 'http://169.254.169.254/latest' })).json.error.message).toContain('private network')
+  expect((await call('POST', '/documents?name=x.epub', new Uint8Array([80, 75, 3, 4]))).status).toBe(422)
+  expect((await call('GET', '/documents/nope')).status).toBe(404); expect((await call('PATCH', '/settings', { audioCacheMegabytes: -1 })).status).toBe(422); expect((await call('GET', '/nope')).status).toBe(404)
+})
+test('files outside the web folder are never served', async () => {
+  const web = mkdtempSync(join(tmpdir(), 'audre-web-')); (await import('node:fs')).writeFileSync(join(web, 'index.html'), 'APP')
+  const { app } = start({ webDir: web })
+  for (const p of ['/..%2f..%2f..%2fetc%2fpasswd', '/%2e%2e/%2e%2e/etc/passwd', '/%zz', '/book/1']) expect(await (await app.request(`http://localhost${p}`, { headers: { host: 'localhost' } })).text()).toBe('APP')
+})
+test('refuses to listen on the network without a password', () => {
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '../src/main.ts')], { env: { ...process.env, AUDRE_HOST: '0.0.0.0', AUDRE_PASSWORD: '', AUDRE_DATA_DIR: mkdtempSync(join(tmpdir(), 'audre-x-')) }, encoding: 'utf8' })
+  expect(r.status).toBe(1); expect(r.stderr).toContain('without a password')
+})
+test('one copy at a time per library, and the lock ends with the app', async () => {
+  const first = start(); expect(() => createApp({ dataDir: first.dataDir })).toThrow('already open')
+  await opened.splice(0)[0]!(); const again = createApp({ dataDir: first.dataDir }); await again.close()
+})

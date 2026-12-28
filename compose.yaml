@@ -1,0 +1,20 @@
+# Audre on your own computer or server. Start with: docker compose up -d
+services:
+  audre:
+    build: .
+    restart: unless-stopped
+    environment:
+      AUDRE_PASSWORD: ${AUDRE_PASSWORD:?Set AUDRE_PASSWORD in .env, 12 characters or more}
+      AUDRE_ALLOWED_HOSTS: ${AUDRE_ALLOWED_HOSTS:-}
+      AUDRE_SOURCE_URL: ${AUDRE_SOURCE_URL:-https://github.com/devdotco/audre-ai}
+    ports:
+      # This computer only. Put a TLS proxy in front before opening it to others.
+      - "127.0.0.1:${AUDRE_PORT:-4747}:4747"
+    volumes: [audre-data:/data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 3g
+volumes:
+  audre-data:
