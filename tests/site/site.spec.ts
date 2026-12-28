@@ -29,6 +29,11 @@ test('every link inside the site leads somewhere', () => {
   }
   expect(broken).toEqual([])
 })
+test('every link to GitHub opens a new tab, and says so', () => {
+  let count = 0
+  for (const p of paths) for (const [tag, inside] of html(p).matchAll(/<a [^>]*href="https:\/\/github\.com\/[^>]*>(.*?)<\/a>/g)) { count++; expect(tag, p).toContain('target="_blank"'); expect(tag, p).toContain('rel="noopener"'); expect(inside, p).toContain('opens in a new tab') }
+  expect(count).toBeGreaterThan(paths.length - 1)
+})
 test('the unfinished site stays out of search, and links to the source only when people can open it', () => {
   const live = process.env.AUDRE_SITE_LIVE === '1'
   for (const p of paths) { expect(html(p).includes('content="noindex'), p).toBe(!live); const linked = (html(p).match(/href="https:\/\/github\.com\/devdotco\/audre-ai"/g) ?? []).length; if (live && !SITE.sourcePublic) expect(linked, p).toBe(0); else expect(linked, p).toBeGreaterThan(0) }

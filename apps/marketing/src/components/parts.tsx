@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { GitHub } from './frame.tsx'
 import { BLENDS, VOICES } from '../../../../packages/kokoro/src/voices.ts'
 import { pages, type Part } from '../content.ts'
 import { SITE } from '../site.ts'
@@ -18,7 +19,7 @@ export function Shot({ name, caption, narrow, eager }: { name: string; caption?:
 }
 export function Get() {
   return <aside className="get" aria-label="Getting Audre"><p><b>Audre is version 0.1.0, in early development.</b> {SITE.sourcePublic ? 'You can run it today from the source code. There are no ready-made downloads yet.' : 'There is no public download yet. The source code opens with the first release.'}</p>
-    <p>{SITE.sourcePublic && <a className="button" href={SITE.sourceUrl}>Source on GitHub</a>}<a href="/status">What works today</a></p></aside>
+    <p>{SITE.sourcePublic && <GitHub>Source on GitHub</GitHub>}<a href="/status">What works today</a></p></aside>
 }
 function Voices() {
   return <div className="table" tabIndex={0} role="region" aria-label="All voices"><table><thead><tr><th scope="col">Voice</th><th scope="col">Accent and type</th><th scope="col">Grade from Kokoro’s makers</th></tr></thead><tbody>{[...BLENDS, ...VOICES].map(v => 'from' in v ? <tr key={v.id}><td className="first">{v.name}</td><td>{v.description}</td><td>Audre’s own blend, not graded</td></tr> : <tr key={v.id}><td className="first">{v.name}</td><td>{v.description}</td><td>{v.quality}</td></tr>)}</tbody></table></div>

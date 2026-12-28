@@ -23,6 +23,8 @@ marked.use({ walkTokens(token) { if (token.type === 'text' && !('tokens' in toke
   heading({ tokens, depth, text }) { return `<h${depth} id="${anchor(text)}">${this.parser.parseInline(tokens)}</h${depth}>` },
   // Wide tables scroll by themselves, and can be scrolled from the keyboard.
   table(token) { const row = (cells: typeof token.header, tag: string) => `<tr>${cells.map((c, i) => tag === 'th' && !c.text ? '<td></td>' : `<${tag}${tag === 'th' ? ' scope="col"' : i === 0 ? ' class="first"' : ''}>${this.parser.parseInline(c.tokens)}</${tag}>`).join('')}</tr>`; return `<div class="table" tabindex="0" role="region" aria-label="Table: ${token.header.map(h => h.text).filter(Boolean).join(', ').replace(/[*"[\]]/g, '')}"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map(r => row(r, 'td')).join('')}</tbody></table></div>` },
+  // GitHub opens beside the site, so nobody loses their place.
+  link({ href, title, tokens }) { const quote = (s: string) => s.replace(/&(?!\w+;|#)/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'), github = /^https:\/\/github\.com\//.test(href); return `<a href="${quote(href)}"${title ? ` title="${quote(title)}"` : ''}${github ? ' target="_blank" rel="noopener"' : ''}>${this.parser.parseInline(tokens)}${github ? '<span class="unseen"> (opens in a new tab)</span>' : ''}</a>` },
   code({ text }) { return `<pre tabindex="0"><code>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</code></pre>` },
 } })
 /** Text is split at lines like [[sample]], which stand for a component. */
