@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { decodeWav, type SpeechProvider } from '@audre/tts-contract'
+import { Audre } from '../../../packages/client/src/index.ts'
 import { createApp, type AppOptions } from '../src/index.ts'
+import { ROUTES } from '../src/openapi.ts'
 
 const tone: SpeechProvider = { info: { id: 'tone', name: 'Tone', local: true, timestamps: 'none', streaming: false, maxInputCharacters: 500, license: 't' }, engineVersion: () => '1', health: async () => ({ ready: true }), voices: async () => [{ id: 'v', name: 'V', locale: 'en-US' }],
   synthesize: async ({ text }) => ({ samples: new Float32Array(text.length * 600).fill(0.2), sampleRate: 24000, engine: '1', characters: text.length, generationMs: 1 }) }
@@ -92,4 +94,31 @@ test('refuses to listen on the network without a password', () => {
 test('one copy at a time per library, and the lock ends with the app', async () => {
   const first = start(); expect(() => createApp({ dataDir: first.dataDir })).toThrow('already open')
   await opened.splice(0)[0]!(); const again = createApp({ dataDir: first.dataDir }); await again.close()
+})
+test('the API description covers every address, and nothing else', async () => {
+  const { app, call } = start(), served = new Set(app.routes.filter(r => r.method !== 'ALL' && r.path.startsWith('/api/v1/')).map(r => `${r.method} ${r.path.slice('/api/v1'.length)}`))
+  expect([...served].sort()).toEqual(Object.keys(ROUTES).sort())
+  const { json } = await call('GET', '/openapi.json'); expect(json.openapi).toBe('3.1.0')
+  const ids = Object.values(json.paths as Record<string, Record<string, { operationId: string }>>).flatMap(p => Object.values(p).map(o => o.operationId)); expect(new Set(ids).size).toBe(ids.length); expect(ids).toHaveLength(served.size)
+  expect(json.paths['/documents/{id}/sentences/{n}/audio'].get.parameters.map((p: { name: string; required: boolean }) => [p.name, p.required])).toEqual([['id', true], ['n', true], ['provider', true], ['voice', true], ['rate', false]])
+  expect((await call('PUT', `/documents/${(await call('POST', '/documents/text', { text: 'One.' })).json.document.id}/position`, { sentence: 5 })).status).toBe(422)
+})
+test('the client library works against the real server', async () => {
+  const { app } = start({ password: 'a long password' }), audre = new Audre({ password: 'a long password', fetch: async (u, i) => app.request(u, { ...i, headers: { host: 'localhost:4747', ...i?.headers as object } }) }), tone = { provider: 'tone', voice: 'v' }
+  const { document: d } = await audre.addFile('a.md', new TextEncoder().encode('# One\n\nHello there. Bye.\n\n***\n\n# Two\n\nEnd.\n'))
+  expect((await audre.addText('Note', 'Kettle.')).existing).toBe(false); expect(await audre.books()).toHaveLength(2)
+  expect((await audre.speech(d.id, 0, tone))!.length).toBeGreaterThan(1000)
+  await audre.savePlace(d.id, 2); expect((await audre.open(d.id)).summary.position).toBe(2)
+  expect(await audre.annotate(d.id, { kind: 'highlight', sentence: 1, note: 'n' })).toMatchObject({ endSentence: 1, note: 'n' })
+  const { name, response } = await audre.audiobook(d.id, { ...tone, format: 'wav', every: 20 }); expect(name).toMatch(/\.wav$/); expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(10_000)
+  await audre.remove(d.id); await expect(audre.open(d.id)).rejects.toMatchObject({ name: 'AudreError', status: 404, code: 'not_found' })
+  await expect(new Audre({ password: 'wrong', fetch: async (u, i) => app.request(u, { ...i, headers: { host: 'localhost:4747', ...i?.headers as object } }) }).books()).rejects.toMatchObject({ status: 401 })
+})
+test('API keys move into the system key store when there is one', async () => {
+  const vault = { seal: (t: string) => Buffer.from(t).toString('hex'), open: (s: string) => Buffer.from(s, 'hex').toString() }, key = { id: 'custom-x', name: 'X', baseUrl: 'https://x.example/v1', model: 'm', voices: ['a'], apiKey: 'sk-secret', consent: true }
+  const first = start(); await first.call('POST', '/providers', key); await opened.splice(0)[0]!()
+  const second = start({ dataDir: first.dataDir, vault }), files = () => readdirSync(first.dataDir)
+  expect(files()).not.toContain('secrets.json'); expect(readFileSync(join(first.dataDir, 'secrets.sealed'), 'utf8')).toBe(vault.seal('{"custom-x":"sk-secret"}')); expect((await second.call('GET', '/status')).json.keychain).toBe(true)
+  await second.call('DELETE', '/providers/custom-x'); expect(readFileSync(join(first.dataDir, 'secrets.sealed'), 'utf8')).toBe(vault.seal('{}')); await opened.splice(0)[0]!()
+  const broken = start({ dataDir: first.dataDir, vault: { ...vault, open: () => { throw new Error('locked') } } }); expect((await broken.call('GET', '/health')).status).toBe(200)
 })

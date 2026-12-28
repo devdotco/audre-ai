@@ -20,4 +20,4 @@ DRM removal, paywall bypass, sharing of uploads, voice cloning, training on priv
 
 ## Not built yet
 
-Hosted cloud, sync, mobile apps, OCR, RSS, OPDS, MCP server, public API documentation, book catalog. None may be described as available.
+Hosted cloud, sync, mobile apps, OCR, RSS, OPDS, hosted API, book catalog. None may be described as available.

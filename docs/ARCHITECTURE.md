@@ -13,7 +13,9 @@ One Node process serves the interface and does the work. The desktop app runs th
                  └── packages/tts-contract (SpeechProvider)
                         ├── packages/kokoro    ONNX Runtime + eSpeak NG
                         └── packages/providers macOS voices, OpenAI-compatible
- apps/cli uses the same packages without the server
+ apps/cli uses the same packages without the server, and `audre mcp` serves assistants
+ packages/client calls /api/v1 from other programs
+ apps/web/demo is the website's reader: the same interface, answered from recorded audio
 ```
 
 ## Document format

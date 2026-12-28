@@ -5,7 +5,7 @@ import type { ProviderInfo, VoiceInfo } from '../../../packages/tts-contract/src
 
 export type { Annotation, AudreDocument, DocumentSummary, Settings }
 export interface Status {
-  version: string; source: string; ffmpeg: boolean; audio: { files: number; bytes: number }
+  version: string; source: string; ffmpeg: boolean; keychain: boolean; audio: { files: number; bytes: number }
   model: { selected: string; ready: boolean; installing?: { variant: string; done: number; total: number }; error?: string; variants: { id: 'standard' | 'high'; label: string; installed: boolean }[] }
   providers: (ProviderInfo & { ready: boolean; detail?: string; charactersThisMonth?: number })[]
 }

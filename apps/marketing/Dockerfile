@@ -4,10 +4,10 @@ FROM node:24-slim AS build
 WORKDIR /app
 RUN corepack enable
 COPY . .
-RUN pnpm install --frozen-lockfile --filter @audre/marketing
+RUN pnpm install --frozen-lockfile --filter @audre/marketing --filter @audre/web
 ARG AUDRE_SITE_LIVE=0
 ENV AUDRE_SITE_LIVE=$AUDRE_SITE_LIVE NEXT_TELEMETRY_DISABLED=1
-RUN pnpm --filter @audre/marketing build
+RUN node apps/web/demo/build.mjs && pnpm --filter @audre/marketing build
 RUN if [ "$AUDRE_SITE_LIVE" = 1 ]; then : > /app/robots.conf; else echo 'add_header X-Robots-Tag "noindex, nofollow" always;' > /app/robots.conf; fi
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine

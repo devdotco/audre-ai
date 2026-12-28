@@ -1,15 +1,15 @@
 ---
 title: Build on Audre
 heading: Build on Audre
-description: A local API and a command line are here today. An MCP server and a client library are not.
+description: A local API, a command line, an MCP server and a small client library. All of them run on your own computer.
 group: dev
 ---
 | | State | |
 |---|---|---|
 | Local HTTP API | Works. Not yet a stable promise | [Reference](/api) |
 | Command line | Works | [Reference](/cli) |
-| MCP server | Planned | [Plan](/mcp) |
-| Client library (SDK) | Planned | |
+| MCP server | Works | [Reference](/mcp) |
+| Client library for TypeScript | Works. Part of the source code, not on npm | [Example](/api#from-typescript) |
 | Hosted API | Not available | |
 
 ## How it is put together
@@ -21,6 +21,7 @@ Audre is written in TypeScript and runs directly on Node.js 24. It is split into
 - `tts-contract` says what a voice has to be able to do.
 - `kokoro` is the built-in voice, and `providers` holds the others.
 - `library` stores books, notes and audio in SQLite and plain files.
+- `client` calls the local API from your own program.
 - `narration` makes speech in the right order and exports audiobooks.
 
 The server, command line, browser interface and Mac app are built on top of these.

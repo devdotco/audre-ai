@@ -10,7 +10,7 @@ group: guide
 
 Kokoro-82M is a text-to-speech model published by hexgrad under the Apache 2.0 license. The number is its size: 82 million parameters, which is small for a modern voice model. That is why it can run on a laptop without a graphics card.
 
-Audre uses version 1.0, in a form prepared for ONNX Runtime. It offers the 28 English voices. Kokoro has voices in other languages too, but they need pronunciation rules that Audre does not have yet.
+Audre uses version 1.0, in a form prepared for ONNX Runtime. It offers the 28 English voices, and one more called Audre that we mixed from three of them. Kokoro has voices in other languages too, but they need pronunciation rules that Audre does not have yet.
 
 ## How fast it is
 

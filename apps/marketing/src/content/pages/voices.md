@@ -1,20 +1,22 @@
 ---
 title: AI voices that run offline
 heading: Hear the voices
-description: Audre comes with 28 English voices that run on your own computer. These eight are read by Audre itself, from the same text.
+description: Audre comes with 29 English voices that run on your own computer. These eight are read by Audre itself, from the same text.
 group: product
 ---
 [[sample]]
 
-## All 28 voices
+## All 29 voices
 
-The grades come from the people who made the Kokoro voice model. They reflect how much good recording each voice was trained on. Treat them as a starting point and trust your ears.
+**Audre** is our own. It mixes three of Kokoro's voices, Heart, Emma and Aoede, into one that no single recording was made with. It needs no extra download.
+
+The other 28 are Kokoro's. Their grades come from the people who made the Kokoro voice model. They reflect how much good recording each voice was trained on. Treat them as a starting point and trust your ears.
 
 [[voices]]
 
 ## About these voices
 
-Every voice is synthetic. None of them is meant to be a particular person. They come from [Kokoro-82M](/kokoro-text-to-speech), an open voice model with an Apache 2.0 license, which allows commercial use.
+Every voice is synthetic. None of them is meant to be a particular person. All 29 run on [Kokoro-82M](/kokoro-text-to-speech), an open voice model with an Apache 2.0 license, which allows commercial use.
 
 They are best at steady narration: novels, essays, reports, articles. They do not act out characters or whisper, and long unusual names can trip them. You can correct a name by writing it the way it sounds.
 

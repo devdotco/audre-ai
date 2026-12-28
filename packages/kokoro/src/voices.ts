@@ -4,7 +4,13 @@
  * Quality grades are the model author's own, from VOICES.md in
  * huggingface.co/hexgrad/Kokoro-82M. Hashes are for the pinned revision.
  */
-export const VOICES: { id: string; name: string; locale: 'en-US' | 'en-GB'; description: string; quality: string; sha256: string }[] = [
+/** A voice Audre makes by mixing Kokoro's own style data. Nothing extra is downloaded. Weights add up to 1. */
+export interface Blend { id: string; name: string; locale: 'en-US' | 'en-GB'; description: string; from: Record<string, number> }
+export const BLENDS: Blend[] = [
+  { id: 'audre', name: 'Audre', locale: 'en-US', description: 'American, female', from: { af_heart: 0.45, bf_emma: 0.35, af_aoede: 0.2 } },
+]
+/** Kokoro's voices, best first. */
+export const VOICES: { id: string; name: string; locale: 'en-US' | 'en-GB'; description: string; quality?: string; sha256: string }[] = [
   { id: 'af_heart', name: 'Heart', locale: 'en-US', description: 'American, female', quality: 'A', sha256: 'd583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b' },
   { id: 'af_bella', name: 'Bella', locale: 'en-US', description: 'American, female', quality: 'A-', sha256: 'f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b' },
   { id: 'af_nicole', name: 'Nicole', locale: 'en-US', description: 'American, female', quality: 'B-', sha256: 'cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a' },

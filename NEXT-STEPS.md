@@ -25,8 +25,7 @@
 1. Keep CI passing on Docker, Windows and Linux
 2. Narrate a whole book: `pnpm audre export <id> --format m4b`
 3. Test with VoiceOver and NVDA
-4. Store API keys in the system keychain on desktop
-5. Split sentences of more than about 300 characters for faster starts. The longest in *Alice* is 919
+4. Move the desktop app to Electron's newer asynchronous key store calls. The ones it uses work, but are marked for removal
 
 ## Phase 2: hosted reader
 
@@ -38,7 +37,7 @@ Settle the eSpeak NG question first. Then benchmark ONNX Runtime on real phones.
 
 ## Phase 4: site and API
 
-The site is built and not published. Still to do: OpenAPI, an MCP server, a client library and a small cleared catalog. Articles are files in the repository. Move them to Payload if people who do not use Git need to edit them.
+The site is built, and has a private preview at audre.dev.co. The API description, MCP server and client library are done. Publishing the client on npm needs the owner's approval. Still to do: a small cleared catalog. Articles are files in the repository. Move them to Payload if people who do not use Git need to edit them.
 
 ## Later
 

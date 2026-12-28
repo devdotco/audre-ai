@@ -54,11 +54,29 @@ curl -H "Content-Type: application/json" \
 
 Then look at `/exports` until its status is `done`, and fetch `/exports/EXPORT_ID/file`.
 
+## From TypeScript
+
+The source code has a client in `packages/client`. It has no dependencies.
+
+```
+import { Audre } from '@audre/client'
+
+const audre = new Audre()
+const { document } = await audre.addText('Note', 'The kettle is on.')
+const wav = await audre.speech(document.id, 0, { voice: 'audre' })
+```
+
+It is not published on npm yet.
+
 ## All addresses
+
+The full description, in OpenAPI 3.1 form, is at `/openapi.json`. It includes every field, and most tools that work with APIs can read it.
+
 
 | Method and address | What it does |
 |---|---|
 | `GET /health` | Whether it is running, and the version |
+| `GET /openapi.json` | The full description of this API |
 | `GET /status` | Voice, storage and FFmpeg |
 | `POST /model` | Download the voice |
 | `GET /voices` | List voices |

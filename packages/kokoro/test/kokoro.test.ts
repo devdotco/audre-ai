@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { filesFor, KokoroProvider, ModelStore, splitPhonemes, toPhonemes, VOICES } from '../src/index.ts'
+import { ALL_VOICES, BLENDS, filesFor, KokoroProvider, ModelStore, splitPhonemes, toPhonemes, VOICES } from '../src/index.ts'
 
 const MODELS = process.env.AUDRE_TEST_MODELS ?? join(import.meta.dirname, '../../../.data/models/kokoro-v1.0')
 const haveModel = existsSync(join(MODELS, 'model_quantized.onnx'))
@@ -26,6 +26,13 @@ test('28 English voices with unique hashes', () => {
   expect(VOICES).toHaveLength(28)
   expect(new Set(VOICES.map(v => v.sha256)).size).toBe(28)
   expect(filesFor('standard')).toHaveLength(30)
+})
+test('Audre is offered first, and is made from voices already downloaded', () => {
+  expect(ALL_VOICES[0]).toMatchObject({ id: 'audre', name: 'Audre' }); expect(ALL_VOICES).toHaveLength(29)
+  for (const b of BLENDS) {
+    expect(Object.values(b.from).reduce((n, w) => n + w, 0)).toBeCloseTo(1)
+    for (const id of Object.keys(b.from)) expect(VOICES.some(v => v.id === id), id).toBe(true)
+  }
 })
 test('a tampered download is discarded', async () => {
   const server = createServer((_, res) => res.end('evil')).listen(0, '127.0.0.1')
@@ -53,6 +60,9 @@ describe.skipIf(!haveModel)('real model, network blocked', () => {
     expect(normal.samples.length / 24000).toBeGreaterThan(1.5)
     expect(fast.samples.length).toBeLessThan(normal.samples.length * 0.85)
     expect(normal.samples.every(Number.isFinite)).toBe(true)
+    const audre = await provider.synthesize({ ...ask, voice: 'audre', rate: 1 })
+    expect(audre.samples.length / 24000).toBeGreaterThan(1.5); expect(audre.samples.every(Number.isFinite)).toBe(true)
+    expect(audre.samples.length === normal.samples.length && audre.samples.every((x, i) => x === normal.samples[i])).toBe(false)
     await expect(provider.synthesize({ ...ask, voice: 'nope', rate: 1 })).rejects.toMatchObject({ code: 'unknown_voice' })
     await expect(provider.synthesize({ ...ask, rate: 1, signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'cancelled' })
     await provider.unload()

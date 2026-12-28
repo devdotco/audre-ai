@@ -19,7 +19,7 @@ export function spokenText(sentence: SentenceRef, language: string, settings: Se
 }
 
 /** Silence after a sentence. Kept out of the cache so it can change freely. */
-export function pauseAfter(s: SentenceRef): number { return s.block.kind === 'heading' ? 0.8 : s.endsBlock ? 0.55 : 0.2 }
+export function pauseAfter(s: SentenceRef): number { return s.block.kind === 'heading' ? 0.8 : s.endsBlock ? 0.55 : /[,;:—][”’"')\]]*$/.test(s.text) ? 0.08 : 0.2 }
 
 interface Job { key: string; priority: Priority; run: () => Promise<Spoken>; promise: Promise<Spoken>; resolve: (s: Spoken) => void; reject: (e: unknown) => void; controller: AbortController; waiting: number; started: boolean }
 

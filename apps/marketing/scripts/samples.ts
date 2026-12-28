@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ffmpeg from 'ffmpeg-static'
 import { splitSentences, speechText } from '../../../packages/document-format/src/index.ts'
-import { KokoroProvider, ModelStore, VOICES } from '../../../packages/kokoro/src/index.ts'
+import { ALL_VOICES, KokoroProvider, ModelStore } from '../../../packages/kokoro/src/index.ts'
 import { join as concat, tidy } from '../../../packages/narration/src/index.ts'
 import { encodeWav } from '../../../packages/tts-contract/src/index.ts'
 
@@ -15,7 +15,7 @@ const engine = new KokoroProvider(new ModelStore(process.argv[2]!)), RATE = 2400
 const cuts = splitSentences(TEXT).map(r => TEXT.slice(r.start, r.end)), sentences: string[] = []
 for (const c of cuts) { if (/^(Oh dear|I shall)/.test(c)) sentences[sentences.length - 1] += ` ${c}`; else sentences.push(c) }
 const voices = []
-for (const id of ['af_heart', 'af_bella', 'bf_emma', 'am_michael', 'bm_george', 'am_fenrir', 'af_aoede', 'am_puck']) {
+for (const id of ['audre', 'af_heart', 'af_bella', 'bf_emma', 'am_michael', 'bm_george', 'am_fenrir', 'am_puck']) {
   const parts: Float32Array[] = [], marks: number[][] = []
   let at = 0
   for (const s of sentences) {
@@ -26,7 +26,7 @@ for (const id of ['af_heart', 'af_bella', 'bf_emma', 'am_michael', 'bm_george', 
   const loud = Array.from({ length: BARS }, (_, i) => Math.sqrt(audio.subarray(i * size, (i + 1) * size).reduce((n, x) => n + x * x, 0) / size)), top = Math.max(...loud)
   const r = spawnSync(ffmpeg as unknown as string, ['-loglevel', 'error', '-y', '-i', 'pipe:0', '-af', 'loudnorm=I=-18:TP=-2,aresample=24000,aformat=channel_layouts=mono', '-b:a', '64k', join(out, `${id}.mp3`)], { input: encodeWav(audio, RATE) })
   if (r.status) throw new Error(String(r.stderr))
-  const v = VOICES.find(x => x.id === id)!
+  const v = ALL_VOICES.find(x => x.id === id)!
   voices.push({ id, name: v.name, description: v.description, seconds: +(at / RATE).toFixed(2), marks, peaks: loud.map(x => +(x / top).toFixed(2)) })
 }
 writeFileSync(join(import.meta.dirname, '../src/samples.json'), JSON.stringify({ sentences, voices }))

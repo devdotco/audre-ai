@@ -5,10 +5,12 @@ import * as ort from 'onnxruntime-node'
 import { SpeechError, type ProviderHealth, type SpeechProvider, type SynthesizeRequest, type SynthesizeResult, type VoiceInfo } from '@audre/tts-contract'
 import { REVISION, VARIANTS, type ModelStore, type Variant } from './models.ts'
 import { toPhonemes } from './phonemes.ts'
-import { VOICES } from './voices.ts'
+import { BLENDS, VOICES } from './voices.ts'
 
 export * from './models.ts'
-export { VOICES, toPhonemes }
+export { BLENDS, VOICES, toPhonemes }
+/** Everything a person can choose, with Audre's own voice first. */
+export const ALL_VOICES: VoiceInfo[] = [...BLENDS.map(({ from: _, ...voice }) => voice), ...VOICES.map(({ sha256: _, ...voice }) => voice)]
 
 const SAMPLE_RATE = 24000
 const MAX_TOKENS = 508
@@ -40,7 +42,7 @@ export class KokoroProvider implements SpeechProvider {
   async health(): Promise<ProviderHealth> {
     return await this.#store.installed(this.#variant) ? { ready: true } : { ready: false, detail: 'The voice model is not downloaded yet.' }
   }
-  async voices(): Promise<VoiceInfo[]> { return VOICES.map(({ sha256: _, ...voice }) => voice) }
+  async voices(): Promise<VoiceInfo[]> { return ALL_VOICES }
 
   async unload(): Promise<void> {
     const loaded = this.#session
@@ -62,6 +64,13 @@ export class KokoroProvider implements SpeechProvider {
   async #style(voice: string): Promise<Float32Array> {
     let style = this.#voices.get(voice)
     if (!style) {
+      const blend = BLENDS.find(b => b.id === voice)
+      if (blend) {
+        const parts = await Promise.all(Object.entries(blend.from).map(async ([id, weight]) => ({ style: await this.#style(id), weight })))
+        style = Float32Array.from(parts[0]!.style, (_, i) => parts.reduce((n, p) => n + p.style[i]! * p.weight, 0))
+        this.#voices.set(voice, style)
+        return style
+      }
       const data = await readFile(this.#store.path(`voices/${voice}.bin`))
       style = new Float32Array(new Uint8Array(data).buffer)
       this.#voices.set(voice, style)
@@ -70,7 +79,7 @@ export class KokoroProvider implements SpeechProvider {
   }
 
   async synthesize({ text, voice, rate, signal }: SynthesizeRequest): Promise<SynthesizeResult> {
-    const known = VOICES.find(v => v.id === voice)
+    const known = [...BLENDS, ...VOICES].find(v => v.id === voice)
     if (!known) throw new SpeechError('unknown_voice', `Kokoro has no voice called "${voice}".`)
     if (!text.trim()) throw new SpeechError('invalid_input', 'There is no text to read.')
     if (!(rate >= 0.5 && rate <= 2)) throw new SpeechError('invalid_input', 'Generation speed must be between 0.5 and 2.')

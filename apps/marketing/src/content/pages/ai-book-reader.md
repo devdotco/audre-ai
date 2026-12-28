@@ -4,7 +4,7 @@ heading: A reader that reads to you
 description: Audre opens your books and papers and reads them aloud in a natural voice, marking each sentence as it goes. It is free and runs on your own computer.
 group: product
 ---
-[[shot:reader|The sentence being read is marked, and the page scrolls with it.]]
+[[reader]]
 
 ## Listening
 
@@ -19,7 +19,7 @@ Click any sentence to hear it. If you scroll away to look something up, Audre ke
 
 ## Reading along
 
-Every sentence is marked as it is spoken. The timing is by sentence, not by word, because that is what Audre can measure reliably today.
+Every sentence is marked as it is spoken. Very long ones are divided at a comma or semicolon, so they start sooner. The timing is by sentence, not by word, because that is what Audre can measure reliably today.
 
 You can change the text size, line spacing, line length and typeface, and widen the space between letters and words. Themes follow your computer or stay light or dark. None of this touches the original file.
 

@@ -36,10 +36,20 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Links, titles, addresses | Every internal link and anchor resolves. Titles and descriptions are unique |
 | No tracking | Tests fail if a page asks for anything from another site |
 | Sample player | Plays, follows sentences, changes voice in place |
-| Live server, search and speed | **Not tested.** The site has not been deployed |
+| Working reader | The app's own interface with recorded audio. Plays, moves on, changes voice, keeps notes, searches. Leaves nothing in the browser |
+| Live server | Password, blocked indexing and HTTPS redirect checked on the preview server. Speed **not measured** |
 
 ## Billing: written, never connected to Stripe
 
 17 tests run the real Stripe library against a local stand-in. **No request has been sent to Stripe,** in test or live mode.
 
-## Phases 2, 3, 5 and the rest of 4: not started
+## Developer tools
+
+| Gate | State |
+|---|---|
+| API description | A test fails if an address is missing from it, or listed but not served |
+| Client library | Tested against the real server |
+| MCP server | Unit tests, a test as a separate program, and one session with Claude Code in read-only mode |
+| Keys in the system keychain | Passed in the packaged Mac app: encrypted on disk, and still working after a restart |
+
+## Phases 2, 3, 5 and the catalog: not started

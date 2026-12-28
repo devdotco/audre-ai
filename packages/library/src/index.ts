@@ -82,10 +82,11 @@ export class Library {
 
   // Documents
   add(raw: RawDocument, source: { name: string; file: Uint8Array; url?: string }): { summary: DocumentSummary; existing: boolean } {
-    const document = buildDocument(raw)
-    const same = this.#one('SELECT id FROM documents WHERE revision = ?', document.revision)
+    const document = buildDocument(raw), file = sha256(source.file)
+    // The file is compared too: a newer Audre may divide the same book into sentences differently.
+    const same = this.#one('SELECT id FROM documents WHERE revision = ? OR file_hash = ?', document.revision, file)
     if (same) return { summary: this.get(String(same['id']))!, existing: true }
-    const id = randomUUID(), content = this.putBlob(JSON.stringify(document)), file = this.putBlob(source.file)
+    const id = randomUUID(), content = this.putBlob(JSON.stringify(document)); this.putBlob(source.file)
     const assets = [...(raw.assets ?? []), ...(raw.cover ? [raw.cover] : [])].map(a => ({ ...a, hash: this.putBlob(a.data) }))
     this.transaction(() => {
       this.insertDocument({ id, revision: document.revision, title: document.title, author: document.author ?? '', language: document.language, source_name: source.name.slice(0, 255), source_url: source.url ?? null,

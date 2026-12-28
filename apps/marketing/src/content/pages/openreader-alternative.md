@@ -23,7 +23,8 @@ Taken from each project's own site or README on December 28, 2026.
 | Marks as it reads | The sentence | The word | The word |
 | Audiobook export | M4B, MP3, M4A, Opus, WAV | Not mentioned on its home page | M4B and MP3 |
 | RSS and OPDS | No | Yes | Not mentioned |
-| MCP server and public API | No | Not mentioned | Yes |
+| MCP server | Yes, on your computer | Not mentioned | Yes |
+| API | On your computer | Not mentioned | Yes |
 | Installer today | No | Yes | Yes, signed for Mac |
 | License | AGPL-3.0 | Open source, by its own description | MIT |
 

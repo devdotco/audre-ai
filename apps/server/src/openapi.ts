@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/** Describes the API in OpenAPI form. The request shapes are the ones the server checks, so they cannot drift apart. */
+import { z } from 'zod'
+import { RemoteProvider, Settings } from '@audre/library'
+import { EXPORT_FORMATS } from '@audre/narration'
+
+export const Session = z.object({ password: z.string().max(1000) })
+export const ModelChoice = z.object({ variant: z.enum(['standard', 'high']) })
+export const VoiceQuery = z.object({ provider: z.string().max(60), voice: z.string().max(100), rate: z.coerce.number().min(0.5).max(2).default(1) })
+// Remote providers change only through /providers, which requires consent.
+export const SettingsChange = Settings.omit({ remoteProviders: true, modelVariant: true }).partial().strict()
+export const NewProvider = RemoteProvider.omit({ consentedAt: true }).extend({ apiKey: z.string().max(500).optional(), consent: z.literal(true, 'You must agree that text will be sent to this service.') })
+export const NewUrl = z.object({ url: z.string().max(2000) })
+export const NewText = z.object({ title: z.string().trim().max(200).default(''), text: z.string().min(1).max(20e6) })
+export const Details = z.object({ title: z.string().trim().min(1).max(300), author: z.string().trim().max(300), tags: z.array(z.string().trim().min(1).max(50)).max(30) }).partial().strict()
+export const Position = z.object({ sentence: z.number().int().min(0) })
+export const NewAnnotation = z.object({ kind: z.enum(['bookmark', 'highlight']), sentence: z.number().int().min(0), endSentence: z.number().int().min(0), note: z.string().max(10_000).default('') })
+export const Note = z.object({ note: z.string().max(10_000) })
+export const NewExport = VoiceQuery.extend({ format: z.enum(EXPORT_FORMATS), sections: z.array(z.number().int().min(0)).max(10_000).optional() })
+
+const id = z.string(), Summary = z.object({ id, revision: z.string(), title: z.string(), author: z.string(), language: z.string(), sourceName: z.string(), sourceUrl: z.string().nullable(), hasCover: z.boolean(), sentenceCount: z.number(), characterCount: z.number(), createdAt: z.string(), openedAt: z.string().nullable(), position: z.number().describe('The sentence last read'), tags: z.array(z.string()) })
+const Annotation = NewAnnotation.extend({ id, documentId: id, createdAt: z.string() })
+const Export = z.object({ id, documentId: id, status: z.enum(['queued', 'running', 'done', 'failed', 'cancelled']), done: z.number(), total: z.number(), file: z.string().nullable(), error: z.string().nullable(), format: z.enum(EXPORT_FORMATS), createdAt: z.string() })
+const Added = z.object({ document: Summary, existing: z.boolean(), warnings: z.array(z.string()) })
+const Sentence = z.object({ id: z.number(), start: z.number(), end: z.number() }).describe('Offsets into the text of its block')
+const Book = z.object({ summary: Summary, annotations: z.array(Annotation), document: z.object({ title: z.string(), language: z.string(), warnings: z.array(z.string()), sections: z.array(z.object({ id: z.number(), title: z.string(), blocks: z.array(z.object({ id: z.number(), kind: z.string(), text: z.string(), sentences: z.array(Sentence) }).loose()) })) }).loose() })
+
+interface Route { summary: string; query?: z.ZodObject; body?: z.ZodType; upload?: string; status?: number; gives?: z.ZodType | string; also?: Record<number, string> }
+const any = z.looseObject({}), WAV = 'audio/wav', FILE = 'application/octet-stream'
+export const ROUTES: Record<string, Route> = {
+  'GET /health': { summary: 'Whether Audre is running, and its version', gives: z.object({ ok: z.boolean(), version: z.string() }) },
+  'GET /openapi.json': { summary: 'This description', gives: any },
+  'GET /session': { summary: 'Whether a password is needed', gives: z.object({ signedIn: z.boolean(), passwordRequired: z.boolean() }) },
+  'POST /session': { summary: 'Sign in with the password, for browsers', body: Session, gives: z.object({ signedIn: z.boolean() }) },
+  'DELETE /session': { summary: 'Sign out', status: 204 },
+  'GET /status': { summary: 'The voice model, storage, FFmpeg and voice services', gives: any },
+  'POST /model': { summary: 'Download the voice model, or switch to another', body: ModelChoice, status: 202, gives: z.object({ started: z.boolean() }) },
+  'DELETE /model/download': { summary: 'Stop the download', status: 204 },
+  'DELETE /model/:variant': { summary: 'Delete a downloaded voice model', status: 204 },
+  'GET /voices': { summary: 'All voices, grouped by where they come from', gives: z.array(z.object({ provider: any, ready: z.boolean(), voices: z.array(z.object({ id, name: z.string(), locale: z.string() }).loose()) })) },
+  'GET /voices/sample': { summary: 'Hear a voice that runs on this computer', query: VoiceQuery, gives: WAV },
+  'GET /settings': { summary: 'Reading settings', gives: any },
+  'PATCH /settings': { summary: 'Change reading settings', body: SettingsChange, gives: any },
+  'POST /providers': { summary: 'Connect an online voice service. Consent is required', body: NewProvider, status: 201, gives: any },
+  'DELETE /providers/:id': { summary: 'Disconnect a service and delete its key', status: 204 },
+  'GET /documents': { summary: 'List the library', gives: z.array(Summary) },
+  'POST /documents': { summary: 'Add a file. The request body is the file itself', query: z.object({ name: z.string().min(1).max(255).describe('File name, with its extension') }), upload: FILE, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
+  'POST /documents/url': { summary: 'Add a web page', body: NewUrl, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
+  'POST /documents/text': { summary: 'Add pasted text', body: NewText, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
+  'GET /documents/:id': { summary: 'The full text, with notes', gives: Book },
+  'PATCH /documents/:id': { summary: 'Change the title, author or tags', body: Details, gives: Summary },
+  'DELETE /documents/:id': { summary: 'Delete a book with its notes and audio', status: 204 },
+  'GET /documents/:id/cover': { summary: 'The cover picture', gives: 'image/*' },
+  'PUT /documents/:id/cover': { summary: 'Set the cover to a JPEG, PNG or WebP picture', upload: 'image/*', status: 204 },
+  'GET /documents/:id/assets/:name': { summary: 'A picture from the book', gives: 'image/*' },
+  'GET /documents/:id/original': { summary: 'The file as it was added', gives: FILE },
+  'PUT /documents/:id/position': { summary: 'Save the reading place', body: Position, status: 204 },
+  'POST /documents/:id/annotations': { summary: 'Add a bookmark or highlight', body: NewAnnotation, status: 201, gives: Annotation },
+  'PATCH /documents/:id/annotations/:annotation': { summary: 'Change a note', body: Note, status: 204 },
+  'DELETE /documents/:id/annotations/:annotation': { summary: 'Delete a bookmark or highlight', status: 204 },
+  'GET /documents/:id/sentences/:n/audio': { summary: 'Speech for one sentence, counted from zero', query: VoiceQuery, gives: WAV, also: { 204: 'The sentence has nothing to say' } },
+  'DELETE /documents/:id/audio': { summary: 'Delete the saved audio of one book', status: 204 },
+  'DELETE /audio': { summary: 'Delete all saved audio', status: 204 },
+  'GET /exports': { summary: 'All audiobook exports and their progress', gives: z.array(Export.loose()) },
+  'POST /documents/:id/exports': { summary: 'Start an audiobook', body: NewExport, status: 202, gives: z.object({ id }) },
+  'POST /exports/:id/cancel': { summary: 'Stop an export', status: 204 },
+  'POST /exports/:id/retry': { summary: 'Start a stopped export again. Finished sentences are kept', status: 204 },
+  'DELETE /exports/:id': { summary: 'Delete an export and its file', status: 204 },
+  'GET /exports/:id/file': { summary: 'The finished audiobook, or its sentence times', query: z.object({ part: z.literal('timings').optional() }), gives: FILE },
+  'GET /backup': { summary: 'Download the library as one file', gives: 'application/zip' },
+  'POST /restore': { summary: 'Add the books from a backup', upload: 'application/zip', gives: z.object({ added: z.number(), skipped: z.number() }) },
+}
+
+const schema = (s: z.ZodType, io: 'input' | 'output') => { const { $schema: _, ...rest } = z.toJSONSchema(s, { io }) as Record<string, unknown>; return rest }
+export function openapi(version: string): object {
+  const paths: Record<string, Record<string, object>> = {}, problem = { description: 'What went wrong, in words a person can read', content: { 'application/json': { schema: schema(z.object({ error: z.object({ code: z.string(), message: z.string() }) }), 'output') } } }
+  for (const [key, r] of Object.entries(ROUTES)) {
+    const [method, path] = key.split(' ') as [string, string], fields = r.query ? schema(r.query, 'input') as { properties: Record<string, object>; required?: string[] } : undefined
+    const type = typeof r.gives === 'string' ? r.gives : 'application/json'
+    ;(paths[path.replace(/:(\w+)/g, '{$1}')] ??= {})[method.toLowerCase()] = {
+      operationId: `${method.toLowerCase()}${path.replace(/[/:.](\w)/g, (_, c: string) => c.toUpperCase())}`, summary: r.summary,
+      parameters: [...[...path.matchAll(/:(\w+)/g)].map(m => ({ name: m[1], in: 'path', required: true, schema: { type: m[1] === 'n' ? 'integer' : 'string' } })), ...Object.entries(fields?.properties ?? {}).map(([name, s]) => ({ name, in: 'query', required: fields!.required?.includes(name) ?? false, schema: s }))],
+      ...(r.body ? { requestBody: { required: true, content: { 'application/json': { schema: schema(r.body, 'input') } } } } : r.upload ? { requestBody: { required: true, content: { [r.upload]: { schema: { type: 'string', format: 'binary' } } } } } : {}),
+      responses: { [r.status ?? 200]: { description: r.status === 204 ? 'Done' : 'OK', ...(r.gives ? { content: { [type]: { schema: typeof r.gives === 'string' ? { type: 'string', format: 'binary' } : schema(r.gives, 'output') } } } : {}) }, ...Object.fromEntries(Object.entries(r.also ?? {}).map(([code, description]) => [code, { description }])), default: problem },
+    }
+  }
+  return { openapi: '3.1.0', info: { title: 'Audre local API', version, description: 'Runs on your own computer. May change until version 1.0.', license: { name: 'AGPL-3.0-only', identifier: 'AGPL-3.0-only' } }, servers: [{ url: 'http://localhost:4747/api/v1' }], security: [{}, { password: [] }], components: { securitySchemes: { password: { type: 'http', scheme: 'bearer', description: 'The password you set with AUDRE_PASSWORD. Not needed without one.' } } }, paths }
+}

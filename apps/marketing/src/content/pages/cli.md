@@ -54,6 +54,7 @@ for f in papers/*.pdf; do pnpm audre add "$f"; done
 | `export` | Make an audiobook |
 | `remove` | Delete a book, its notes and audio |
 | `backup`, `restore` | Save or bring back a library |
+| `mcp` | Let an [assistant](/mcp) use the library |
 | `bench` | Measure your computer |
 
 Commands that delete or replace something need `--yes`.

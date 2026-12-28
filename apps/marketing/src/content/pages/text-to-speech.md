@@ -16,7 +16,7 @@ Audre runs the voice on your computer instead. The electricity is yours, and it 
 
 - **Listen** to anything you paste in, or to text, Markdown, HTML, Word, PDF and EPUB files.
 - **Save** it as WAV, or as MP3 and M4B if you have FFmpeg.
-- **Pick** from 28 English voices.
+- **Pick** from 29 English voices.
 - **Correct** the way a word is spoken.
 - **Script it** from the command line:
 

@@ -10,6 +10,8 @@ export const SITE = {
   /** Turn on when the GitHub repository is public. Links to it are hidden before that, because they would not work. */
   sourcePublic: false,
   sourceUrl: 'https://github.com/devdotco/audre-ai',
+  /** The preview shows the download link before launch. The public site shows it only once it works for everyone. */
+  get sourceLink(): boolean { return this.sourcePublic || !this.live },
   /** An address someone reads. Until it is set, the contact page says there is none. */
   email: null as string | null,
 }
@@ -17,6 +19,6 @@ export const NAV: { label: string; links: [string, string, string][] }[] = [
   { label: 'Product', links: [['/ai-book-reader', 'Reader', 'Listen, follow along, take notes'], ['/desktop', 'Desktop', 'Mac, Windows and Linux'], ['/web', 'Browser', 'Runs from your own computer'], ['/voices', 'Voices', 'Hear them'], ['/mobile', 'Mobile', 'Planned']] },
   { label: 'Open source', links: [['/open-source', 'Overview', 'License and what it means'], ['/self-hosted', 'Self-host', 'Docker or Node.js'], ['/docs', 'Docs', 'Install, listen, export'], ['/open-source#take-part', 'Community', 'Take part']] },
   { label: 'Cloud', links: [['/pricing', 'Plans', 'Free, and what may come'], ['/cloud', 'Cloud', 'Planned'], ['/compare', 'Compare', 'Audre and others'], ['/security', 'Security', 'How files are handled']] },
-  { label: 'Developers', links: [['/developers', 'Overview', 'Build on Audre'], ['/api', 'Local API', 'HTTP on your computer'], ['/cli', 'Command line', 'Scripts and batches'], ['/mcp', 'MCP', 'Planned']] },
+  { label: 'Developers', links: [['/developers', 'Overview', 'Build on Audre'], ['/api', 'Local API', 'HTTP on your computer'], ['/cli', 'Command line', 'Scripts and batches'], ['/mcp', 'MCP', 'For AI assistants']] },
   { label: 'Resources', links: [['/guides', 'Guides', 'One for each kind of file'], ['/books', 'Free books', 'Where to find them'], ['/blog', 'Blog', 'How it is built'], ['/faq', 'Questions', 'Short answers'], ['/status', 'What works today', 'Tested, and not']] },
 ]

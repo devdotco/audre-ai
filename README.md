@@ -7,10 +7,11 @@ Audre reads your books, papers and articles aloud in a natural voice, on your ow
 ## What it does
 
 - Opens EPUB (without DRM), PDF, Word, Markdown, HTML, plain text and web articles
-- Reads with 28 English voices from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), offline after a one-time 107 MB download
+- Reads with 29 English voices, 28 from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and Audre's own blend of three of them, offline after a one-time 107 MB download
 - Follows along sentence by sentence, remembers your place, and keeps bookmarks, highlights and notes
 - Exports audiobooks with chapters as M4B or MP3 (needs FFmpeg), or as WAV
 - Fixes pronunciations, skips citations and web addresses, and leaves out PDF page numbers and running headers
+- Lets an AI assistant search your library through a local MCP server, read only unless you allow more
 - Backs up your whole library to one file
 
 Voices are synthetic. Audre reads English only for now, and cannot read scanned pages.

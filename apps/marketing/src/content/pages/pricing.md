@@ -9,7 +9,7 @@ group: cloud
 | Price | $0 | Not set |
 | Available | Yes, in early development | No, planned |
 | Listening limit | None | A monthly number of hours, shown to you |
-| Voices | 28 English voices | To be decided |
+| Voices | 29 English voices | To be decided |
 | Audiobook export | Yes | Planned |
 | Account | None | Needed |
 | Where your files are | On your computer | On our servers |

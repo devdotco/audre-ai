@@ -14,6 +14,7 @@ group: resources
 | Audiobook export | Two chapters, 21 minutes, with correct chapter marks |
 | Nothing skipped or repeated | Five minutes written down by a separate program and compared |
 | The Mac app | Tested on Apple silicon, unsigned |
+| MCP server | Automatic tests, and one session with Claude Code |
 | Docker | Built and started on x64 for every change |
 | Accessibility | Automatic WCAG 2.2 AA checks, light and dark, wide and narrow |
 
@@ -34,7 +35,6 @@ group: resources
 - Languages other than English
 - Marking single words as they are spoken
 - RSS feeds and OPDS catalogs
-- An MCP server
 - A catalog of books
 
 ## Service status

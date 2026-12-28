@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { VOICES } from '../../../../packages/kokoro/src/voices.ts'
+import { BLENDS, VOICES } from '../../../../packages/kokoro/src/voices.ts'
 import { pages, type Part } from '../content.ts'
 import { SITE } from '../site.ts'
+import { Reader } from './reader.tsx'
 import { Sample } from './sample.tsx'
 import { Speech } from './speech.tsx'
 
@@ -20,7 +21,7 @@ export function Get() {
     <p>{SITE.sourcePublic && <a className="button" href={SITE.sourceUrl}>Source on GitHub</a>}<a href="/status">What works today</a></p></aside>
 }
 function Voices() {
-  return <div className="table" tabIndex={0} role="region" aria-label="All voices"><table><thead><tr><th scope="col">Voice</th><th scope="col">Accent and type</th><th scope="col">Grade from Kokoro’s makers</th></tr></thead><tbody>{VOICES.map(v => <tr key={v.id}><td className="first">{v.name}</td><td>{v.description}</td><td>{v.quality}</td></tr>)}</tbody></table></div>
+  return <div className="table" tabIndex={0} role="region" aria-label="All voices"><table><thead><tr><th scope="col">Voice</th><th scope="col">Accent and type</th><th scope="col">Grade from Kokoro’s makers</th></tr></thead><tbody>{[...BLENDS, ...VOICES].map(v => 'from' in v ? <tr key={v.id}><td className="first">{v.name}</td><td>{v.description}</td><td>Audre’s own blend, not graded</td></tr> : <tr key={v.id}><td className="first">{v.name}</td><td>{v.description}</td><td>{v.quality}</td></tr>)}</tbody></table></div>
 }
 function List({ group }: { group: string }) { return <ul className="list">{pages().filter(p => p.group === group).map(p => <li key={p.slug}><a href={`/${p.slug}`}>{p.heading}</a><p>{p.description}</p></li>)}</ul> }
 const Contact = () => <p>{SITE.email ? <>Write to <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.</> : 'There is no contact address yet. One will be here before the first public release.'}</p>
@@ -31,6 +32,7 @@ export function Parts({ parts }: { parts: Part[] }) {
     const [first = '', second] = p.argument.split('|')
     switch (p.block) {
       case 'sample': return <Sample key={i} />
+      case 'reader': return <Reader key={i} />
       case 'speech': return <Speech key={i} />
       case 'get': return <Get key={i} />
       case 'voices': return <Voices key={i} />

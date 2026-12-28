@@ -10,7 +10,7 @@ ElevenReader's details come from [its pricing page](https://elevenreader.io/pric
 |---|---|---|---|
 | Price | $0 | $0 | $11 a month, or $8.25 a month billed yearly |
 | Speech from your own files | No limit | 10 hours a month | Up to 24 hours a day |
-| Voices | 28 | 1,000+ | 1,000+, and custom voices |
+| Voices | 29 | 1,000+ | 1,000+, and custom voices |
 | Languages | English | 90+ | 90+ |
 | Speed | Up to 3× | Up to 4× | Up to 4× |
 | Offline | Everything, after one download | See its site | Audio you have downloaded |

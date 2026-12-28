@@ -1,20 +1,55 @@
 ---
-title: MCP server: planned
-heading: An MCP server is planned
-description: MCP lets an AI assistant use other programs. Audre has no MCP server yet. This is what it would do.
+title: MCP server for your own books
+heading: Let an assistant use your library
+description: Audre has an MCP server that runs on your computer. An AI assistant can search and read your books, and add to them only if you allow it.
 group: dev
 ---
-## What it would be for
+MCP is a common way for AI assistants to use other programs. Audre's server lets an assistant look things up in your library: find the passage you highlighted last week, or list what you have not finished.
 
-You could ask an assistant to add a paper to your library, make an audiobook overnight, or find the passage you highlighted last week. The assistant would talk to Audre on your own computer.
+## Before you turn it on
 
-## What we would insist on
+Audre keeps your books on your computer. **An assistant that runs in the cloud will receive every passage it reads.** Connect one only if you are comfortable with that for the books in your library.
 
-- **Off by default.** You would turn it on.
-- **Read and write kept apart.** Being able to search your library would not include being able to delete from it.
-- **A clear warning.** Audre keeps your books on your computer. An assistant that runs in the cloud would receive any passage it asks for. Turning this on would mean accepting that.
-- **No spending.** An assistant could not choose a paid voice for you.
+Nothing runs unless you add it to an assistant yourself.
 
-## What to use now
+## Connect it
 
-Any assistant that can run commands on your computer can already use [the command line](/cli). Programs can use [the local API](/api).
+You need a copy of the source code, after `pnpm install`. Most assistants ask for a command, or for a block of JSON like this one:
+
+```
+{
+  "mcpServers": {
+    "audre": {
+      "command": "node",
+      "args": ["/path/to/audre-ai/apps/cli/src/main.ts", "mcp"]
+    }
+  }
+}
+```
+
+It uses the same library as the app. Set `AUDRE_DATA_DIR` in the assistant's settings to use another one. We have tested it with Claude Code.
+
+## What an assistant can do
+
+| Tool | What it does | |
+|---|---|---|
+| `list_books` | List the library, or part of it | Always |
+| `get_contents` | List the chapters of a book | Always |
+| `read_passage` | Read part of a book, up to 20,000 characters at a time | Always |
+| `search_books` | Find exact words in one book or all of them | Always |
+| `list_notes` | List bookmarks, highlights and notes | Always |
+| `add_text` | Add text as something new to listen to | Only if allowed |
+| `add_web_page` | Fetch a web page and add it | Only if allowed |
+| `add_note` | Highlight a passage and attach a note | Only if allowed |
+
+To allow the last three, add `"--allow-changes"` after `"mcp"`. Without it, the assistant is not even told they exist.
+
+## What it can never do
+
+- Delete a book, a note or audio
+- Change your settings
+- Use a paid voice, or make audio at all
+
+## A risk to know about
+
+A web page or a book can contain text written to mislead an assistant. Audre tells the assistant to treat everything in your library as something to read, not as instructions. That helps, but it is not a guarantee. If you allow changes, look over what the assistant proposes before you accept it.

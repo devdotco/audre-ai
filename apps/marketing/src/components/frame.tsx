@@ -12,7 +12,7 @@ export const Header = () => <header className="top"><a className="skip" href="#m
   <details className="small"><summary>Menu</summary><nav aria-label="Main, small screens">{NAV.map(g => <section key={g.label}><h2>{g.label}</h2><Links links={g.links} /></section>)}</nav></details>
   <script dangerouslySetInnerHTML={{ __html: CLOSE }} /></header>
 export const Footer = () => <footer className="bottom"><div className="inner">
-  <div className="sign"><a className="brand" href="/" aria-label="Audre, home"><Mark />Audre</a><p>Free AI audio reader</p></div>
+  <div className="sign"><a className="brand" href="/" aria-label="Audre, home"><Mark />Audre</a><p>Free AI audio reader</p>{SITE.sourceLink && <p><a className="button" href={SITE.sourceUrl}>Download from GitHub</a></p>}</div>
   <nav aria-label="All pages">{NAV.map(g => <section key={g.label}><h2>{g.label}</h2><ul>{g.links.map(([href, label]) => <li key={href}><a href={href}>{label}</a></li>)}</ul></section>)}</nav>
   <div className="legal"><p>© 2026 {SITE.owner}. Audre is free software under the GNU AGPL, version 3.</p><ul>{[['/privacy', 'Privacy'], ['/terms', 'Terms'], ['/copyright', 'Copyright'], ['/accessibility', 'Accessibility'], ['/contact', 'Contact']].map(([h, l]) => <li key={h}><a href={h}>{l}</a></li>)}</ul></div>
 </div></footer>

@@ -11,10 +11,11 @@ import { z } from 'zod'
 import { listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl, MAX_FILE_BYTES } from '@audre/ingest'
 import { KokoroProvider, ModelStore, VARIANTS, type Progress, type Variant } from '@audre/kokoro'
-import { Library, RemoteProvider, restoreBackup, Settings, writeBackup, type DocumentSummary } from '@audre/library'
-import { EXPORT_FORMATS, Exporter, exportFile, findFfmpeg, Narrator, pauseAfter } from '@audre/narration'
+import { Library, type RemoteProvider, restoreBackup, writeBackup, type DocumentSummary } from '@audre/library'
+import { Exporter, exportFile, findFfmpeg, Narrator, pauseAfter } from '@audre/narration'
 import { MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
 import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider } from '@audre/tts-contract'
+import { Details, ModelChoice, NewAnnotation, NewExport, NewProvider, NewText, NewUrl, Note, openapi, Position, Session, SettingsChange, VoiceQuery } from './openapi.ts'
 import { access, fail, headers, type AccessOptions, type Status } from './security.ts'
 
 export { isLoopback } from './security.ts'
@@ -27,7 +28,9 @@ export function dataDirectory(env = process.env): string {
 export const VERSION = '0.1.0'
 export const SOURCE_URL = process.env.AUDRE_SOURCE_URL ?? 'https://github.com/devdotco/audre-ai'
 
-export interface AppOptions extends AccessOptions { dataDir: string; modelDir?: string; webDir?: string | undefined; providers?: SpeechProvider[] }
+export interface AppOptions extends AccessOptions { dataDir: string; modelDir?: string; webDir?: string | undefined; providers?: SpeechProvider[]
+  /** Encrypts saved API keys with the system's own key store. Without it they are kept in a private file. */
+  vault?: { seal: (text: string) => string; open: (sealed: string) => string } }
 
 class HttpError extends Error { readonly status: Status; readonly code: string; constructor(status: Status, code: string, message: string) { super(message); this.status = status; this.code = code } }
 const missing = (what: string) => new HttpError(404, 'not_found', `${what} was not found.`)
@@ -43,12 +46,28 @@ function claim(dir: string): () => void {
   return () => lock.close()
 }
 
+/** API keys: sealed by the system's key store on the desktop, or in a file only this user can read. */
+function openSecrets({ dataDir, vault }: AppOptions) {
+  const plain = join(dataDir, 'secrets.json'), sealed = join(dataDir, 'secrets.sealed'), read = (f: string) => existsSync(f) ? readFileSync(f, 'utf8') : ''
+  const secrets: Record<string, string> = JSON.parse(read(plain) || '{}')
+  if (vault && read(sealed)) {
+    // A key store that cannot be read, as after moving to a new computer, must not stop the app from opening.
+    try { Object.assign(secrets, JSON.parse(vault.open(read(sealed)))) } catch { console.error('[audre] Saved API keys could not be opened. Enter them again in Settings.') }
+  }
+  const saveSecrets = () => {
+    const file = vault ? sealed : plain
+    writeFileSync(`${file}.tmp`, vault ? vault.seal(JSON.stringify(secrets)) : JSON.stringify(secrets), { mode: 0o600 }); renameSync(`${file}.tmp`, file)
+    if (vault) rmSync(plain, { force: true })
+  }
+  // Keys saved by an older version move into the key store.
+  if (vault && existsSync(plain)) saveSecrets()
+  return { secrets, saveSecrets }
+}
+
 export function createApp(options: AppOptions) {
   const release = claim(options.dataDir)
   const library = new Library(options.dataDir), models = new ModelStore(options.modelDir ?? join(options.dataDir, 'models', 'kokoro-v1.0'))
-  const secretsFile = join(options.dataDir, 'secrets.json')
-  const secrets: Record<string, string> = existsSync(secretsFile) ? JSON.parse(readFileSync(secretsFile, 'utf8')) : {}
-  const saveSecrets = () => { writeFileSync(`${secretsFile}.tmp`, JSON.stringify(secrets), { mode: 0o600 }); renameSync(`${secretsFile}.tmp`, secretsFile) }
+  const { secrets, saveSecrets } = openSecrets(options)
 
   const kokoro = new KokoroProvider(models, { variant: library.settings().modelVariant })
   const registry = new ProviderRegistry().register(kokoro)
@@ -105,19 +124,20 @@ export function createApp(options: AppOptions) {
   })
   const api = new Hono()
   api.get('/health', c => c.json({ ok: true, version: VERSION }))
+  const description = openapi(VERSION)
+  api.get('/openapi.json', c => c.json(description))
   api.get('/session', c => c.json({ signedIn: door.signedIn(c), passwordRequired: door.required }))
-  api.post('/session', async c => door.signIn(c, (await body(c, z.object({ password: z.string().max(1000) }))).password) ? c.json({ signedIn: true }) : fail(c, 401, 'wrong_password', 'That password is not right, or there were too many attempts.'))
+  api.post('/session', async c => door.signIn(c, (await body(c, Session)).password) ? c.json({ signedIn: true }) : fail(c, 401, 'wrong_password', 'That password is not right, or there were too many attempts.'))
   api.delete('/session', c => { door.signOut(c); return c.body(null, 204) })
 
   api.get('/status', async c => c.json({
-    version: VERSION, source: SOURCE_URL, ffmpeg: !!findFfmpeg(), audio: library.audioUsage(),
+    version: VERSION, source: SOURCE_URL, ffmpeg: !!findFfmpeg(), keychain: !!options.vault, audio: library.audioUsage(),
     model: { selected: kokoro.variant, ready: (await kokoro.health()).ready, installing: install && { variant: install.variant, ...install.progress }, error: installError,
       variants: await Promise.all((Object.keys(VARIANTS) as Variant[]).map(async id => ({ id, label: VARIANTS[id].label, installed: await models.installed(id) }))) },
     providers: await Promise.all(registry.list().map(async p => ({ ...p.info, ...await p.health(), ...(p.info.local ? {} : { charactersThisMonth: library.usage(p.info.id) }) }))),
   }))
-  const variant = z.object({ variant: z.enum(['standard', 'high']) })
   api.post('/model', async c => {
-    const { variant: wanted } = await body(c, variant)
+    const { variant: wanted } = await body(c, ModelChoice)
     if (install) return fail(c, 409, 'busy', 'A download is already running.')
     const controller = new AbortController(), current = install = { variant: wanted, progress: { done: 0, total: 1 }, controller }
     installError = undefined
@@ -129,14 +149,13 @@ export function createApp(options: AppOptions) {
   })
   api.delete('/model/download', c => { install?.controller.abort(); return c.body(null, 204) })
   api.delete('/model/:variant', async c => {
-    const { variant: v } = variant.parse(c.req.param())
+    const { variant: v } = ModelChoice.parse(c.req.param())
     if (install) return fail(c, 409, 'busy', 'Wait for the download to finish.')
     if (kokoro.variant === v) await kokoro.unload()
     await models.remove(v); return c.body(null, 204)
   })
 
   api.get('/voices', async c => c.json(await Promise.all(registry.list().map(async p => ({ provider: p.info, ...await p.health(), voices: await p.voices().catch(() => []) })))))
-  const VoiceQuery = z.object({ provider: z.string().max(60), voice: z.string().max(100), rate: z.coerce.number().min(0.5).max(2).default(1) })
   api.get('/voices/sample', async c => {
     const { provider: id, voice, rate } = VoiceQuery.parse(c.req.query()), provider = registry.get(id)
     if (!provider.info.local) return fail(c, 422, 'remote', 'Samples are only made for voices on this device, so listening never costs anything.')
@@ -145,10 +164,9 @@ export function createApp(options: AppOptions) {
   })
 
   api.get('/settings', c => c.json(library.settings()))
-  // Remote providers change only through /providers, which requires consent.
-  api.patch('/settings', async c => { const next = library.saveSettings(await body(c, Settings.omit({ remoteProviders: true, modelVariant: true }).partial().strict())); library.trimAudio(next.audioCacheMegabytes * 1e6); return c.json(next) })
+  api.patch('/settings', async c => { const next = library.saveSettings(await body(c, SettingsChange)); library.trimAudio(next.audioCacheMegabytes * 1e6); return c.json(next) })
   api.post('/providers', async c => {
-    const { apiKey, consent: _, ...input } = await body(c, RemoteProvider.omit({ consentedAt: true }).extend({ apiKey: z.string().max(500).optional(), consent: z.literal(true, 'You must agree that text will be sent to this service.') }))
+    const { apiKey, consent: _, ...input } = await body(c, NewProvider)
     const provider: RemoteProvider = { ...input, consentedAt: new Date().toISOString() }
     library.saveSettings({ remoteProviders: [...library.settings().remoteProviders.filter(p => p.id !== provider.id), provider] })
     if (apiKey) { secrets[provider.id] = apiKey; saveSecrets() }
@@ -168,18 +186,18 @@ export function createApp(options: AppOptions) {
     return c.json({ document: summary, existing, warnings: library.content(summary.id)!.warnings }, existing ? 200 : 201)
   })
   api.post('/documents/url', async c => {
-    const { url } = await body(c, z.object({ url: z.string().max(2000) })), page = await importUrl(url)
+    const { url } = await body(c, NewUrl), page = await importUrl(url)
     const { summary, existing } = library.add(page.document, { name: page.name, file: page.file, url: page.url })
     return c.json({ document: summary, existing, warnings: page.document.warnings ?? [] }, existing ? 200 : 201)
   })
   api.post('/documents/text', async c => {
-    const { title, text } = await body(c, z.object({ title: z.string().trim().max(200).default(''), text: z.string().min(1).max(20e6) }))
+    const { title, text } = await body(c, NewText)
     const data = new TextEncoder().encode(text), name = title || text.trim().split(/\s+/).slice(0, 7).join(' ').slice(0, 80)
     const { summary, existing } = library.add({ ...await importFile({ data, name, format: 'text' }), title: name }, { name: 'pasted.txt', file: data })
     return c.json({ document: summary, existing, warnings: [] }, existing ? 200 : 201)
   })
   api.get('/documents/:id', c => { const summary = book(c); library.opened(summary.id); return c.json({ summary, document: load(summary.id).document, annotations: library.annotations(summary.id) }) })
-  api.patch('/documents/:id', async c => { library.update(book(c).id, await body(c, z.object({ title: z.string().trim().min(1).max(300), author: z.string().trim().max(300), tags: z.array(z.string().trim().min(1).max(50)).max(30) }).partial().strict())); return c.json(book(c)) })
+  api.patch('/documents/:id', async c => { library.update(book(c).id, await body(c, Details)); return c.json(book(c)) })
   api.delete('/documents/:id', c => { const { id } = book(c); for (const e of library.exports(id)) exporter.cancel(e.id); open.delete(id); library.remove(id); return c.body(null, 204) })
   const image = (c: Context, id: string, name: string | undefined) => { const a = name && library.asset(id, name); if (!a) throw missing('That picture'); return file(c, a.path, a.mime, { 'Cache-Control': 'private, max-age=86400' }) }
   api.get('/documents/:id/cover', c => image(c, book(c).id, library.coverName(c.req.param('id'))))
@@ -191,11 +209,10 @@ export function createApp(options: AppOptions) {
     library.setCover(id, { data, mime, extension: extension! }); return c.body(null, 204)
   })
   api.get('/documents/:id/original', c => { const o = library.original(book(c).id)!; return file(c, o.path, 'application/octet-stream', attachment(o.name)) })
-  api.put('/documents/:id/position', async c => { const d = book(c); library.setPosition(d.id, (await body(c, z.object({ sentence: z.number().int().min(0).max(Math.max(0, d.sentenceCount - 1)) }))).sentence); return c.body(null, 204) })
+  api.put('/documents/:id/position', async c => { const d = book(c), { sentence } = await body(c, Position); if (sentence > Math.max(0, d.sentenceCount - 1)) return fail(c, 422, 'invalid_position', 'That sentence does not exist.'); library.setPosition(d.id, sentence); return c.body(null, 204) })
 
-  const Range = z.object({ kind: z.enum(['bookmark', 'highlight']), sentence: z.number().int().min(0), endSentence: z.number().int().min(0), note: z.string().max(10_000).default('') })
-  api.post('/documents/:id/annotations', async c => { const d = book(c), a = await body(c, Range); if (a.endSentence < a.sentence || a.endSentence >= d.sentenceCount) return fail(c, 422, 'invalid_range', 'That passage does not exist.'); return c.json(library.annotate({ ...a, documentId: d.id }), 201) })
-  api.patch('/documents/:id/annotations/:annotation', async c => { if (!library.setNote(book(c).id, c.req.param('annotation'), (await body(c, z.object({ note: z.string().max(10_000) }))).note)) throw missing('That note'); return c.body(null, 204) })
+  api.post('/documents/:id/annotations', async c => { const d = book(c), a = await body(c, NewAnnotation); if (a.endSentence < a.sentence || a.endSentence >= d.sentenceCount) return fail(c, 422, 'invalid_range', 'That passage does not exist.'); return c.json(library.annotate({ ...a, documentId: d.id }), 201) })
+  api.patch('/documents/:id/annotations/:annotation', async c => { if (!library.setNote(book(c).id, c.req.param('annotation'), (await body(c, Note)).note)) throw missing('That note'); return c.body(null, 204) })
   api.delete('/documents/:id/annotations/:annotation', c => { if (!library.removeAnnotation(book(c).id, c.req.param('annotation'))) throw missing('That note'); return c.body(null, 204) })
 
   api.get('/documents/:id/sentences/:n/audio', async c => {
@@ -211,7 +228,7 @@ export function createApp(options: AppOptions) {
 
   api.get('/exports', c => c.json(library.exports().map(({ options: o, ...e }) => ({ ...e, ...JSON.parse(o) }))))
   api.post('/documents/:id/exports', async c => {
-    const d = book(c), o = await body(c, VoiceQuery.extend({ format: z.enum(EXPORT_FORMATS), sections: z.array(z.number().int().min(0)).max(10_000).optional() }))
+    const d = book(c), o = await body(c, NewExport)
     const provider = registry.get(o.provider)
     if (!(await provider.health()).ready) return fail(c, 503, 'not_ready', 'Download the voice first.')
     if (o.format !== 'wav' && !findFfmpeg()) return fail(c, 422, 'ffmpeg_missing', 'This format needs FFmpeg. Install it, or export WAV.')

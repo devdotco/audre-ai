@@ -2,7 +2,7 @@
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
-import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, safeStorage, session, shell } from 'electron'
 import { createApp, dataDirectory, SOURCE_URL } from '@audre/server'
 
 app.setName('Audre')
@@ -12,7 +12,10 @@ if (!app.requestSingleInstanceLock()) app.exit(0)
 let window: BrowserWindow | undefined, origin = '', shutdown: (() => Promise<void>) | undefined, quitting = false
 
 async function start(): Promise<void> {
-  const { app: api, close } = createApp({ dataDir: dataDirectory(), webDir: join(import.meta.dirname, 'web') })
+  // On Linux without a key store, Electron only disguises the text. That is no better than a private file.
+  const safe = safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
+  const vault = { seal: (text: string) => safeStorage.encryptString(text).toString('base64'), open: (sealed: string) => safeStorage.decryptString(Buffer.from(sealed, 'base64')) }
+  const { app: api, close } = createApp({ ...(safe ? { vault } : {}), dataDir: dataDirectory(), webDir: join(import.meta.dirname, 'web') })
   shutdown = close
   // Loopback only, on a port the system picks.
   const server = serve({ fetch: api.fetch, hostname: '127.0.0.1', port: 0 })

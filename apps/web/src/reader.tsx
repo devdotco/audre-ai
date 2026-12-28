@@ -105,10 +105,10 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   const press = (e: React.MouseEvent) => { if (!getSelection()?.isCollapsed) return; const s = (e.target as HTMLElement).closest<HTMLElement>('[data-s]')?.dataset['s']; if (s) void player.play(Number(s)) }
 
   return <div className="reader">
-    <header className="top"><a className="icon" href="#/" aria-label="Back to the library"><Icon name="back" /></a><div className="now"><strong>{summary.title}</strong><span>{page?.title}</span></div>
+    <header className="top" aria-label="Book"><a className="icon" href="#/" aria-label="Back to the library"><Icon name="back" /></a><div className="now"><strong>{summary.title}</strong><span>{page?.title}</span></div>
       <button className="icon" aria-label="Contents" onClick={() => setPanel('contents')}><Icon name="list" /></button><button className="icon" aria-label="Search in this book" onClick={() => setPanel('search')}><Icon name="search" /></button><button className="icon" aria-label="Bookmarks and notes" onClick={() => setPanel('notes')}><Icon name="bookmark" /></button><button className="icon" aria-label="Text and display" onClick={() => setPanel('look')}><Icon name="type" /></button><button className="icon" aria-label="Export audio" onClick={() => setPanel('export')}><Icon name="download" /></button></header>
     {settings.provider === 'kokoro-local' && !status.model.ready && <div className="reader-notice"><ModelNotice status={status} refresh={refresh} /></div>}
-    <main ref={text} className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} dir="auto" style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
+    <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} dir="auto" style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
       {viewing === 0 && doc.warnings.map(w => <p key={w} className="warning">{w}</p>)}
       {page?.blocks.map(b => <BlockView key={b.id} block={b} id={summary.id} current={state.sentence} lit={lit} />)}
       <nav className="turn" aria-label="Chapters">{viewing > 0 && <button onClick={() => setViewing(viewing - 1)}><Icon name="back" size={16} />{doc.sections[viewing - 1]!.title}</button>}<div className="spacer" />{viewing < doc.sections.length - 1 && <button onClick={() => setViewing(viewing + 1)}>{doc.sections[viewing + 1]!.title}<Icon name="next" size={16} /></button>}</nav>

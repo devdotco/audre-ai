@@ -3,9 +3,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { SITE } from '../../apps/marketing/src/site.ts'
 
 const out = join(import.meta.dirname, '../../apps/marketing/out')
-const paths = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.html') && !/^(404|_not-found)/.test(f)).map(f => f === 'index.html' ? '/' : `/${f.slice(0, -5).replaceAll('\\', '/')}`).sort()
+const paths = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.html') && !/^(404|_not-found|demo)/.test(f)).map(f => f === 'index.html' ? '/' : `/${f.slice(0, -5).replaceAll('\\', '/')}`).sort()
 const html = (path: string) => readFileSync(join(out, path === '/' ? 'index.html' : `${path}.html`), 'utf8')
 
 test('every page has its own title, description, address and one main heading', () => {
@@ -28,12 +29,13 @@ test('every link inside the site leads somewhere', () => {
   }
   expect(broken).toEqual([])
 })
-test('the unfinished site stays out of search, and has no link to the private source', () => {
+test('the unfinished site stays out of search, and links to the source only when people can open it', () => {
   const live = process.env.AUDRE_SITE_LIVE === '1'
-  for (const p of paths) { expect(html(p).includes('content="noindex'), p).toBe(!live); expect(html(p), p).not.toContain('github.com/devdotco') }
+  for (const p of paths) { expect(html(p).includes('content="noindex'), p).toBe(!live); const linked = (html(p).match(/href="https:\/\/github\.com\/devdotco\/audre-ai"/g) ?? []).length; if (live && !SITE.sourcePublic) expect(linked, p).toBe(0); else expect(linked, p).toBeGreaterThan(0) }
   expect(readFileSync(join(out, 'robots.txt'), 'utf8')).toContain(live ? 'Allow: /' : 'Disallow: /')
 })
 test('the sample plays, follows the text, and changes voice in place', async ({ page }) => {
+  // The reader further down has its own audio, so look only at this one.
   await page.goto('/'); await expect(page.locator('.passage .now')).toHaveCount(0)
   await page.getByRole('button', { name: /Play the sample/ }).click(); await expect(page.locator('.passage .now')).toContainText('Alice was beginning')
   await page.getByText('Suddenly a White Rabbit').click(); await expect(page.locator('.passage .now')).toContainText('White Rabbit')

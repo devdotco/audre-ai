@@ -18,8 +18,13 @@ describe('sentences', () => {
     expect(cut('今日は晴れ。明日は雨。', 'ja')).toEqual(['今日は晴れ。', '明日は雨。'])
     expect(cut('مرحبا بالعالم. كيف حالك؟', 'ar')).toHaveLength(2)
   })
+  test('a very long sentence is read in parts, divided at a pause', () => {
+    const long = 'When the rain had stopped and the lamps were lit along the harbor wall, the keeper walked down to the water; he counted the boats twice, as he did every night, and wrote the number in a small green book, which he had kept since the winter of the great storm, when eleven of them went out before dawn and only nine came home again.'
+    const parts = cut(long); expect(parts.length).toBe(2); expect(parts.join(' ')).toBe(long); expect(parts[0]).toMatch(/[;,]$/); expect(Math.min(...parts.map(p => p.length))).toBeGreaterThan(60)
+    expect(cut('word '.repeat(100).trim())).toHaveLength(1); expect(cut(`It was 10:30,${' and it cost 1,000,000'.repeat(20)}.`)).toHaveLength(1)
+  })
   test('no text is ever lost or repeated (randomized)', () => {
-    const bits = ['Mr. ', 'Hello', ' ', '. ', '! ', '\n', '3.14', '“', '”', 'etc. ', 'é', '😀', '? ', 'I. ', '— ', 'مر', '。']
+    const bits = ['Mr. ', 'Hello', ' ', '. ', '! ', '\n', '3.14', '“', '”', 'etc. ', 'é', '😀', '? ', 'I. ', '— ', 'مر', '。', 'one two three four five six seven, ', 'and so on; ']
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
     for (let i = 0; i < 2000; i++) {
       const text = Array.from({ length: 1 + rnd() * 30 }, () => bits[Math.floor(rnd() * bits.length)]).join('')

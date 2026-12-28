@@ -9,7 +9,7 @@ Speechify's details come from [its pricing page](https://speechify.com/pricing/)
 | | Audre | Speechify Free | Speechify Premium |
 |---|---|---|---|
 | Price | $0 | $0 | $139 a year, about $11.58 a month |
-| Voices | 28 | 10 standard | 400+ |
+| Voices | 29 | 10 standard | 400+ |
 | Languages | English | See its site | 60+ |
 | Speed | Up to 3× | Up to 1.5× | Up to 4.5× |
 | Number of files | No limit | Up to 5 | See its site |

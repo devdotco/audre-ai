@@ -27,11 +27,33 @@ export function splitSentences(text: string, language = 'en'): { start: number; 
     } else out.push({ start: index, end: index + segment.length })
   }
   // Trim whitespace out of the ranges and drop ranges with nothing in them.
-  return out.flatMap(({ start, end }) => {
-    while (start < end && /\s/.test(text[start]!)) start++
-    while (end > start && /\s/.test(text[end - 1]!)) end--
-    return end > start ? [{ start, end }] : []
-  })
+  return out.flatMap(({ start, end }) => breathe(text.slice(start, end)).flatMap(part => {
+    let from = start, to = start += part.length
+    while (from < to && /\s/.test(text[from]!)) from++
+    while (to > from && /\s/.test(text[to - 1]!)) to--
+    return to > from ? [{ start: from, end: to }] : []
+  }))
+}
+
+/** Above this many characters, a sentence is read in parts so that it starts sooner. */
+const LONG = 300
+const PAUSE = /(?:[;:,]*—|[;:,][”’"')\]]*(?=\s))\s*/g
+/**
+ * Divides a very long sentence where a reader would take a breath. A sentence with no
+ * such place stays whole. Joining the parts always gives back the input.
+ */
+function breathe(text: string): string[] {
+  if (text.length <= LONG) return [text]
+  const aim = text.length / Math.ceil(text.length / LONG)
+  let best = 0, least = Infinity
+  for (const m of text.matchAll(PAUSE)) {
+    const at = m.index + m[0].length
+    if (at < 60 || text.length - at < 60) continue
+    // A comma is a weaker pause, and often sits inside a list or an aside.
+    const cost = Math.abs(at - aim) + (m[0].startsWith(',') && !m[0].includes('—') ? 70 : 0)
+    if (cost < least) { least = cost; best = at }
+  }
+  return best ? [...breathe(text.slice(0, best)), ...breathe(text.slice(best))] : [text]
 }
 
 function endsSentence(before: string, after: string): boolean {

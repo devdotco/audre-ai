@@ -5,12 +5,13 @@ import { cpus, totalmem } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { importFile, importUrl } from '@audre/ingest'
-import { KokoroProvider, ModelStore, VARIANTS, VOICES, type Variant } from '@audre/kokoro'
+import { ALL_VOICES, KokoroProvider, ModelStore, VARIANTS, type Variant } from '@audre/kokoro'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
 import { EXPORT_FORMATS, Exporter, exportFile, Narrator, type ExportFormat } from '@audre/narration'
-import { dataDirectory } from '@audre/server'
+import { dataDirectory, VERSION } from '@audre/server'
 import { encodeWav, ProviderRegistry } from '@audre/tts-contract'
 import { bench } from './bench.ts'
+import { serveMcp } from './mcp.ts'
 
 const HELP = `Audre.ai - Free AI Audio Reader
 
@@ -22,6 +23,7 @@ const HELP = `Audre.ai - Free AI Audio Reader
   audre export <book id> --format m4b [--out book.m4b] [--chapters 1,2] [--voice af_heart]
   audre remove <book id> --yes
   audre backup <file.zip>          audre restore <file.zip>
+  audre mcp [--allow-changes]      for assistants on this computer
   audre bench [--variant standard] [--threads 4] [--concurrency 1,10,50] [--json]
 
 Books are kept in ${dataDirectory()}
@@ -29,7 +31,7 @@ Set AUDRE_DATA_DIR to use another folder.`
 
 const { values: o, positionals: [command, ...args] } = parseArgs({ allowPositionals: true, options: {
   out: { type: 'string', short: 'o' }, voice: { type: 'string' }, rate: { type: 'string', default: '1' }, format: { type: 'string', default: 'm4b' }, chapters: { type: 'string' }, variant: { type: 'string', default: 'standard' },
-  threads: { type: 'string' }, concurrency: { type: 'string', default: '1' }, json: { type: 'boolean', default: false }, yes: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false } } })
+  threads: { type: 'string' }, concurrency: { type: 'string', default: '1' }, 'allow-changes': { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, yes: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false } } })
 class Usage extends Error {}
 const need = (value: string | undefined, what: string) => { if (!value) throw new Usage(`Missing ${what}.`); return value }
 const variantOf = (v = 'standard'): Variant => { if (!(v in VARIANTS)) throw new Usage('The voice model is "standard" or "high".'); return v as Variant }
@@ -45,7 +47,7 @@ async function main(): Promise<void> {
     if (action === 'remove') { if (!o.yes) throw new Usage('This deletes the downloaded voice model. Add --yes to confirm.'); await models.remove(variantOf(need(which, 'which model'))); console.log('Removed.'); return }
     throw new Usage(`Unknown model command "${action}".`)
   }
-  if (command === 'voices') { for (const v of VOICES) console.log(`${v.id.padEnd(13)} ${v.description.padEnd(17)} ${v.quality}`); return }
+  if (command === 'voices') { for (const v of ALL_VOICES) console.log(`${v.id.padEnd(13)} ${(v.description ?? '').padEnd(17)} ${v.quality ?? "Audre's own blend"}`); return }
   if (command === 'bench') { await bench(models, { variant: variantOf(o.variant), ...(o.threads ? { threads: Number(o.threads) } : {}), concurrency: o.concurrency.split(',').map(Number).filter(n => n > 0), json: o.json, machine: `${cpus()[0]?.model ?? 'unknown'}, ${cpus().length} cores, ${Math.round(totalmem() / 2 ** 30)} GB` }); return }
 
   const library = new Library(dir)
@@ -81,6 +83,7 @@ async function main(): Promise<void> {
       case 'remove': { const d = book(args[0]); if (!o.yes) throw new Usage(`This deletes "${d.title}" with its notes and audio. Add --yes to confirm.`); library.remove(d.id); console.log('Removed.'); break }
       case 'backup': { const out = free(resolve(need(args[0], 'the backup file name'))); await writeBackup(library, out); console.log(out); break }
       case 'restore': { const r = await restoreBackup(library, resolve(need(args[0], 'the backup file'))); console.log(`Added ${r.added}. ${r.skipped} already in the library.`); break }
+      case 'mcp': await serveMcp(library, { changes: o['allow-changes'], version: VERSION }); break
       default: throw new Usage(`Unknown command "${command}". Run "audre help".`)
     }
     await kokoro.unload()

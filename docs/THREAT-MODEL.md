@@ -21,7 +21,8 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 ## Known gaps
 
 - The parsing worker shares the process. It limits memory and time but is not a security sandbox. A hosted service needs separate, locked-down containers.
-- API keys are in a file only its owner can read, not in the system keychain.
+- The desktop app seals API keys with the system key store. The server and command line keep them in a file only its owner can read.
+- The MCP server gives an assistant the text of any book it asks for. It is read only unless started with `--allow-changes`, and has no tool that deletes, changes settings or makes audio. Book text can still try to mislead an assistant.
 - The library is not encrypted. Use disk encryption.
 - Anyone who can run programs as the same user can read the library.
 - A password sent over plain HTTP can be read on the network. Use TLS.

@@ -52,6 +52,8 @@ jobs:
           curl -fsS http://localhost:8080/pdf-to-audio | grep -q 'Turn a PDF into audio'
           curl -fsSI http://localhost:8080/ | grep -qi 'content-security-policy'
           curl -fsSI http://localhost:8080/og.png | grep -qi 'x-robots-tag: noindex'
+          curl -fsS http://localhost:8080/demo/index.html | grep -q 'Audre reader demo'
+          curl -fsSI http://localhost:8080/demo/audio/audre-frankenstein-0.mp3 | grep -qi 'audio/mpeg'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/nothing-here)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Range: bytes=0-99' http://localhost:8080/samples/af_heart.mp3)" = 206
   docker:

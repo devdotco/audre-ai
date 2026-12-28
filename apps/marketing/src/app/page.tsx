@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Get, Shot } from '../components/parts.tsx'
+import { Reader } from '../components/reader.tsx'
 import { Sample } from '../components/sample.tsx'
 import { Speech } from '../components/speech.tsx'
 import { json, metadata as meta } from '../meta.ts'
@@ -29,7 +30,7 @@ export default function Home() {
     <section className="stage" aria-label="Listen to a sample"><Sample large /></section>
 
     <section className="band" id="follow"><div className="intro"><h2>Follow every sentence</h2><p>The line being read is marked, and the page moves with it. Click any sentence to start there. Audre keeps your place in every book, along with your bookmarks, highlights and notes.</p></div>
-      <Shot name="reader" caption="Audre reading Frankenstein. Speed runs up to 3×, with a sleep timer and typefaces and spacing you can change." /></section>
+      <Reader /></section>
 
     <section className="band split"><div className="intro"><h2>It says what you would say</h2><p>Books are full of things nobody reads out loud. Audre skips citations and web addresses, reads prices and years the way people do, and lets you spell out names it gets wrong. Only the audio changes, never your text.</p><p>This box runs the same code as the app. Type anything: it stays in your browser.</p></div><Speech /></section>
 

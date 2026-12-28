@@ -26,3 +26,15 @@ The Nead, LLC Stripe account is shared with other products and has no free webho
 ## The website is static files (2026-12-28)
 
 No server code means nothing to attack and nowhere for visitor data to go. Payload was preferred in the brief, but nobody edits the site outside Git yet.
+
+## Audre's own voice is a blend (2026-12-28)
+
+The owner asked for a voice called Audre. It mixes Kokoro's style data for Heart (45%), Emma (35%) and Aoede (20%), so it needs no download and copies no person. It is listed first. Heart stays the default because it has the best grade from Kokoro's makers and nobody has compared the two by ear.
+
+## The website's reader is the real interface (2026-12-28)
+
+A second, simpler player would drift from the app. `apps/web/demo` builds the same code and answers its requests from three public-domain passages. Run `node apps/web/demo/make.ts <model folder>` after changing the passages, the sentence rules or the voices.
+
+## Very long sentences are read in parts (2026-12-28)
+
+Above 300 characters, a sentence is divided at the pause nearest the middle. One with no pause stays whole. Books already in a library keep their old sentences, so places and notes do not move.

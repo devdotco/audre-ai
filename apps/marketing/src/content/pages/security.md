@@ -32,12 +32,12 @@ A book is a file from a stranger, so Audre treats it with care.
 
 ## If you connect an online voice
 
-Your key is stored in a file only your user account can read, and Audre never shows it again. Each request is counted against your monthly limit before it is sent.
+The Mac app encrypts your key with the system keychain. Everywhere else it is in a file only your user account can read. Audre never shows it again. Each request is counted against your monthly limit before it is sent.
 
 ## What is not protected
 
 - **The library is not encrypted.** Someone who can use your account on the computer can read it. Turn on disk encryption.
-- **Keys are not yet in the system keychain.**
+- **Without the desktop app, keys are not in a system keychain.** They are in a private file.
 - **The worker that opens files limits damage, but is not a full sandbox.**
 - **There is no virus scan.** Audre keeps the original file as it came.
 - **Nobody outside the project has reviewed the security yet.**
