@@ -2,7 +2,7 @@
 
 ## Owner decisions
 
-1. **Listen first.** Run `pnpm start` and hear a chapter. No person has judged the voice yet.
+1. **Listen first.** Run `pnpm start` and hear a chapter, in Heart and in Audre. No person has judged the voice yet.
 2. Confirm AGPL-3.0-only with counsel. Nead, LLC holds copyright in Audre's own code. Users' content is settled: Audre claims no rights in it.
 3. Make `github.com/devdotco/audre-ai` public when ready. It is private, so the app's source link does not work for others yet.
 4. Signing certificates for Apple and Windows.
@@ -23,7 +23,7 @@
 ## To finish Phase 1
 
 1. Keep CI passing on Docker, Windows and Linux
-2. Narrate a whole book: `pnpm audre export <id> --format m4b`
+2. Listen to a whole book. One is made, but nobody has heard it
 3. Test with VoiceOver and NVDA
 4. Move the desktop app to Electron's newer asynchronous key store calls. The ones it uses work, but are marked for removal
 
@@ -34,7 +34,7 @@ Built and tested locally. See `docs/HOSTED.md`. Before anyone is invited:
 1. Choose a server and an address, run `audre bench` there, and put the result in `docs/COST-MODEL.md`
 2. A private R2 or S3 bucket, tried for real
 3. A Stripe test key, then an outside look at billing. See `docs/BILLING.md`
-4. Two-step sign-in, and a security review
+4. A security review by someone else
 5. Privacy and terms pages that cover stored books, and how long backups are kept
 
 ## Phase 3: mobile

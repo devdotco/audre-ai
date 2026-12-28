@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
 import type { SpeechProvider } from '@audre/tts-contract'
-import { Accounts, createCloud, Database, FileStore, Jobs, Ledger, S3Store, Store, Worker, type CloudOptions, type Limits } from '../src/index.ts'
+import { Accounts, createCloud, codeFor, Database, FileStore, Jobs, Ledger, S3Store, Seal, stepAt, Store, Worker, type CloudOptions, type Limits } from '../src/index.ts'
 import { havePostgres, startPostgres } from './postgres.ts'
 
 const PASSWORD = 'correct horse battery', BOOK = '# One\n\nThe boats left. Nine came home.\n\n# Two\n\nThe lamp was lit.\n', V = 'provider=audre-cloud&voice=audre'
@@ -19,7 +19,7 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
 
   async function setup({ worker = true, allow = { hours: 1, storageGigabytes: 0.01 }, options = {} }: { worker?: boolean; allow?: Limits; options?: Partial<CloudOptions> } = {}) {
     const db = new Database(await server.database(), 10); await db.migrate()
-    const files = mkdtempSync(join(tmpdir(), 'audre-cloud-')), store = new Store(db, new FileStore(files)), jobs = new Jobs(db, 0.1), ledger = new Ledger(db), accounts = new Accounts(db), made: string[] = [], engineState = { fail: 0, slow: 0 }
+    const files = mkdtempSync(join(tmpdir(), 'audre-cloud-')), store = new Store(db, new FileStore(files)), jobs = new Jobs(db, 0.1), ledger = new Ledger(db), accounts = new Accounts(db, new Seal('x'.repeat(32))), made: string[] = [], engineState = { fail: 0, slow: 0 }
     const engine: SpeechProvider = { info: { id: 'tone', name: 'Tone', local: true, timestamps: 'none', streaming: false, maxInputCharacters: 500, license: 't' }, engineVersion: () => 'e1', health: async () => ({ ready: true }), voices: async () => [],
       synthesize: async ({ text, signal }) => { if (engineState.slow) await new Promise(r => setTimeout(r, engineState.slow)); signal?.throwIfAborted(); if (engineState.fail-- > 0) throw new Error('engine trouble'); made.push(text); return { samples: new Float32Array(24000).fill(0.2), sampleRate: 24000, engine: 'e1', characters: text.length, generationMs: 1 } } }
     const startWorker = () => { const w = new Worker({ store, jobs, ledger, engine, limits: async () => allow, sweepEvery: 200 }); w.start(); return w }
@@ -104,6 +104,20 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
     await accounts.disable('ann@example.com', true); expect((await a.call('GET', '/documents')).status).toBe(401)
   }, 30_000)
 
+  test('two-step sign-in: codes work once, recovery codes work once, and a reset does not get around it', async () => {
+    const { person, accounts, db } = await setup({ worker: false }), a = await person('ann@example.com'), signIn = (code?: string) => a.call('POST', '/session', { email: 'ann@example.com', password: PASSWORD, ...(code ? { code } : {}) })
+    const { token } = (await a.call('POST', '/account/tokens', { name: 'script', password: PASSWORD })).json; expect((await a.call('POST', '/account/two-step', { password: 'wrong' })).status).toBe(403)
+    const { secret, link } = (await a.call('POST', '/account/two-step', { password: PASSWORD })).json; expect(link).toContain(`secret=${secret}`); expect((await signIn()).status).toBe(200)
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', bits = [...secret as string].map(l => letters.indexOf(l).toString(2).padStart(5, '0')).join(''), raw = Uint8Array.from({ length: 20 }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8), 2)), code = (ahead = 0) => codeFor(raw, stepAt() + ahead)
+    expect((await a.call('PUT', '/account/two-step', { code: '000000' })).status).toBe(422); const on = await a.call('PUT', '/account/two-step', { code: code() }); expect(on.json.recoveryCodes).toHaveLength(8); expect((await a.call('GET', '/account')).json).toMatchObject({ twoStep: { on: true }, sessions: [{ current: true }] }); expect(await accounts.who(token)).toBeUndefined()
+    expect(JSON.stringify((await db.pool.query('SELECT * FROM accounts')).rows)).not.toMatch(new RegExp(`${secret}|${on.json.recoveryCodes[0]}`))
+    expect((await signIn()).json.error.code).toBe('code_needed'); expect((await signIn(code())).json.error.code).toBe('wrong_code')
+    const twice = await Promise.all([signIn(code(1)), signIn(code(1))]); expect(twice.map(r => r.status).sort()).toEqual([200, 401])
+    const spare = on.json.recoveryCodes[0] as string; expect((await signIn(spare.toUpperCase().replaceAll('-', ' '))).status).toBe(200); expect((await signIn(spare)).status).toBe(401)
+    expect((await a.call('POST', '/account/reset', { link: await accounts.resetLink('ann@example.com'), password: PASSWORD })).json).toEqual({ signedIn: false }); expect((await a.call('GET', '/account')).status).toBe(401); expect((await signIn()).json.error.code).toBe('code_needed')
+    expect((await signIn(on.json.recoveryCodes[1])).status).toBe(200); expect((await a.call('DELETE', '/account/two-step', { password: PASSWORD, code: '000000' })).status).toBe(403); expect((await a.call('DELETE', '/account/two-step', { password: PASSWORD, code: on.json.recoveryCodes[2] })).status).toBe(204); expect((await signIn()).status).toBe(200)
+  }, 30_000)
+
   test('speech is counted once, never past the allowance, and given back when it fails', async () => {
     const { person, ledger, engineState, made, db, store } = await setup({ allow: { hours: 4 / 3600, storageGigabytes: 0.01 } }), a = await person('ann@example.com'), id = await a.add(), listen = (n: number) => a.call('GET', `/documents/${id}/sentences/${n}/audio?${V}`)
     engineState.fail = 2; expect((await listen(1)).status).toBe(200); expect(made).toHaveLength(1); const one = await ledger.usedMs(a.id); expect(one).toBeGreaterThan(900); expect(one).toBeLessThan(1100)
@@ -163,6 +177,8 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
     expect((await b.call('POST', '/restore', new Uint8Array([1, 2, 3]))).json.error.code).toBe('bad_backup')
   }, 30_000)
 })
+
+test('codes match the published examples of RFC 6238', () => { const secret = Buffer.from('12345678901234567890'); for (const [seconds, code] of [[59, '287082'], [1111111109, '081804'], [20000000000, '353130']] as const) expect(codeFor(secret, stepAt(seconds * 1000))).toBe(code); expect(() => new Seal('y'.repeat(32)).open(new Seal('x'.repeat(32)).close(secret, 'a'), 'a')).toThrow(); expect(() => new Seal('x'.repeat(32)).open(new Seal('x'.repeat(32)).close(secret, 'a'), 'b')).toThrow() })
 
 test('S3 storage signs every request, and its links expire', async () => {
   const kept = new Map<string, Buffer>(), unsigned: string[] = []

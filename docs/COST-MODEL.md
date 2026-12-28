@@ -14,6 +14,8 @@ One process makes about 9 seconds of audio per second. That is ample for one per
 
 A 20 min 56 s M4B export took 171 s while other work ran.
 
+A whole book of 142,000 characters, 2 h 13 min of audio, took 17 minutes at low priority on the same computer.
+
 ## Hosted price per million characters
 
 Published figures for DeepInfra disagreed on 2026-12-28: $0.62, $0.80 and $0.99. Confirm with the provider. The price is a setting, never fixed in code.

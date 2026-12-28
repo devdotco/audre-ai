@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Everything that only exists when Audre is a hosted service: accounts, invitations and usage. */
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { api, message } from './api.ts'
+import { api, ApiError, message, request } from './api.ts'
 import { Dialog, Mark, megabytes } from './ui.tsx'
 
 export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; email?: string }
-interface AccountInfo { email: string; usage: { hours: number; bytes: number }; limits: { hours: number; storageGigabytes: number }; sessions: { id: string; name: string | null; createdAt: string; usedAt: string; current: boolean }[] }
+interface AccountInfo { email: string; twoStep: { available: boolean; on: boolean }; usage: { hours: number; bytes: number }; limits: { hours: number; storageGigabytes: number }; sessions: { id: string; name: string | null; createdAt: string; usedAt: string; current: boolean }[] }
 
 const read = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = new FormData(e.currentTarget); return (name: string) => String(d.get(name) ?? '') }
-const NewPassword = ({ label = 'Password' }: { label?: string }) => <label>{label}<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required aria-describedby="password-hint" /><small id="password-hint" className="muted">At least 12 characters.</small></label>
+const NewPassword = ({ label = 'Password' }: { label?: string }) => <div><label>{label}<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required aria-describedby="password-hint" /></label><small id="password-hint" className="muted">At least 12 characters.</small></div>
 
 /** The one form on an otherwise empty page. */
 function Gate({ title, button, submit, onDone, children, after }: { title: string; button: string; submit: (field: (name: string) => string) => Promise<unknown>; onDone: () => void; children: ReactNode; after?: ReactNode }) {
@@ -19,13 +19,14 @@ function Gate({ title, button, submit, onDone, children, after }: { title: strin
 }
 
 export function SignIn({ onDone }: { onDone: () => void }) {
-  const [session, setSession] = useState<Session>()
+  const [session, setSession] = useState<Session>(), [code, setCode] = useState(false)
   useEffect(() => { api.get<Session>('/session').then(setSession, () => setSession({ passwordRequired: true, signedIn: false })) }, [])
   if (!session) return <main className="signin" aria-busy="true"><Mark /></main>
-  return <Gate title="Open your library" button={session.hosted ? 'Sign in' : 'Open'} onDone={onDone} submit={f => api.post('/session', session.hosted ? { email: f('email'), password: f('password') } : { password: f('password') })}
+  return <Gate title="Open your library" button={session.hosted ? 'Sign in' : 'Open'} onDone={onDone} submit={f => api.post('/session', session.hosted ? { email: f('email'), password: f('password'), ...(code ? { code: f('code') } : {}) } : { password: f('password') }).catch(e => { if (e instanceof ApiError && e.code === 'code_needed') setCode(true); throw e })}
     after={session.hosted && <p className="muted">New accounts need an invitation. Forgot your password? Ask whoever invited you for a new link.</p>}>
     {session.hosted && <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>}
-    <label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus={!session.hosted} /></label></Gate>
+    <label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus={!session.hosted} /></label>
+    {code && <label>Code<input name="code" autoComplete="one-time-code" autoCapitalize="off" required autoFocus aria-describedby="code-hint" /></label>}{code && <small id="code-hint" className="muted">From your authenticator app, or one of your recovery codes.</small>}</Gate>
 }
 
 /** Opened from a link. The secret is after the #, so it never reaches a server log. */
@@ -39,7 +40,7 @@ export function Invited({ kind, secret, onDone }: { kind: 'join' | 'reset'; secr
 
 const day = (d: string) => new Date(d).toLocaleDateString(undefined, { dateStyle: 'medium' })
 export function AccountSection() {
-  const [account, setAccount] = useState<AccountInfo>(), [note, setNote] = useState<{ text: string; bad?: boolean }>(), [panel, setPanel] = useState<'password' | 'token' | 'delete'>(), [secret, setSecret] = useState('')
+  const [account, setAccount] = useState<AccountInfo>(), [note, setNote] = useState<{ text: string; bad?: boolean }>(), [panel, setPanel] = useState<'password' | 'token' | 'two-step' | 'delete'>(), [secret, setSecret] = useState('')
   const load = useCallback(() => api.get<AccountInfo>('/account').then(setAccount, e => setNote({ text: message(e), bad: true })), [])
   useEffect(() => { void load() }, [load])
   const act = (work: Promise<unknown>, done: string) => work.then(async () => { await load(); setPanel(undefined); setNote({ text: done }) }, e => setNote({ text: message(e), bad: true }))
@@ -50,12 +51,27 @@ export function AccountSection() {
     <label>Storage: {megabytes(usage.bytes)} of {megabytes(limits.storageGigabytes * 1e9)}<progress value={usage.bytes} max={limits.storageGigabytes * 1e9 || 1} /></label>
     <h3>Where you are signed in</h3>
     <ul className="jobs">{sessions.map(s => <li key={s.id}><div><strong>{s.name ?? 'Browser'}</strong> <span className="muted">{s.current ? 'This one' : `Last used ${day(s.usedAt)}`}</span></div>{!s.current && <button aria-label={`Sign out ${s.name ?? 'browser'}, last used ${day(s.usedAt)}`} onClick={() => void act(api.delete(`/account/sessions/${s.id}`), 'Signed out there.')}>Sign out</button>}</li>)}</ul>
-    <p className="row"><button onClick={() => void api.delete('/session').then(() => location.reload())}>Sign out</button><button onClick={() => { setNote(undefined); setPanel('password') }}>Change password</button><button onClick={() => { setNote(undefined); setSecret(''); setPanel('token') }}>Create an access key</button><button className="destructive" onClick={() => { setNote(undefined); setPanel('delete') }}>Delete account…</button></p>
+    <p className="row"><button onClick={() => void api.delete('/session').then(() => location.reload())}>Sign out</button><button onClick={() => { setNote(undefined); setPanel('password') }}>Change password</button>{account.twoStep.available && <button onClick={() => { setNote(undefined); setPanel('two-step') }}>{account.twoStep.on ? 'Turn off two-step sign-in' : 'Turn on two-step sign-in'}</button>}<button onClick={() => { setNote(undefined); setSecret(''); setPanel('token') }}>Create an access key</button><button className="destructive" onClick={() => { setNote(undefined); setPanel('delete') }}>Delete account…</button></p>
     {panel === 'password' && <Dialog title="Change password" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); void act(api.post('/account/password', { current: f('current'), password: f('password') }), 'Password changed. You are signed out everywhere else.') }}>
       <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label><NewPassword label="New password" />{inUse}<button className="primary">Change password</button></form></Dialog>}
     {panel === 'token' && <Dialog title="Create an access key" onClose={() => { setPanel(undefined); setSecret('') }}>{secret ? <div className="form"><p>Copy this key now. It is not shown again.</p><input readOnly aria-label="Access key" value={secret} onFocus={e => e.target.select()} /><p className="muted">Anyone with it can open your library. Sign it out in the list above to end it.</p></div>
       : <form onSubmit={e => { const f = read(e); api.post<{ token: string }>('/account/tokens', { name: f('name'), password: f('password') }).then(async r => { setNote(undefined); setSecret(r.token); await load() }, x => setNote({ text: message(x), bad: true })) }}><p className="muted">For your own scripts. It works for a year.</p><label>Name<input name="name" required maxLength={60} /></label><label>Current password<input name="password" type="password" autoComplete="current-password" required /></label>{inUse}<button className="primary">Create</button></form>}</Dialog>}
-    {panel === 'delete' && <Dialog title="Delete your account" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); request(f('password')) }}><p>This deletes your books, notes, places and audio from this service for good. Back up your library first if you want to keep it.</p><label>Current password<input name="password" type="password" autoComplete="current-password" required /></label>{inUse}<button className="destructive">Delete everything</button></form></Dialog>}
+    {panel === 'two-step' && <TwoStep on={account.twoStep.on} onClose={() => { setPanel(undefined); void load() }} />}
+    {panel === 'delete' && <Dialog title="Delete your account" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); removeAccount(f('password')) }}><p>This deletes your books, notes, places and audio from this service for good. Back up your library first if you want to keep it.</p><label>Current password<input name="password" type="password" autoComplete="current-password" required /></label>{inUse}<button className="destructive">Delete everything</button></form></Dialog>}
   </section>
-  function request(password: string) { api.remove('/account', { password }).then(() => { location.hash = '#/'; location.reload() }, x => setNote({ text: message(x), bad: true })) }
+  function removeAccount(password: string) { api.remove('/account', { password }).then(() => { location.hash = '#/'; location.reload() }, x => setNote({ text: message(x), bad: true })) }
+}
+
+function TwoStep({ on, onClose }: { on: boolean; onClose: () => void }) {
+  const [start, setStart] = useState<{ secret: string; link: string }>(), [picture, setPicture] = useState<{ size: number; path: string }>(), [codes, setCodes] = useState<string[]>(), [error, setError] = useState('')
+  const run = (work: Promise<unknown>) => { setError(''); work.catch(e => setError(message(e))) }, problem = error && <p className="error" role="alert">{error}</p>, password = <label>Current password<input name="password" type="password" autoComplete="current-password" required /></label>
+  const code = (hint: string) => <div><label>Code<input name="code" autoComplete="one-time-code" autoCapitalize="off" required aria-describedby="step-hint" /></label><small id="step-hint" className="muted">{hint}</small></div>
+  const begin = async (secret: string) => { const s = await api.post<{ secret: string; link: string }>('/account/two-step', { password: secret }), { encode } = await import('uqr'), { data, size } = encode(s.link, { border: 3 }); setPicture({ size, path: data.flatMap((row, y) => row.flatMap((dark, x) => dark ? [`M${x} ${y}h1v1h-1z`] : [])).join('') }); setStart(s) }
+  const finish = async (value: string) => { const r = await (await request('/account/two-step', { method: 'PUT', body: JSON.stringify({ code: value }), headers: { 'content-type': 'application/json' } })).json() as { recoveryCodes: string[] }; setCodes(r.recoveryCodes) }
+  if (codes) return <Dialog title="Save your recovery codes" onClose={onClose}><div className="form"><p>Two-step sign-in is on. If you lose your phone, each of these works once. They are not shown again.</p><ul className="codes" aria-label="Recovery codes">{codes.map(c => <li key={c}><code>{c}</code></li>)}</ul><button className="primary" onClick={onClose}>I saved them</button></div></Dialog>
+  if (on) return <Dialog title="Turn off two-step sign-in" onClose={onClose}><form onSubmit={e => { const f = read(e); run(api.remove('/account/two-step', { password: f('password'), code: f('code') }).then(onClose)) }}>{password}{code('From your authenticator app, or a recovery code.')}{problem}<button className="primary">Turn off</button></form></Dialog>
+  return <Dialog title="Turn on two-step sign-in" onClose={onClose}>{start ? <form key="code" onSubmit={e => { const f = read(e); run(finish(f('code'))) }}>
+      <p>Scan this with an authenticator app, then enter the code it shows.</p>{picture && <svg className="qr" viewBox={`0 0 ${picture.size} ${picture.size}`} role="img" aria-label="QR code for your authenticator app" shapeRendering="crispEdges"><path d={picture.path} /></svg>}
+      <p className="muted">On this device, <a href={start.link}>open your authenticator app</a>, or type this key: <code>{start.secret.replace(/(.{4})(?=.)/g, '$1 ')}</code></p>{code('Six digits.')}{problem}<button className="primary">Turn on</button></form>
+    : <form key="password" onSubmit={e => { const f = read(e); run(begin(f('password'))) }}><p className="muted">After your password, Audre will also ask for a code from an app on your phone. This signs you out everywhere else, and ends your access keys.</p>{password}{problem}<button className="primary">Continue</button></form>}</Dialog>
 }

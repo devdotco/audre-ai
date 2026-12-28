@@ -20,7 +20,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Restart and resume | Passed, in the browser and the packaged app |
 | Export | Passed: M4B with correct chapters, −19.1 LUFS, peak −1.8 dBFS |
 | Nothing skipped or repeated | Passed for the 5 minutes transcribed. Differences were spellings and homophones |
-| Complete book | **Partly.** All 12 chapters of *Alice* import, and two were narrated in full. No whole book has been listened to |
+| Complete book | Made in full: *Alice*, 1,514 sentences, 2 h 13 min, 12 chapters, −19.0 LUFS, peak −1.6 dBFS, no silence of 2 s or more. **Nobody has listened to it,** and only parts of earlier exports were transcribed |
 | Accessibility | Automated WCAG 2.2 AA checks pass in light and dark, wide and narrow. **No screen reader test by a person** |
 | Desktop app | Passed for the unsigned Apple silicon build, including quitting while speaking. One earlier run timed out. A quit bug was fixed, and it has not recurred in 3 runs |
 | Docker | Passed in CI on x64: builds, starts healthy, and asks for the password. Not run on arm64, and no speech was made in it |
@@ -64,7 +64,9 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Sent to the cloud only knowingly | Passed: asked when joining, and shown when adding |
 | Signed access to files | Signed links tested against a stand-in for S3. **No real R2 or S3 was used** |
 | Accessibility | Automated WCAG 2.2 AA checks pass on the sign-in and account screens |
-| Cost | 0.17 real-time factor through the whole service on an M4. **Not measured on a server** |
-| Two-step sign-in, email, sync with the local app | **Not built** |
+| Two-step sign-in | Passed: RFC 6238 examples, reuse, recovery codes and reset. The QR code was read by a decoder, **not by a phone** |
+| Docker | Passed in CI on x64: all three containers, joining, speech, an M4B and deletion |
+| Cost | Real-time factor through the whole service: 0.17 on an M4, 0.34 on a shared GitHub runner. **Not measured on the server that would run it** |
+| Email, sync with the local app | **Not built** |
 
 ## Phases 3, 5 and the catalog: not started

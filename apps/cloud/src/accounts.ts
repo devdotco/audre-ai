@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import type { Database } from './db.ts'
+import { base32, matchingStep, recoveryCodes, recoveryHash, type Seal } from './two-step.ts'
 
 export class CloudError extends Error { readonly status: 400 | 401 | 402 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 501 | 503; readonly code: string; constructor(status: CloudError['status'], code: string, message: string) { super(message); this.status = status; this.code = code } }
 const hash = (token: string) => createHash('sha256').update(token).digest('hex'), token = () => randomBytes(32).toString('base64url')
@@ -10,10 +11,12 @@ const opens = async (password: string, sealed: string) => { const [, n, salt, ke
 let decoy: Promise<string> | undefined
 const SESSION_DAYS = 30
 
-export interface Account { id: string; email: string; hours: number; storageGigabytes: number }
+export interface Account { id: string; email: string; hours: number; storageGigabytes: number; twoStep: boolean }
 export class Accounts {
   readonly #db: Database
-  constructor(db: Database) { this.#db = db }
+  readonly #seal: Seal | undefined
+  constructor(db: Database, seal?: Seal) { this.#db = db; this.#seal = seal }
+  get twoStepAvailable(): boolean { return !!this.#seal }
 
   /** Counts tries in the database, so the limit holds across every server. */
   async limit(key: string, most: number, seconds: number): Promise<void> {
@@ -22,21 +25,25 @@ export class Accounts {
   }
   async #session(account: string, name: string | null, days: number): Promise<string> { const t = token(); await this.#db.pool.query('INSERT INTO sessions (hash, account_id, name, expires_at) VALUES ($1, $2, $3, now() + make_interval(days => $4))', [hash(t), account, name, days]); return t }
 
-  async signIn(email: string, password: string, from: string): Promise<string> {
+  async signIn(email: string, password: string, from: string, code = ''): Promise<string> {
     email = email.trim().toLowerCase()
     await this.limit(`from ${from}`, 30, 900); await this.limit(`email ${email}`, 10, 900)
-    const { rows: [a] } = await this.#db.pool.query('SELECT id, password, disabled FROM accounts WHERE email = $1', [email])
+    const { rows: [a] } = await this.#db.pool.query('SELECT id, password, disabled, totp FROM accounts WHERE email = $1', [email])
     // The same work is done for an unknown address, so timing does not reveal who has an account.
     const right = await opens(password, a?.password ?? await (decoy ??= seal(token())))
     if (!a || !right || a.disabled) throw new CloudError(401, 'wrong_password', 'That email and password do not match an account.')
+    if (a.totp) {
+      if (!code.trim()) throw new CloudError(401, 'code_needed', 'Enter the code from your authenticator app.')
+      if (!await this.#passes(a.id, code)) throw new CloudError(401, 'wrong_code', 'That code is not right, or was already used. Wait for the next one, or use a recovery code.')
+    }
     await this.#db.pool.query('DELETE FROM attempts WHERE key = $1', [hash(`email ${email}`)])
     return this.#session(a.id, null, SESSION_DAYS)
   }
   async who(t: string | undefined): Promise<Account | undefined> {
     if (!t) return undefined
-    const { rows: [r] } = await this.#db.pool.query(`SELECT a.id, a.email, a.hours, a.storage_gb, s.hash, s.name, s.used_at < now() - interval '1 day' AS stale FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.expires_at > now() AND NOT a.disabled`, [hash(t)])
+    const { rows: [r] } = await this.#db.pool.query(`SELECT a.id, a.email, a.hours, a.storage_gb, a.totp IS NOT NULL AS two_step, s.hash, s.name, s.used_at < now() - interval '1 day' AS stale FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.expires_at > now() AND NOT a.disabled`, [hash(t)])
     if (r?.stale) await this.#db.pool.query(`UPDATE sessions SET used_at = now(), expires_at = CASE WHEN name IS NULL THEN now() + make_interval(days => $2) ELSE expires_at END WHERE hash = $1`, [r.hash, SESSION_DAYS])
-    return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb }
+    return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb, twoStep: r.two_step }
   }
   async signOut(t: string): Promise<void> { await this.#db.pool.query('DELETE FROM sessions WHERE hash = $1', [hash(t)]) }
   async sessions(account: string, current: string): Promise<object[]> { return (await this.#db.pool.query('SELECT left(hash, 16) AS id, name, created_at, used_at, hash = $2 AS current FROM sessions WHERE account_id = $1 AND expires_at > now() ORDER BY used_at DESC', [account, hash(current)])).rows.map(r => ({ id: r.id, name: r.name, createdAt: r.created_at, usedAt: r.used_at, current: r.current })) }
@@ -69,12 +76,43 @@ export class Accounts {
     return this.#session(account, null, SESSION_DAYS)
   }
   async resetLink(email: string): Promise<string> { const t = token(), r = await this.#db.pool.query("INSERT INTO links (hash, kind, account_id, expires_at) SELECT $1, 'reset', id, now() + interval '1 hour' FROM accounts WHERE email = $2", [hash(t), email.trim().toLowerCase()]); if (!r.rowCount) throw new Error('No account has that email address.'); return t }
-  async reset(t: string, password: string, from: string): Promise<string> {
+  /** Someone with two-step sign-in still needs their code, so for them a reset ends at the sign-in page. */
+  async reset(t: string, password: string, from: string): Promise<string | undefined> {
     await this.limit(`from ${from}`, 30, 900)
     const { rows: [l] } = await this.#db.pool.query("DELETE FROM links WHERE hash = $1 AND kind = 'reset' AND expires_at > now() RETURNING account_id", [hash(t)])
     if (!l) throw new CloudError(403, 'invalid_link', 'This link has expired or was already used.')
-    return this.setPassword(l.account_id, password)
+    const session = await this.setPassword(l.account_id, password)
+    if (!(await this.#db.pool.query('SELECT 1 FROM accounts WHERE id = $1 AND totp IS NOT NULL', [l.account_id])).rowCount) return session
+    await this.signOut(session); return undefined
   }
+  /** Checks a code and uses it up in one statement, so the same code cannot pass twice at the same moment. */
+  async #passes(account: string, code: string): Promise<boolean> {
+    code = code.replace(/\s/g, '')
+    const { rows: [a] } = await this.#db.pool.query('SELECT totp, totp_step FROM accounts WHERE id = $1', [account]); if (!a?.totp || !this.#seal) return false
+    const step = matchingStep(this.#seal.open(a.totp, account), code, Number(a.totp_step))
+    if (step !== undefined) return !!(await this.#db.pool.query('UPDATE accounts SET totp_step = $2 WHERE id = $1 AND totp_step < $2', [account, step])).rowCount
+    return !!(await this.#db.pool.query('UPDATE accounts SET recovery = array_remove(recovery, $2) WHERE id = $1 AND $2 = ANY(recovery)', [account, recoveryHash(code)])).rowCount
+  }
+  /** Nothing changes until a code from the app proves that the secret arrived. */
+  async startTwoStep(account: string): Promise<string> {
+    if (!this.#seal) throw new CloudError(501, 'unavailable', 'Two-step sign-in is not set up on this server.')
+    const secret = randomBytes(20), r = await this.#db.pool.query('UPDATE accounts SET totp_pending = $2 WHERE id = $1 AND totp IS NULL', [account, this.#seal.close(secret, account)])
+    if (!r.rowCount) throw new CloudError(409, 'already_on', 'Two-step sign-in is already on.')
+    return base32(secret)
+  }
+  /** Returns the recovery codes, once. Every other session ends, because it began without a code. */
+  async finishTwoStep(account: string, code: string, current: string): Promise<string[]> {
+    await this.limit(`confirm ${account}`, 10, 900)
+    const { rows: [a] } = await this.#db.pool.query('SELECT totp_pending FROM accounts WHERE id = $1 AND totp IS NULL', [account]); if (!a?.totp_pending || !this.#seal) throw new CloudError(409, 'not_started', 'Start again.')
+    const step = matchingStep(this.#seal.open(a.totp_pending, account), code.replace(/\s/g, ''), 0); if (step === undefined) throw new CloudError(422, 'wrong_code', 'That code is not right. Check that your phone’s clock is correct, then try the next one.')
+    const codes = recoveryCodes(), r = await this.#db.pool.query('UPDATE accounts SET totp = totp_pending, totp_pending = NULL, totp_step = $2, recovery = $3 WHERE id = $1 AND totp_pending = $4', [account, step, codes.map(recoveryHash), a.totp_pending])
+    if (!r.rowCount) throw new CloudError(409, 'not_started', 'Start again.')
+    await this.#db.pool.query('DELETE FROM sessions WHERE account_id = $1 AND hash <> $2', [account, hash(current)]); return codes
+  }
+  async stopTwoStep(account: string, code: string): Promise<void> { await this.limit(`confirm ${account}`, 10, 900); if (!await this.#passes(account, code)) throw new CloudError(403, 'wrong_code', 'That code is not right, or was already used.'); await this.#clearTwoStep('id', account) }
+  /** For the operator, after making sure who is asking. */
+  async clearTwoStep(email: string): Promise<void> { if (!await this.#clearTwoStep('email', email.trim().toLowerCase())) throw new Error('No account has that email address.') }
+  async #clearTwoStep(by: 'id' | 'email', value: string): Promise<boolean> { return !!(await this.#db.pool.query(`UPDATE accounts SET totp = NULL, totp_pending = NULL, totp_step = 0, recovery = '{}' WHERE ${by} = $1`, [value])).rowCount }
   async disable(email: string, disabled: boolean): Promise<void> { const r = await this.#db.pool.query('UPDATE accounts SET disabled = $2 WHERE email = $1 RETURNING id', [email.trim().toLowerCase(), disabled]); if (!r.rowCount) throw new Error('No account has that email address.'); if (disabled) await this.#db.pool.query('DELETE FROM sessions WHERE account_id = $1', [r.rows[0].id]) }
   /** Rows go at once. Files are listed for deletion in the same transaction, and the worker removes them. */
   async remove(account: string): Promise<void> { await this.#db.as(account, async q => { await q.query('INSERT INTO deletions (prefix) VALUES ($1) ON CONFLICT DO NOTHING', [`a/${account}/`]); await q.query('DELETE FROM accounts WHERE id = $1', [account]) }) }

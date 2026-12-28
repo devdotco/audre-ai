@@ -8,7 +8,7 @@ import '../../scripts/test-setup.ts'
 import { startPostgres } from '../../apps/cloud/test/postgres.ts'
 
 const root = join(import.meta.dirname, '../..'), main = join(root, 'apps/cloud/src/main.ts'), postgres = await startPostgres(), files = mkdtempSync(join(tmpdir(), 'audre-hosted-'))
-const env = { ...process.env, AUDRE_DATABASE_URL: await postgres.database(), AUDRE_FILES_DIR: files, AUDRE_PORT: '4793', AUDRE_ORIGIN: 'http://localhost:4793' }
+const env = { ...process.env, AUDRE_DATABASE_URL: await postgres.database(), AUDRE_FILES_DIR: files, AUDRE_PORT: '4793', AUDRE_SECRET: 'only for these tests, never anywhere else', AUDRE_ORIGIN: 'http://localhost:4793' }
 const run = (...args: string[]) => { const r = spawnSync(process.execPath, [main, ...args], { env, encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); return r.stdout.trim() }
 run('migrate')
 mkdirSync(join(root, 'test-results'), { recursive: true }); writeFileSync(join(root, 'test-results/invites.json'), JSON.stringify(Array.from({ length: 6 }, () => run('invite', '--hours', '1', '--gb', '1'))))

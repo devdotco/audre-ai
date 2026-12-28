@@ -17,7 +17,8 @@
 
 ```sh
 cd infra/cloud
-# .env: AUDRE_ORIGIN, AUDRE_DB_PASSWORD (letters and digits only) and POSTGRES_PASSWORD
+# .env: AUDRE_ORIGIN, POSTGRES_PASSWORD, AUDRE_DB_PASSWORD (letters and digits only),
+# and AUDRE_SECRET (32 or more random characters, never changed)
 docker compose up -d --build --wait
 docker compose exec web node apps/cloud/src/main.ts invite ann@example.com --hours 5 --gb 2
 ```
@@ -35,7 +36,8 @@ Run each with `docker compose exec web node apps/cloud/src/main.ts …`
 | `invite [email] --hours 5 --gb 2` | An invitation with its monthly speech and storage |
 | `reset <email>` | A password link for one hour. Check who is asking first |
 | `disable <email>`, `enable <email>` | Lock or unlock an account, and sign it out |
-| `stats` | Totals. Never names, titles or content |
+| `two-step-off <email>` | For someone who lost their phone and recovery codes. Check who is asking first |
+| `stats` | Totals for current accounts. Never names, titles or content |
 
 ## Watching it
 
@@ -64,6 +66,8 @@ One worker makes speech for one listener at a time. Start more on other machines
 3. An older version refuses a newer database. To go back, restore the backup.
 4. **Restoring an old backup brings back accounts and books people have since deleted.** Keep backups for a short, published time, and repeat the deletions after a restore.
 
+`AUDRE_SECRET` seals the two-step sign-in keys. Keep a copy away from the database backup. If it is lost or changed, people with two-step sign-in cannot get in until you run `two-step-off` for them.
+
 ## What it promises people
 
 - Books are sent to the service and opened there. This is **not** end-to-end encrypted, and the interface says so.
@@ -73,4 +77,4 @@ One worker makes speech for one listener at a time. Start more on other machines
 
 ## Not built
 
-Two-step sign-in, email, open sign-up, an admin page, syncing the local app with an account, and team accounts.
+Email, open sign-up, an admin page, syncing the local app with an account, and team accounts.

@@ -18,7 +18,7 @@ import type { Job, Jobs } from './jobs.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 import { exportFolder, sampleName, speechKey, type HostedVoice, type Limits } from './worker.ts'
 
-export * from './accounts.ts'; export * from './db.ts'; export * from './jobs.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './worker.ts'
+export * from './accounts.ts'; export * from './db.ts'; export * from './jobs.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
 
 export interface CloudOptions {
   accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
@@ -64,15 +64,18 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.get('/health', c => c.json({ ok: true, version: o.version }))
   api.get('/ready', async c => { await store.db.pool.query('SELECT 1'); return c.json({ ok: true, waiting: await jobs.waiting() }) })
   api.get('/session', async c => { const a = await accounts.who(token(c)); return c.json({ hosted: true, passwordRequired: true, signedIn: !!a, ...(a ? { email: a.email } : {}) }) })
-  api.post('/session', json, async c => { const { email, password } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200) })); enter(c, await accounts.signIn(email, password, from(c))); return c.json({ signedIn: true }) })
+  api.post('/session', json, async c => { const { email, password, code } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200), code: z.string().max(60).optional() })); enter(c, await accounts.signIn(email, password, from(c), code)); return c.json({ signedIn: true }) })
   api.delete('/session', async c => { const t = token(c); if (t) await accounts.signOut(t); leave(c); return c.body(null, 204) })
   api.post('/account', json, async c => { const b = await body(c, z.object({ invite: z.string().max(100), email: Email, password: Password })); enter(c, await accounts.join(b.invite, b.email, b.password, from(c))); return c.json({ signedIn: true }, 201) })
-  api.post('/account/reset', json, async c => { const b = await body(c, z.object({ link: z.string().max(100), password: Password })); enter(c, await accounts.reset(b.link, b.password, from(c))); return c.json({ signedIn: true }) })
+  api.post('/account/reset', json, async c => { const b = await body(c, z.object({ link: z.string().max(100), password: Password })); const t = await accounts.reset(b.link, b.password, from(c)); if (t) enter(c, t); return c.json({ signedIn: !!t }) })
 
   api.use(async (c, next) => { const t = token(c), a = await accounts.who(t); if (!a) throw new CloudError(401, 'sign_in', 'Sign in to open your library.'); c.set('account', a); c.set('token', t!); await next() })
   const me = (c: Context<Env>) => c.get('account').id, bytes = async (c: Context<Env>) => (await o.limits(c.get('account'))).storageGigabytes * 1e9
-  api.get('/account', async c => { const a = c.get('account'), l = await o.limits(a); return c.json({ email: a.email, usage: { hours: await ledger.usedMs(a.id) / 3_600_000, bytes: await store.storage(a.id) }, limits: l, sessions: await accounts.sessions(a.id, c.get('token')) }) })
+  api.get('/account', async c => { const a = c.get('account'), l = await o.limits(a); return c.json({ email: a.email, twoStep: { available: accounts.twoStepAvailable, on: a.twoStep }, usage: { hours: await ledger.usedMs(a.id) / 3_600_000, bytes: await store.storage(a.id) }, limits: l, sessions: await accounts.sessions(a.id, c.get('token')) }) })
   api.post('/account/password', json, async c => { const b = await body(c, z.object({ current: z.string().max(200), password: Password })); await accounts.confirm(me(c), b.current); enter(c, await accounts.setPassword(me(c), b.password)); return c.body(null, 204) })
+  api.post('/account/two-step', json, async c => { const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password); const secret = await accounts.startTwoStep(me(c)); return c.json({ secret, link: `otpauth://totp/${encodeURIComponent(`Audre:${c.get('account').email}`)}?secret=${secret}&issuer=Audre` }) })
+  api.put('/account/two-step', json, async c => c.json({ recoveryCodes: await accounts.finishTwoStep(me(c), (await body(c, z.object({ code: z.string().max(60) }))).code, c.get('token')) }))
+  api.delete('/account/two-step', json, async c => { const b = await body(c, z.object({ password: z.string().max(200), code: z.string().max(60) })); await accounts.confirm(me(c), b.password); await accounts.stopTwoStep(me(c), b.code); return c.body(null, 204) })
   api.post('/account/tokens', json, async c => { const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200) })); await accounts.confirm(me(c), b.password); return c.json({ token: await accounts.createToken(me(c), b.name) }, 201) })
   api.delete('/account/sessions/:id', async c => { if (!await accounts.revoke(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That session was not found.'); return c.body(null, 204) })
   api.delete('/account', json, async c => {

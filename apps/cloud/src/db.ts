@@ -39,6 +39,8 @@ const MIGRATIONS = [`
     -- The worker and the operator's totals look across accounts, but only at these two tables.
     CREATE POLICY system ON jobs USING (current_setting('audre.system', true) = 'on'); CREATE POLICY system ON ledger USING (current_setting('audre.system', true) = 'on');
   END $$;
+`, `
+  ALTER TABLE accounts ADD totp text, ADD totp_pending text, ADD totp_step bigint NOT NULL DEFAULT 0, ADD recovery text[] NOT NULL DEFAULT '{}';
 `]
 
 export type Query = pg.PoolClient

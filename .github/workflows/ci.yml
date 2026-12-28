@@ -68,7 +68,7 @@ jobs:
       - run: curl -fsS http://localhost:4747/api/v1/health && test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:4747/api/v1/documents)" = 401
   hosted-docker:
     runs-on: ubuntu-latest
-    env: { COMPOSE_FILE: infra/cloud/compose.yaml, AUDRE_ORIGIN: http://localhost:4748, AUDRE_DB_PASSWORD: only-for-this-test, POSTGRES_PASSWORD: only-for-this-test-too }
+    env: { COMPOSE_FILE: infra/cloud/compose.yaml, AUDRE_ORIGIN: http://localhost:4748, AUDRE_DB_PASSWORD: only-for-this-test, POSTGRES_PASSWORD: only-for-this-test-too, AUDRE_SECRET: only-for-this-test-and-never-anywhere-else }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -15,6 +15,7 @@ x-env: &env
   AUDRE_ORIGIN: ${AUDRE_ORIGIN:?Set AUDRE_ORIGIN, such as https://read.example.com}
   AUDRE_SOURCE_URL: ${AUDRE_SOURCE_URL:-https://github.com/devdotco/audre-ai}
   AUDRE_FILES_DIR: /data
+  AUDRE_SECRET: ${AUDRE_SECRET:?Set AUDRE_SECRET to 32 or more random characters, and keep it}
   # Set these five to keep files in private S3 or R2 storage instead of the volume.
   AUDRE_S3_ENDPOINT: ${AUDRE_S3_ENDPOINT:-}
   AUDRE_S3_BUCKET: ${AUDRE_S3_BUCKET:-}

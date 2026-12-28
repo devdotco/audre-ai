@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { codeFor, stepAt } from '../../apps/cloud/src/two-step.ts'
 
 const invites = JSON.parse(readFileSync(join(import.meta.dirname, '../../test-results/invites.json'), 'utf8')) as string[], PASSWORD = 'correct horse battery'
 async function join_(page: Page, n: number, email: string) {
@@ -30,6 +31,15 @@ test('join, listen with the real voice, export, sign out and back in, delete', a
 test('two people on one service see only their own books', async ({ browser }) => {
   const [a, b] = await Promise.all([1, 2].map(async n => { const page = await (await browser.newContext()).newPage(); await join_(page, n, `reader${n}@example.com`); return page })) as [Page, Page]
   await addText(a, 'Private diary', 'Nobody else may read this.'); const address = a.url(); await b.goto(address); await expect(b.getByRole('alert')).toContainText('not found'); await b.goto('/'); await expect(b.getByRole('heading', { name: 'What would you like to hear?' })).toBeVisible()
+})
+
+test('two-step sign-in, from the picture to a recovery code', async ({ page }) => {
+  await join_(page, 5, 'two@example.com'); await page.goto('/#/settings'); await page.getByRole('button', { name: 'Turn on two-step sign-in' }).click(); await page.getByLabel('Current password').fill(PASSWORD); await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByRole('img', { name: 'QR code' })).toBeVisible(); const { violations } = await new AxeBuilder({ page }).analyze(); expect(violations.map(v => v.id)).toEqual([]); await page.screenshot({ path: 'test-results/hosted-two-step.png' })
+  const secret = new URL((await page.getByRole('link', { name: 'open your authenticator app' }).getAttribute('href'))!).searchParams.get('secret')!, letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', bits = [...secret].map(l => letters.indexOf(l).toString(2).padStart(5, '0')).join('')
+  await page.getByLabel('Code', { exact: true }).fill(codeFor(Uint8Array.from({ length: 20 }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8), 2)), stepAt())); await page.getByRole('button', { name: 'Turn on', exact: true }).click()
+  const shown = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem'); await expect(shown).toHaveCount(8); const [spare] = await shown.allTextContents(); await page.getByRole('button', { name: 'I saved them' }).click(); await expect(page.getByRole('button', { name: 'Turn off two-step sign-in' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await page.getByLabel('Email').fill('two@example.com'); await page.getByLabel('Password').fill(PASSWORD); await page.getByRole('button', { name: 'Sign in' }).click(); await page.getByLabel('Code', { exact: true }).fill(spare!); await page.getByRole('button', { name: 'Sign in' }).click(); await expect(page.getByText('Signed in as two@example.com')).toBeVisible()
 })
 
 for (const [n, scheme, width] of [[3, 'light', 1200], [4, 'dark', 390]] as const) test(`WCAG 2.2 AA checks, ${scheme}, ${width}px`, async ({ page }) => {

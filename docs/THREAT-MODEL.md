@@ -25,6 +25,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | One person reaching another's books | Row level security that the application's own database user cannot skip, and 404 for anything not yours | Yes, every address, on PostgreSQL |
 | Stolen database | scrypt passwords. Session, invitation and reset links are stored only as hashes | Yes |
 | Password guessing | Limits per address and per account, kept in the database. Unknown emails answer the same way after the same work | Yes |
+| Stolen password | Optional two-step sign-in. Each code works once, even if sent twice at the same moment. Its keys are encrypted in the database. A reset link does not get around it | Yes |
 | Stolen session | HttpOnly, Secure, SameSite=Strict cookie. Listed and revocable. A new password ends all of them | Yes |
 | Surprise cost, or using more than allowed | Speech is held against a hard limit first, under a lock | Yes, 30 at once |
 | One person slowing everyone | Turns between people, and limits on waiting work and storage | Partly. Turns and speech limits are tested |
@@ -34,7 +35,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 
 ## Known gaps
 
-- Hosted: no two-step sign-in, and no outside review. Do both before opening it to the public.
+- Hosted: no outside review. Get one before opening it to the public.
 - Hosted: operators can reach what is stored. It is not end-to-end encrypted.
 - Hosted: the operator gives reset links by hand, so checking who asks is up to the operator.
 

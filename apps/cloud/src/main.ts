@@ -6,7 +6,7 @@ import { serve } from '@hono/node-server'
 import { KokoroProvider, ModelStore } from '@audre/kokoro'
 import { findFfmpeg } from '@audre/narration'
 import { SOURCE_URL, VERSION } from '@audre/server'
-import { Accounts, createCloud, Database, FileStore, Jobs, Ledger, month, S3Store, Store, Worker } from './index.ts'
+import { Accounts, createCloud, Database, FileStore, Jobs, Ledger, month, S3Store, Seal, Store, Worker } from './index.ts'
 import { Allowances } from './limits.ts'
 
 const HELP = `Audre hosted service
@@ -17,9 +17,11 @@ const HELP = `Audre hosted service
   invite [email] --hours 5 --gb 2       make an invitation link
   reset <email>                         make a one-hour password link
   disable <email>    enable <email>     lock or unlock an account, and sign it out
+  two-step-off <email>                  for someone who lost their phone and their recovery codes
   stats                                 totals only, never names or content
 
 Needs AUDRE_DATABASE_URL and either AUDRE_FILES_DIR or AUDRE_S3_ENDPOINT, _BUCKET, _REGION, _KEY and _SECRET.
+AUDRE_SECRET, 32 characters or more, turns on two-step sign-in. Keep it: without it those accounts cannot sign in.
 A worker empties AUDRE_WORK_DIR of its own files when it starts. Never share one between workers.`
 const env = process.env, [command, ...args] = process.argv.slice(2)
 const need = (name: string) => { const v = env[name]; if (!v) throw new Error(`Set ${name}.`); return v }
@@ -27,7 +29,7 @@ const option = (name: string, or: number) => { const at = args.indexOf(`--${name
 
 async function main(): Promise<void> {
   if (!command || command === 'help') { console.log(HELP); return }
-  const db = new Database(need('AUDRE_DATABASE_URL')), accounts = new Accounts(db)
+  const db = new Database(need('AUDRE_DATABASE_URL')), accounts = new Accounts(db, env.AUDRE_SECRET ? new Seal(env.AUDRE_SECRET) : undefined)
   const finish = async () => { await db.close() }
   try {
     await db.migrate()
@@ -37,6 +39,7 @@ async function main(): Promise<void> {
       case 'invite': { const hours = option('hours', 5), gb = option('gb', 2); console.log(`${origin()}/#/join/${await accounts.invite(args[0] ?? null, hours, gb)}`); return await finish() }
       case 'reset': console.log(`${origin()}/#/reset/${await accounts.resetLink(args[0] ?? '')}`); return await finish()
       case 'disable': case 'enable': await accounts.disable(args[0] ?? '', command === 'disable'); console.log('Done.'); return await finish()
+      case 'two-step-off': await accounts.clearTwoStep(args[0] ?? ''); console.log('Done. A password is enough again.'); return await finish()
       case 'stats': {
         const jobs = new Jobs(db), people = (await db.pool.query("SELECT count(*)::int AS accounts, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.account_id = a.id AND s.used_at > now() - interval '7 days'))::int AS \"signedInThisWeek\" FROM accounts a")).rows[0]
         const speech = await db.system(async q => (await q.query("SELECT coalesce(sum(ms), 0)::float / 3600000 AS hours, coalesce(sum(characters), 0)::int AS characters FROM ledger WHERE month = $1 AND state = 'used'", [month()])).rows[0]), failed = await db.system(async q => (await q.query("SELECT kind, count(*)::int AS failed FROM jobs WHERE status = 'failed' GROUP BY kind")).rows)
