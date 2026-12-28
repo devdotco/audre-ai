@@ -1,50 +1,74 @@
-# Next steps
+# Plan to launch
 
-## Owner decisions
+Set by the owner on 2026-12-28: articles from the content system, full legal pages, every planned feature, and paid accounts all come **before** the public launch. `docs/ACCEPTANCE.md` holds the evidence for what is done.
 
-1. **Listen first.** Run `pnpm start` and hear a chapter, in Heart and in Audre. No person has judged the voice yet.
-2. Confirm AGPL-3.0-only with counsel. Nead, LLC holds copyright in Audre's own code. Users' content is settled: Audre claims no rights in it.
-3. Done 2026-12-28: `github.com/devdotco/audre-ai` is public.
-4. Signing certificates for Apple and Windows.
-5. Whether iOS matters enough to replace eSpeak NG. See `docs/LICENSE-AUDIT.md`.
+## 1. Articles at audre.ai/blog
 
-6. **Read the legal pages with counsel:** `/privacy`, `/terms` and `/copyright` in `apps/marketing/src/content/pages`.
-7. **A contact address.** Set `email` in `apps/marketing/src/site.ts`. The contact page says there is none until then.
-8. **Prices.** $7.99 and $14.99 in `apps/billing/src/plans.ts` are ideas. Live prices cannot be created until `approved` is true.
+- [ ] The site reads articles from Payload (payload.dev.co) and shows new ones within 5 minutes, without a rebuild
+- [ ] Audre is a tenant in Payload, with authors
+- [ ] The sheet's ON-SITE tab knows audre.ai: facts, rules, bylines and colors
+- [ ] Rows stay on Hold until the password is off. A row with an empty status publishes by itself
 
-## To launch the website
+## 2. Legal pages
 
-1. Done: the repository is public
-2. Do owner decisions 6 and 7
-3. Check the competitor figures again. They were read on 2026-12-28
-4. Build with `AUDRE_SITE_LIVE=1`. Any other build tells search engines to stay away
-5. Point audre.ai, now a parked page at GoDaddy, to the server
+- [x] Full drafts of the privacy policy and terms, with indemnity
+- [ ] Counsel answers the questions in `docs/LEGAL.md`
+- [ ] Set `legalFrom` and `email` in `apps/marketing/src/site.ts`. The public site cannot be built without `legalFrom`
 
-## To finish Phase 1
+## 3. Paid accounts
 
-1. Keep CI passing on Docker, Windows and Linux
-2. Listen to a whole book. One is made, but nobody has heard it
-3. Test with VoiceOver and NVDA
-4. Move the desktop app to Electron's newer asynchronous key store calls. The ones it uses work, but are marked for removal
+- [ ] Open sign-up with a confirmed email address, behind a switch
+- [ ] Password resets by email, without the operator
+- [ ] Choose, change and cancel a plan inside the account
+- [ ] Terms and privacy accepted at sign-up, with the version recorded
+- [ ] Messages for a failed payment and an ended plan
+- [ ] Billing runs beside the hosted service in `infra/cloud`
+- [ ] Try it all with a Stripe test key: buy, change, fail, cancel
+- [ ] Decide on sales tax
 
-## Phase 2: hosted reader
+## 4. Remaining features
 
-Built and tested locally. See `docs/HOSTED.md`. Before anyone is invited:
+In this order. Each is described as available only once it is tested.
+
+- [ ] Folders
+- [ ] RSS feeds
+- [ ] OPDS catalogs
+- [ ] An admin page for the hosted service
+- [ ] Marking each word as it is spoken
+- [ ] Reading scanned pages (OCR)
+- [ ] More languages, after a listener who speaks each one has judged it
+- [ ] Signed installers for Mac and Windows
+- [ ] Phone apps. First settle eSpeak NG, see `docs/LICENSE-AUDIT.md`
+
+## 5. Open the hosted service
 
 1. Choose a server and an address, run `audre bench` there, and put the result in `docs/COST-MODEL.md`
-2. A private R2 or S3 bucket, tried for real
-3. A Stripe test key, then an outside look at billing. See `docs/BILLING.md`
+2. Try a private R2 or S3 bucket for real
+3. Keep backups 30 days, as the privacy policy says, and test a restore
 4. A security review by someone else
-5. Privacy and terms pages that cover stored books, and how long backups are kept
+5. Set the prices, then create them in Stripe
 
-## Phase 3: mobile
+## 6. Open the website
 
-Settle the eSpeak NG question first. Then benchmark ONNX Runtime on real phones.
+1. Check the competitor figures again. They were read on 2026-12-28
+2. Build with `AUDRE_SITE_LIVE=1`, and take the password off
+3. Turn off Cloudflare Web Analytics. The site says it has no analytics, and blocks the script
 
-## Phase 4: site and API
+## Only the owner can do
 
-The site is built, and has a private preview at audre.dev.co. The API description, MCP server and client library are done. Publishing the client on npm needs the owner's approval. The app offers eight free classics. Have counsel read `docs/CATALOG.md`. Articles are files in the repository. Move them to Payload if people who do not use Git need to edit them.
+| What | Why |
+|---|---|
+| Listen to a chapter in Heart and in Audre, and to a whole book | No person has judged the voice |
+| A Stripe restricted **test** key. Permissions are in `docs/BILLING.md` | Nothing has touched Stripe yet |
+| Prices. $7.99 and $14.99 are ideas in `apps/billing/src/plans.ts` | Live prices cannot be made until `approved` is true |
+| An address someone reads | The contact page, terms and privacy policy all point to it |
+| Counsel's review | Privacy, terms, copyright, `docs/CATALOG.md` and the AGPL choice |
+| A server and a private bucket | The hosted service has nowhere to run |
+| Apple and Windows signing certificates | Installers |
+| Whether the iPhone matters enough to replace eSpeak NG | Its license is a likely App Store obstacle |
 
-## Later
+## Smaller things
 
-OCR, more languages, RSS, OPDS, word-level highlighting, folders.
+- Test with VoiceOver and NVDA
+- Move the desktop app to Electron's newer asynchronous key store calls
+- Publishing the client library on npm needs the owner's approval

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { pages, posts } from '../content.ts'
+import { allPosts } from '../articles.ts'
+import { pages } from '../content.ts'
 import { SITE } from '../site.ts'
-export const dynamic = 'force-static'
-export default function sitemap() { return ['', ...pages().map(p => `/${p.slug}`), '/blog', ...posts().map(p => `/blog/${p.slug}`)].map(path => ({ url: SITE.url + path })) }
+export const revalidate = 300
+export default async function sitemap() { return [...['', ...pages().map(p => `/${p.slug}`), '/blog'].map(path => ({ url: SITE.url + path })), ...(await allPosts()).filter(p => p.listed).map(p => ({ url: `${SITE.url}/blog/${p.slug}`, ...(p.updated ? { lastModified: p.updated } : {}) }))] }

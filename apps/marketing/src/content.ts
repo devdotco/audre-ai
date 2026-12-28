@@ -30,7 +30,8 @@ marked.use({ walkTokens(token) { if (token.type === 'text' && !('tokens' in toke
 /** Text is split at lines like [[sample]], which stand for a component. */
 export type Part = { html: string } | { block: string; argument: string }
 export function parts(body: string): Part[] {
-  const text = body.replaceAll('{owner}', SITE.owner)
+  if (SITE.live && !SITE.legalFrom && body.includes('{effective}')) throw new Error('The privacy policy and terms are drafts. Set legalFrom in site.ts when they are approved.')
+  const text = body.replaceAll('{owner}', SITE.owner).replaceAll('{effective}', SITE.legalFrom ? `**In effect from ${SITE.legalFrom}.**` : '**Draft of December 28, 2026.** It is not in force yet, and may change before Audre opens to the public.')
   return text.split(/^(\[\[.+\]\])$/m).filter(s => s.trim()).map(s => { const m = /^\[\[([a-z]+)(?::(.+))?\]\]$/.exec(s.trim()); return m ? { block: m[1]!, argument: m[2] ?? '' } : { html: marked.parse(s, { async: false }) } })
 }
 export const headings = (body: string) => [...body.matchAll(/^## (.+)$/gm)].map(m => ({ text: m[1]!.replace(/[*`]/g, ''), id: anchor(m[1]!) }))

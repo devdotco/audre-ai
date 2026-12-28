@@ -14,6 +14,10 @@ export const SITE = {
   get sourceLink(): boolean { return this.sourcePublic || !this.live },
   /** An address someone reads. Until it is set, the contact page says there is none. */
   email: null as string | null,
+  /** Our tenant number in Payload, where articles are written. Null means only the articles in this repository. */
+  payloadTenant: null as number | null,
+  /** The day the privacy policy and terms take effect, such as 'January 15, 2027'. Set it only when the owner and counsel have approved them. The public site cannot be built before. */
+  legalFrom: null as string | null,
 }
 export const NAV: { label: string; links: [string, string, string][] }[] = [
   { label: 'Product', links: [['/ai-book-reader', 'Reader', 'Listen, follow along, take notes'], ['/desktop', 'Desktop', 'Mac, Windows and Linux'], ['/web', 'Browser', 'Runs from your own computer'], ['/voices', 'Voices', 'Hear them'], ['/mobile', 'Mobile', 'Planned']] },

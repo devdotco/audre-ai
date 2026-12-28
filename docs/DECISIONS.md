@@ -23,9 +23,9 @@ All dated 2026-12-28.
 
 The Nead, LLC Stripe account is shared with other products and has no free webhook slot. The billing service reads recent events every minute, so it needs none. A webhook also works if a slot opens. Everything is tagged `app=audre`, and anything without the tag is ignored.
 
-## The website is static files (2026-12-28)
+## The website makes its pages ahead of time, and reads articles from Payload (2026-12-28)
 
-No server code means nothing to attack and nowhere for visitor data to go. Payload was preferred in the brief, but nobody edits the site outside Git yet.
+It was static files. The owner wants articles published from Payload and the content sheet, and static files would need a rebuild for each one, on a server where two builds at once cause outages. So a small server refreshes the blog and sitemap every 5 minutes. If Payload is down, the last pages stay. Articles are treated as untrusted: only listed tags survive, our styles replace theirs, and pictures pass through our own address, so visitors still contact nobody else. Articles in this repository keep working beside them.
 
 ## Audre's own voice is a blend (2026-12-28)
 

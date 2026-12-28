@@ -8,9 +8,13 @@ RUN pnpm install --frozen-lockfile --filter @audre/marketing --filter @audre/web
 ARG AUDRE_SITE_LIVE=0
 ENV AUDRE_SITE_LIVE=$AUDRE_SITE_LIVE NEXT_TELEMETRY_DISABLED=1
 RUN node apps/web/demo/build.mjs && pnpm --filter @audre/marketing build
-RUN if [ "$AUDRE_SITE_LIVE" = 1 ]; then : > /app/robots.conf; else echo 'add_header X-Robots-Tag "noindex, nofollow" always;' > /app/robots.conf; fi
+RUN cp -r apps/marketing/public apps/marketing/.next/standalone/apps/marketing/public && cp -r apps/marketing/.next/static apps/marketing/.next/standalone/apps/marketing/.next/static
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
-COPY apps/marketing/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/robots.conf /etc/nginx/robots.conf
-COPY --from=build /app/apps/marketing/out /usr/share/nginx/html
+FROM node:24-slim
+WORKDIR /app
+# The server rewrites its own pages when articles change, so it owns its files.
+COPY --from=build --chown=node:node /app/apps/marketing/.next/standalone ./
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=8080
+USER node
+EXPOSE 8080
+CMD ["node", "apps/marketing/server.js"]

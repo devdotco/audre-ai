@@ -15,6 +15,7 @@ group: resources
 | Nothing skipped or repeated | Five minutes written down by a separate program and compared |
 | The Mac app | Tested on Apple silicon, unsigned |
 | The Windows and Linux apps | Built and used by an automatic test: open, listen, quit and resume. Not tried by a person |
+| Sync between the app and an Audre server you run | Automatic tests, in browsers and with two libraries |
 | MCP server | Automatic tests, and one session with Claude Code |
 | Docker | Built and started on x64 for every change |
 | Accessibility | Automatic WCAG 2.2 AA checks, light and dark, wide and narrow |
@@ -31,9 +32,10 @@ group: resources
 - Ready-made downloads for Windows and Linux. The apps build and pass their tests
 - A signed Mac download
 - Phone apps
-- The cloud service, and syncing
+- The cloud service. It is built and tested, but not open to anyone
 - Reading scanned pages
 - Languages other than English
+- Folders
 - Marking single words as they are spoken
 - RSS feeds and OPDS catalogs
 - A large catalog of books. The app offers eight classics

@@ -49,7 +49,7 @@ pnpm audre export <book id> --format m4b
 
 ## The website and billing
 
-`apps/marketing` is the audre.ai website: static files, no tracking. `pnpm build:site`, then `node apps/marketing/scripts/serve.ts`.
+`apps/marketing` is the audre.ai website: pages made ahead of time, articles from Payload, no tracking. `pnpm build:site`, then `node apps/marketing/scripts/serve.ts`.
 
 `apps/cloud` serves many people with separate accounts, and `apps/billing` adds plans to it. Neither has been deployed, and the reader needs neither. See [docs/HOSTED.md](docs/HOSTED.md) and [docs/BILLING.md](docs/BILLING.md).
 

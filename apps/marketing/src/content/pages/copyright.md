@@ -6,7 +6,7 @@ group: legal
 ---
 ## What is yours stays yours
 
-Audre claims no rights in the books, documents and notes you add, or in the audio you make from them. We do not receive them, and we do not use them.
+Audre claims no rights in the books, documents and notes you add, or in the audio you make from them. The app does not send them to us. If you put them in Audre Cloud when it opens, we use them only to run it for you.
 
 If you wrote the text, you hold the rights you always held. If someone else did, they hold theirs. Turning a text into audio does not move those rights to you, or to us.
 
@@ -38,4 +38,4 @@ The Audre program is copyright {owner} and is free software under the [AGPL, ver
 
 ## If your work appears on this site
 
-This website hosts no user uploads. If you believe something on it infringes your rights, tell us which page, what work, and how to reach you, through [Contact](/contact).
+This website hosts no user uploads. If you believe something here, or in Audre Cloud when it opens, infringes your rights, [the terms list what to send us](/terms#copyright-complaints).

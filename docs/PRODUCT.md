@@ -20,4 +20,4 @@ DRM removal, paywall bypass, sharing of uploads, voice cloning, training on priv
 
 ## Not built yet
 
-Hosted cloud, sync, mobile apps, OCR, RSS, OPDS, hosted API. None may be described as available.
+The hosted service is built but not open to anyone. Sync works between the app and an Audre server someone runs. Not built: mobile apps, OCR, RSS, OPDS, folders, word-level marking and more languages. None may be described as available. The order is in [NEXT-STEPS.md](../NEXT-STEPS.md).

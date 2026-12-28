@@ -1,39 +1,132 @@
 ---
-title: Privacy
-heading: Privacy
-description: The app sends us nothing. This website does not track you.
+title: Privacy policy
+heading: Privacy policy
+description: What the Audre app, this website and Audre Cloud do with information about you, and the choices you have.
 group: legal
 ---
-This page covers the Audre app and this website. Both are the responsibility of {owner}.
+{effective}
 
-## The app
+This policy explains how {owner} ("Audre", "we" or "us") handles personal information. It covers three separate things, because they work very differently:
 
-Audre runs on your computer. It has no account and no usage reports, and we receive nothing from it: not your books, your notes, what you listen to or how often.
+| | What we receive |
+|---|---|
+| The Audre app on your own computer | Nothing |
+| This website, audre.ai | Ordinary connection records, and nothing you type into the reader on it |
+| Audre Cloud, our hosted service | Your account details and the books you choose to put there |
 
-The app contacts other parties in three cases, each started by you:
+If someone else runs Audre on their own server and gives you access, they decide what happens to your information, and this policy does not apply. Ask them.
 
-- **Hugging Face,** when you download the voice. Like any website, it sees your internet address.
-- **A website you name,** when you add an article by its address.
-- **A speech service you connect,** if you choose to. It receives the text you listen to, under its own privacy terms.
+## The app on your computer
+
+The app has no account with us, no advertising and no usage reports. We do not receive your books, your notes, what you listen to or how often.
+
+The app contacts others only in these cases, each started by you:
+
+- **Hugging Face,** when you download the voice. It sees your internet address.
+- **A website you name,** when you add an article by its address, and Project Gutenberg when you add one of the free classics.
+- **A speech service you connect.** It receives the text you listen to, under its own privacy policy. We are not part of that exchange.
+- **A server you connect for sync.** It receives what you chose to sync. If that server is Audre Cloud, the sections below apply.
 
 ## This website
 
-This site sets no cookies, has no analytics or advertising, and loads nothing from other companies. The voice samples come from the site itself. Text you type into the "What Audre says" box is handled in your browser and is not sent anywhere.
+The site sets no cookies and has no advertising. Text you type into the "What Audre says" box stays in your browser. The reader on the homepage is a demonstration, and does not send us what you do in it.
 
-The computers that deliver the site may keep ordinary technical records, such as internet addresses and pages requested, for security and to find faults. We do not use them to build a profile of you.
+Our servers, and Cloudflare, which delivers the site for us, process your internet address, browser type, the page you asked for and the time. We use this to deliver pages, stop abuse and find faults. We do not use it to build a profile of you.
 
-## Payments and accounts
+If you write to us, we keep your message and address for as long as we need them to help you and to keep a record of what was agreed.
 
-There are none today. If we open a paid service, it will have its own privacy policy before anyone can sign up.
+## Audre Cloud
+
+This section applies only if you create an account.
+
+### What we collect
+
+| Information | Where it comes from | Why we need it |
+|---|---|---|
+| Email address and a scrambled form of your password | You | To sign you in, and to send messages about your account |
+| Two-step sign-in key, stored encrypted | Created when you turn it on | To check your codes |
+| Sign-ins: when, when last used, and the name you give an access key | Your use | To show you where you are signed in, and to let you end it |
+| Books and documents you add, with their titles, authors and pictures | You | To show them to you and read them aloud |
+| Your place, bookmarks, highlights, notes, tags and settings | You | To keep them for you |
+| Audio made from your books | Made by the service | To play it, and to avoid making it twice |
+| Minutes and characters of speech made, and storage used | Your use | To apply your plan's limits |
+| Your plan, its status and renewal date | Stripe | To give you what you paid for |
+| Counts of sign-in attempts, stored under a scrambled form of the address they came from | Your use | To stop password guessing |
+
+We never see or store your full card number. You give it to Stripe directly.
+
+### What we do not do
+
+- **We do not sell your personal information,** or share it for advertising based on your activity elsewhere.
+- **We do not train AI models on your books, notes or audio,** and we do not let our suppliers do so.
+- **We do not read your library out of curiosity.** Someone working for us may look at your content only if you ask for help that needs it, if the law requires it, or if it is necessary to investigate abuse or a security problem.
+- **We do not put book text in our logs.**
+
+### What you should know about security
+
+Your connection is encrypted, and accounts are kept apart by the database itself. Audre Cloud is **not** end-to-end encrypted. The service has to open your books to read them aloud, so our servers can technically read them. If that is not acceptable for a document, use the free app, where it never leaves your computer.
+
+No system is perfectly secure. If a breach affects your personal information, we will tell you and the authorities as the law requires.
+
+## Why we are allowed to use it
+
+Where the law asks for a legal reason, ours are:
+
+- **Our contract with you:** running your account, making your audio, taking payment.
+- **Our legitimate interests:** keeping the service secure, preventing abuse and fixing faults, in ways that do not override your rights.
+- **The law:** tax and accounting records, and valid legal demands.
+- **Your consent:** where we ask for it. You can withdraw it at any time.
+
+## Who else handles it
+
+We share personal information only with companies that help us run the service, under contracts that limit what they may do with it:
+
+| Company | What it does | What it handles |
+|---|---|---|
+| Stripe | Payments and the billing page | Your email, payment details and plan |
+| Twilio SendGrid | Sends account messages | Your email address and the message |
+| Cloudflare | Delivers and protects our sites | Connection details, and traffic passing through |
+| Our hosting and storage providers | Run the servers and keep the files | Everything in your account, on our instructions |
+
+Audio in Audre Cloud is made on servers we control, with a voice model we run. Your text is not sent to a separate speech company.
+
+We may also disclose information if a valid legal demand requires it, to protect someone's safety or our rights, or to a buyer if the business is sold, who must honor this policy. Where we lawfully can, we will tell you about a demand for your information before we answer it.
+
+## How long we keep it
+
+| Information | Kept until |
+|---|---|
+| A book, with its notes and audio | You delete it. Files normally go within minutes |
+| Your account and everything in it | You delete the account. The records go at once, and files normally within minutes |
+| Backups that may still hold deleted information | 30 days after the backup was made |
+| Sign-in attempt counts | Their time limit passes, normally within a day |
+| Server connection records | 30 days, unless needed to investigate a security problem |
+| Invoices and payment records | As long as tax and accounting law requires, normally 7 years |
+
+If a paid plan ends, your library stays available to you for at least 60 days so that you can take it with you. We will write to you before deleting it.
+
+## Your choices and rights
+
+In your account you can see and correct your details, download your whole library, end sign-ins and delete everything. You do not have to ask us.
+
+Depending on where you live, you may also have the right to ask what we hold about you, to receive a copy, to have it corrected or deleted, to object to or limit what we do with it, and to complain to your data protection authority. We give these rights to everyone, wherever they live, as far as we reasonably can. We will not treat you worse for using them.
+
+Write to us through [Contact](/contact). We may need to confirm that the account is yours. We answer within 30 days, or tell you why we need longer. Someone you authorize can ask for you. If we refuse, you can ask us to look again.
+
+We do not make decisions about you by automatic means that have legal or similarly serious effects. Speech stopping at your plan's limit is not such a decision.
+
+## Where it is handled
+
+{owner} is in the United States, and our providers may handle information there and in other countries. When information leaves a place whose law requires extra protection, such as the European Economic Area, the United Kingdom or Switzerland, we rely on approved contract clauses or another method the law accepts.
 
 ## Children
 
-The app and site do not collect personal information from anyone, including children.
+Audre Cloud is for adults. You must be 18 to open an account. We do not knowingly collect personal information from children under 13. If you believe a child has given us some, tell us and we will delete it. The app on your computer collects nothing from anyone.
 
-## Your choices
+## Changes
 
-As we hold no information from the app, there is nothing for us to show, correct or delete. Everything is in your own library folder, and you can delete it at any time.
+If we change this policy, we will put the new text and its date here. If a change matters to people with an account, we will write to them at least 30 days before it takes effect.
 
-## Changes and contact
+## Contact
 
-If this changes, the new text will be on this page. For questions, see [Contact](/contact).
+{owner} is responsible for the information described here. For questions or requests, see [Contact](/contact).
