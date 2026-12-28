@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import type { RawDocument } from '@audre/document-format'
+import { Library, restoreBackup, writeBackup } from '../src/index.ts'
+
+const dir = () => mkdtempSync(join(tmpdir(), 'audre-lib-'))
+const raw = (text = 'One. Two.'): RawDocument => ({ title: 'B', author: 'A', sections: [{ title: 'S', blocks: [{ kind: 'paragraph', text }] }], assets: [{ name: 'image-1.png', mime: 'image/png', data: new Uint8Array([1, 2]) }], cover: { name: 'cover.png', mime: 'image/png', data: new Uint8Array([3]) } })
+const source = { name: 'b.txt', file: new Uint8Array([9]) }
+const key = (c: string) => c.repeat(64)
+
+test('add, reopen, edit, delete', () => {
+  const at = dir(); let lib = new Library(at)
+  const { summary } = lib.add(raw(), source)
+  expect(lib.add(raw(), source)).toMatchObject({ existing: true, summary: { id: summary.id } })
+  lib.update(summary.id, { title: 'New', tags: ['x', 'a', 'x'] }); lib.setPosition(summary.id, 1); lib.annotate({ documentId: summary.id, kind: 'highlight', sentence: 0, endSentence: 1, note: 'n' })
+  lib.close(); lib = new Library(at)
+  expect(lib.list()).toMatchObject([{ title: 'New', tags: ['a', 'x'], position: 1, hasCover: true, sentenceCount: 2 }])
+  expect(lib.content(summary.id)!.sections[0]!.blocks[0]!.text).toBe('One. Two.')
+  lib.saveAudio(key('a'), summary.id, new Uint8Array(10), 5)
+  const audio = lib.audioPath(key('a'))
+  expect(existsSync(audio)).toBe(true)
+  lib.remove(summary.id)
+  expect([lib.list(), lib.annotations(summary.id), existsSync(audio)]).toEqual([[], [], false])
+  expect(readdirSync(join(at, 'blobs'), { recursive: true }).filter(f => String(f).length > 60)).toEqual([])
+})
+test('an older position never replaces a newer one', () => {
+  const lib = new Library(dir()), { id } = lib.add(raw(), source).summary
+  lib.setPosition(id, 5, '2026-02-01T00:00:00.000Z'); lib.setPosition(id, 1, '2026-01-01T00:00:00.000Z')
+  expect(lib.get(id)!.position).toBe(5)
+})
+test('audio is trimmed oldest first and recent audio is kept', () => {
+  const lib = new Library(dir()), { id } = lib.add(raw(), source).summary
+  for (const [i, c] of ['a', 'b', 'c'].entries()) { lib.saveAudio(key(c), id, new Uint8Array(100), 1); lib.db.prepare('UPDATE audio SET used_at = ? WHERE key = ?').run(i, key(c)) }
+  lib.trimAudio(250); expect(lib.findAudio(key('a'), id)).toBeUndefined(); expect(lib.findAudio(key('c'), id)).toBeDefined()
+  lib.trimAudio(0, 0); expect(lib.audioUsage().files).toBe(2)
+})
+test('the spending limit cannot be passed, and refunds work', () => {
+  const lib = new Library(dir())
+  expect([lib.reserve('p', 60, 100), lib.reserve('p', 60, 100), lib.reserve('p', 40, 100), lib.usage('p')]).toEqual([true, false, true, 100])
+  lib.refund('p', 40); expect(lib.usage('p')).toBe(60)
+})
+test('backup and restore: portable, repeatable, no keys, damage detected', async () => {
+  const lib = new Library(dir()), { id } = lib.add(raw(), source).summary, file = join(dir(), 'b.zip')
+  lib.update(id, { tags: ['t'] }); lib.setPosition(id, 1); lib.annotate({ documentId: id, kind: 'bookmark', sentence: 1, endSentence: 1, note: 'here' })
+  lib.saveSettings({ remoteProviders: [{ id: 'custom-x', name: 'x', baseUrl: 'https://secret.example/v1', model: 'm', voices: ['v'], monthlyCharacterLimit: 5, consentedAt: new Date().toISOString() }] })
+  await writeBackup(lib, file)
+  expect(readFileSync(file).includes('secret.example')).toBe(false)
+  const other = new Library(dir())
+  expect(await restoreBackup(other, file)).toEqual({ added: 1, skipped: 0 })
+  expect(await restoreBackup(other, file)).toEqual({ added: 0, skipped: 1 })
+  expect(other.get(id)).toMatchObject({ title: 'B', tags: ['t'], position: 1, hasCover: true })
+  expect(other.annotations(id)).toMatchObject([{ note: 'here' }]); expect(other.content(id)).toEqual(lib.content(id))
+  const bytes = readFileSync(file), at = bytes.indexOf('One. Two.'); bytes[at] = 88; writeFileSync(file, bytes)
+  const third = new Library(dir())
+  await expect(restoreBackup(third, file)).rejects.toThrow(/damaged|not a valid/); expect(third.list()).toEqual([])
+})
+test('paths are never built from untrusted names', () => {
+  const lib = new Library(dir())
+  expect(() => lib.blobPath('../../etc/passwd')).toThrow(); expect(() => lib.audioPath('../x')).toThrow()
+})

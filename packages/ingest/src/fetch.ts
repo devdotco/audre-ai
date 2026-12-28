@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { lookup as dnsLookup } from 'node:dns/promises'
+import http from 'node:http'
+import https from 'node:https'
+import { BlockList, isIP } from 'node:net'
+import { ImportError } from './error.ts'
+
+const blocked = new BlockList()
+for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const) blocked.addSubnet(net, bits, 'ipv4')
+
+/** Only ordinary public addresses. IPv6 is allowed by its one global range. */
+export function isPublicAddress(address: string): boolean {
+  const family = isIP(address)
+  if (family === 4) return !blocked.check(address, 'ipv4')
+  if (family !== 6) return false
+  const global = new BlockList(); global.addSubnet('2000::', 3, 'ipv6')
+  const embedded = new BlockList()
+  // 6to4, Teredo, documentation and other ranges that can smuggle an IPv4 address.
+  embedded.addSubnet('2002::', 16, 'ipv6'); embedded.addSubnet('2001::', 23, 'ipv6'); embedded.addSubnet('2001:db8::', 32, 'ipv6')
+  return global.check(address, 'ipv6') && !embedded.check(address, 'ipv6')
+}
+
+export interface Fetched { data: Uint8Array; type: string; url: string }
+export interface FetchOptions { maxBytes?: number; timeoutMs?: number; allow?: (address: string) => boolean }
+
+/** Every hop is resolved, checked, and connected to at the address that was checked. */
+export async function fetchPublic(input: string, { maxBytes = 25e6, timeoutMs = 20_000, allow = isPublicAddress }: FetchOptions = {}): Promise<Fetched> {
+  const signal = AbortSignal.timeout(timeoutMs)
+  let url: URL
+  try { url = new URL(input) } catch { throw new ImportError('That is not a valid web address.') }
+  for (let hop = 0; hop <= 5; hop++) {
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw new ImportError('Only ordinary http and https addresses can be imported.')
+    const host = url.hostname.replace(/^\[|\]$/g, '')
+    const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await dnsLookup(host, { all: true }).catch(() => { throw new ImportError('That website could not be found.') })
+    if (!addresses.length || !addresses.every(a => allow(a.address))) throw new ImportError('That address points to a private network, so it was not opened.')
+    const response = await request(url, addresses[0]!, signal).catch((cause: unknown) => { throw new ImportError(signal.aborted ? 'That website took too long to answer.' : 'That website could not be reached.', { cause }) })
+    const status = response.statusCode ?? 0
+    if (status >= 300 && status < 400 && response.headers.location) { response.destroy(); url = new URL(response.headers.location, url); continue }
+    if (status !== 200) { response.destroy(); throw new ImportError(`That website answered with an error (${status}).`) }
+    const chunks: Buffer[] = []
+    let size = 0
+    try {
+      for await (const chunk of response) { size += chunk.length; if (size > maxBytes) throw new ImportError('That page is too large to import.'); chunks.push(chunk) }
+    } catch (error) { throw error instanceof ImportError ? error : new ImportError('The download was interrupted.', { cause: error }) }
+    return { data: new Uint8Array(Buffer.concat(chunks)), type: response.headers['content-type'] ?? '', url: url.href }
+  }
+  throw new ImportError('That address redirects too many times.')
+}
+
+function request(url: URL, pinned: { address: string; family: number }, signal: AbortSignal): Promise<http.IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const lookup = (_h: string, options: { all?: boolean }, done: (...a: unknown[]) => void) => options.all ? done(null, [pinned]) : done(null, pinned.address, pinned.family)
+    ;(url.protocol === 'https:' ? https : http).get(url, {
+      signal, lookup: lookup as never, agent: false, headers: { 'user-agent': 'Mozilla/5.0 (compatible; AudreReader)', accept: 'text/html,application/xhtml+xml,application/pdf,application/epub+zip,text/plain;q=0.9', 'accept-encoding': 'identity' },
+    }, resolve).on('error', reject)
+  })
+}

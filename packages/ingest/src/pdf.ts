@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type { RawBlock, RawDocument, RawSection } from '@audre/document-format'
+import { ImportError } from './error.ts'
+
+export interface Line { text: string; x: number; right: number; y: number; size: number }
+export interface Page { number: number; width: number; height: number; lines: Line[] }
+interface Paragraph { text: string; size: number; page: number }
+
+const MAX_PAGES = 5000
+
+export async function parsePdf(data: Uint8Array, fallbackTitle: string): Promise<RawDocument> {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0 } as Parameters<typeof pdfjs.getDocument>[0])
+  let pdf
+  try { pdf = await task.promise } catch (error) {
+    if ((error as Error).name === 'PasswordException') throw new ImportError('This PDF is password protected. Remove the password and try again.')
+    throw new ImportError('This PDF is damaged or could not be read.', { cause: error })
+  }
+  if (pdf.numPages > MAX_PAGES) throw new ImportError(`This PDF has more than ${MAX_PAGES} pages.`)
+  const pages: Page[] = []
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n), { width, height } = page.getViewport({ scale: 1 })
+    const [left, bottom] = page.view as [number, number]
+    const items = (await page.getTextContent()).items.flatMap(i => 'str' in i && i.str.trim() ? [{
+      text: i.str, x: i.transform[4] - left, y: i.transform[5] - bottom, width: i.width, size: Math.hypot(i.transform[2], i.transform[3]) || i.height,
+      // Rotated text is almost always a watermark or a margin stamp.
+      upright: Math.abs(i.transform[1]) < 0.01 * Math.abs(i.transform[0] || 1),
+    }] : []).filter(i => i.upright)
+    pages.push({ number: n, width, height, lines: toLines(items) })
+    page.cleanup()
+  }
+  const info = (await pdf.getMetadata().catch(() => null))?.info as { Title?: string; Author?: string } | undefined
+  const outline: { title: string; page: number }[] = []
+  for (const entry of await pdf.getOutline().catch(() => null) ?? []) {
+    try {
+      const dest = typeof entry.dest === 'string' ? await pdf.getDestination(entry.dest) : entry.dest
+      if (dest?.[0]) outline.push({ title: entry.title.trim(), page: (typeof dest[0] === 'number' ? dest[0] : await pdf.getPageIndex(dest[0])) + 1 })
+    } catch { /* a broken bookmark is not worth failing the import */ }
+  }
+  await task.destroy()
+  const title = info?.Title?.trim() && !/^untitled|\.(docx?|indd|tex)$/i.test(info.Title.trim()) ? info.Title.trim() : fallbackTitle
+  return { title, ...(info?.Author?.trim() ? { author: info.Author.trim() } : {}), ...layoutToSections(pages, outline, title) }
+}
+
+/** Joins items that share a baseline. A wide gap means a separate column. */
+export function toLines(items: { text: string; x: number; y: number; width: number; size: number }[]): Line[] {
+  const rows: (typeof items)[] = []
+  for (const item of [...items].sort((a, b) => b.y - a.y || a.x - b.x)) {
+    const row = rows.findLast((r, i) => i >= rows.length - 3 && Math.abs(r[0]!.y - item.y) < Math.max(r[0]!.size, item.size) * 0.4)
+    if (row) row.push(item); else rows.push([item])
+  }
+  const lines: Line[] = []
+  for (const row of rows) {
+    let line: Line | undefined
+    for (const item of row.sort((a, b) => a.x - b.x)) {
+      const gap = line ? item.x - line.right : 0
+      if (!line || gap > Math.max(line.size, item.size) * 1.4) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size })
+      else {
+        line.text += (gap > item.size * 0.15 && !/\s$/.test(line.text) && !/^\s/.test(item.text) ? ' ' : '') + item.text
+        line.right = Math.max(line.right, item.x + item.width); line.size = Math.max(line.size, item.size)
+      }
+    }
+  }
+  return lines.map(l => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter(l => l.text)
+}
+
+/** Left column before right, with full-width lines dividing the page into bands. */
+export function readingOrder(lines: Line[], width: number): Line[][] {
+  let best: { x: number; crossing: number } | undefined
+  for (let x = width * 0.3; x <= width * 0.7; x += width * 0.01) {
+    const crossing = lines.filter(l => l.x < x && l.right > x).length
+    if (!best || crossing < best.crossing) best = { x, crossing }
+  }
+  const sorted = [...lines].sort((a, b) => b.y - a.y || a.x - b.x)
+  if (!best) return [sorted]
+  const { x } = best, left = lines.filter(l => l.right <= x), right = lines.filter(l => l.x >= x)
+  const wide = (side: Line[]) => side.filter(l => l.right - l.x > width * 0.2).length >= 4
+  if (best.crossing > lines.length * 0.35 || !wide(left) || !wide(right)) return [sorted]
+  const columns: Line[][] = []
+  let l: Line[] = [], r: Line[] = []
+  const flush = () => { if (l.length) columns.push(l); if (r.length) columns.push(r); l = []; r = [] }
+  for (const line of sorted) {
+    if (line.right <= x) l.push(line)
+    else if (line.x >= x) r.push(line)
+    else { flush(); columns.push([line]) }
+  }
+  flush()
+  return columns
+}
+
+export function layoutToSections(pages: Page[], outline: { title: string; page: number }[], title: string): { sections: RawSection[]; warnings: string[] } {
+  const warnings: string[] = []
+  // Running headers and footers: same words, ignoring digits, in the margins of several pages.
+  const margin = (l: Line, p: Page) => l.y > p.height * 0.9 || l.y < p.height * 0.1
+  const shape = (l: Line) => l.text.replace(/\d+/g, '#').toLowerCase()
+  const seen = new Map<string, number>()
+  for (const page of pages) for (const s of new Set(page.lines.filter(l => margin(l, page)).map(shape))) seen.set(s, (seen.get(s) ?? 0) + 1)
+  let skipped = 0
+  const kept = pages.map(page => ({ ...page, lines: page.lines.filter(l => {
+    const drop = margin(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text))
+    if (drop) skipped++
+    return !drop
+  }) }))
+  if (skipped) warnings.push(`Skipped ${skipped} page numbers and repeated headers or footers.`)
+
+  const empty = pages.filter(p => !p.lines.length).map(p => p.number)
+  if (empty.length === pages.length) throw new ImportError('This PDF has no text in it. It is probably a scan, and Audre cannot read scanned pages yet.')
+  if (empty.length) warnings.push(`${empty.length} page${empty.length > 1 ? 's have' : ' has'} no text and will not be read (page ${empty.slice(0, 10).join(', ')}${empty.length > 10 ? '…' : ''}). They may be scans or pictures.`)
+
+  const sizes = new Map<number, number>()
+  for (const p of kept) for (const l of p.lines) { const s = Math.round(l.size * 2) / 2; sizes.set(s, (sizes.get(s) ?? 0) + l.text.length) }
+  const body = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10
+
+  const paragraphs: Paragraph[] = []
+  for (const page of kept) {
+    let firstOnPage = true
+    for (const column of readingOrder(page.lines, page.width)) {
+      const edge = Math.min(...column.map(l => l.x)), rightEdge = Math.max(...column.map(l => l.right))
+      const gaps = column.slice(1).map((l, i) => column[i]!.y - l.y).filter(g => g > 0).sort((a, b) => a - b)
+      const leading = gaps[Math.floor(gaps.length / 3)] ?? body * 1.2
+      column.forEach((line, i) => {
+        const previous = column[i - 1], last = paragraphs.at(-1)
+        const sameSize = last && Math.abs(last.size - line.size) < body * 0.12
+        const ended = last && /[.!?:;…]["”’)\]]?$/.test(last.text)
+        let join: boolean
+        if (previous) {
+          const indented = line.x - edge > line.size * 0.8 && previous.x - edge < line.size * 0.5
+          const shortLine = previous.right < rightEdge - (rightEdge - edge) * 0.15
+          join = !!sameSize && previous.y - line.y < leading * 1.45 && !(indented && ended) && !(shortLine && ended)
+        } else {
+          // Across a column or page, only an unfinished sentence continues.
+          join = !!sameSize && !ended && (/^[\p{Ll}\d(“"‘']/u.test(line.text) || /-$/.test(last!.text)) && (last!.size <= body * 1.15)
+          if (firstOnPage && last && page.number - last.page > 40) join = false
+        }
+        if (join && last) last.text = /\p{L}-$/u.test(last.text) && /^\p{Ll}/u.test(line.text) ? last.text.slice(0, -1) + line.text : `${last.text} ${line.text}`
+        else paragraphs.push({ text: line.text, size: line.size, page: page.number })
+        firstOnPage = false
+      })
+    }
+  }
+
+  const isHeading = (p: Paragraph) => p.size >= body * 1.18 && p.text.length < 200
+  const headingSizes = [...new Set(paragraphs.filter(isHeading).map(p => Math.round(p.size)))].sort((a, b) => b - a)
+  const blocks: RawBlock[] = paragraphs.map(p => isHeading(p)
+    ? { kind: 'heading', text: p.text, level: Math.min(6, headingSizes.indexOf(Math.round(p.size)) + 1), page: p.page }
+    : /^[•▪◦‣]\s*/.test(p.text) ? { kind: 'listItem', text: p.text.replace(/^[•▪◦‣]\s*/, ''), page: p.page } : { kind: 'paragraph', text: p.text, page: p.page })
+
+  const starts = new Map<number, string>()
+  const simple = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  for (const entry of outline) {
+    const onPage = blocks.findIndex(b => b.page! >= entry.page)
+    const exact = blocks.findIndex(b => b.page === entry.page && simple(b.text).startsWith(simple(entry.title)))
+    const at = exact >= 0 ? exact : onPage
+    if (at >= 0 && !starts.has(at)) starts.set(at, entry.title)
+  }
+  if (starts.size < 2) {
+    starts.clear()
+    const level = [1, 2, 3].find(l => blocks.filter(b => b.level === l).length >= 2)
+    if (level) blocks.forEach((b, i) => { if (b.level && b.level <= level && !(blocks[i - 1]?.level)) starts.set(i, b.text) })
+  }
+  const sections: RawSection[] = []
+  blocks.forEach((block, i) => {
+    const start = starts.get(i)
+    if (start !== undefined || !sections.length) sections.push({ title: start ?? title, blocks: [] })
+    sections.at(-1)!.blocks.push(block)
+  })
+  return { sections, warnings }
+}

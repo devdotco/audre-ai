@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { Readability } from '@mozilla/readability'
+import { parseHTML } from 'linkedom'
+import mammoth from 'mammoth'
+import { marked } from 'marked'
+import type { RawAsset, RawBlock, RawDocument } from '@audre/document-format'
+import { parseEpub } from './epub.ts'
+import { ImportError } from './error.ts'
+import { htmlToBlocks, sectionize } from './html.ts'
+import { parsePdf } from './pdf.ts'
+import { readZip } from './zip.ts'
+
+export type Format = 'epub' | 'pdf' | 'docx' | 'markdown' | 'text' | 'html' | 'article'
+export interface ParseInput { data: Uint8Array; name: string; format?: Format }
+
+/** Decided by content. The name only separates the plain text formats. */
+export function detectFormat(data: Uint8Array, name: string): Format {
+  const head = new TextDecoder('latin1').decode(data.subarray(0, 1024))
+  if (head.includes('%PDF-')) return 'pdf'
+  if (head.startsWith('PK')) {
+    const names = readZipNames(data)
+    if (names.has('META-INF/container.xml')) return 'epub'
+    if (names.has('word/document.xml')) return 'docx'
+    throw new ImportError('Audre can open EPUB, PDF, Word (.docx), Markdown, HTML and text files.')
+  }
+  if (/^BOOKMOBI/.test(head.slice(60))) throw new ImportError('Kindle files are not supported. Try an EPUB version.')
+  if (data.subarray(0, 8192).includes(0) && !/^(\xFF\xFE|\xFE\xFF)/.test(head)) throw new ImportError('Audre can open EPUB, PDF, Word (.docx), Markdown, HTML and text files.')
+  if (/\.(md|markdown)$/i.test(name)) return 'markdown'
+  if (/\.x?html?$/i.test(name) || /^\s*(<!doctype html|<html)/i.test(head)) return 'html'
+  return 'text'
+}
+const readZipNames = (data: Uint8Array) => new Set(readZip(data).keys())
+
+function decodeText(data: Uint8Array): string {
+  if (data[0] === 0xff && data[1] === 0xfe) return new TextDecoder('utf-16le').decode(data)
+  if (data[0] === 0xfe && data[1] === 0xff) return new TextDecoder('utf-16be').decode(data)
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(data) } catch { return new TextDecoder('windows-1252').decode(data) }
+}
+
+export function parseText(text: string, title: string): RawDocument {
+  const chunks = text.replace(/\r\n?/g, '\n').split(/\n[^\S\n]*\n+/).filter(c => c.trim())
+  const lines = text.split('\n').filter(l => l.trim())
+  // One paragraph per line is common when there are no blank lines at all.
+  const source = chunks.length === 1 && lines.length > 1 && lines.some(l => l.length > 100) ? lines : chunks
+  const blocks: RawBlock[] = source.map(chunk => {
+    const line = chunk.replace(/\s+/g, ' ').trim()
+    return /^(chapter|part|book|prologue|epilogue)\b.{0,80}$/i.test(line) && !/[.!?]$/.test(line.replace(/^(chapter|part|book)\s+[\divxlc]+\./i, '')) && !/^(part|book)\s+(of|one's|a|the|is|was)\b/i.test(line)
+      ? { kind: 'heading', level: 2, text: line } : { kind: 'paragraph', text: line }
+  })
+  if (!blocks.length) throw new ImportError('This file is empty.')
+  return { title, sections: sectionize(blocks, title) }
+}
+
+function fromHtml(html: string, title: string, assets: RawAsset[] = []): RawDocument {
+  const content = htmlToBlocks(html, src => assets.find(a => a.name === src)?.name)
+  if (!content.blocks.some(b => b.kind !== 'image')) throw new ImportError('No readable text was found.')
+  const h1 = content.blocks.filter(b => b.kind === 'heading' && b.level === 1)
+  const name = content.title ?? (h1.length === 1 ? h1[0]!.text : title)
+  return { title: name, sections: sectionize(content.blocks, name), assets }
+}
+
+export async function parseDocument({ data, name, format }: ParseInput): Promise<RawDocument> {
+  const title = name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Untitled'
+  switch (format ?? detectFormat(data, name)) {
+    case 'epub': return parseEpub(data)
+    case 'pdf': return parsePdf(data, title)
+    case 'text': return parseText(decodeText(data), title)
+    case 'markdown': return fromHtml(await marked.parse(decodeText(data).replace(/^---\n[\s\S]*?\n---\n/, '')), title)
+    case 'html': return fromHtml(decodeText(data), title)
+    case 'docx': {
+      readZip(data) // enforces the size limits before mammoth unpacks it again
+      const assets: RawAsset[] = [], extension: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif' }
+      const { value } = await mammoth.convertToHtml({ buffer: Buffer.from(data) }, { convertImage: mammoth.images.imgElement(async image => {
+        const kind = extension[image.contentType]
+        if (!kind) return { src: '' }
+        const asset = { name: `image-${assets.length + 1}.${kind}`, mime: image.contentType, data: new Uint8Array(await image.readAsBuffer()) }
+        assets.push(asset)
+        return { src: asset.name }
+      }) }).catch((cause: unknown) => { throw new ImportError('This Word file is damaged or could not be read.', { cause }) })
+      return fromHtml(value, title, assets)
+    }
+    case 'article': {
+      const { document } = parseHTML(decodeText(data))
+      const article = new Readability(document as unknown as Document).parse()
+      if (!article?.content || !article.textContent?.trim()) throw new ImportError('No article was found on that page.')
+      const parsed = fromHtml(article.content, title), heading = article.title?.trim() || title
+      return { ...parsed, title: heading, ...(article.byline?.trim() ? { author: article.byline.trim() } : {}), ...(article.lang ? { language: article.lang } : {}) }
+    }
+  }
+}

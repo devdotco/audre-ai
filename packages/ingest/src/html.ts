@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
+import type { BlockKind, RawBlock, RawSection } from '@audre/document-format'
+
+const BLOCKS = new Set('address article aside blockquote body center dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html li main nav ol p pre section summary table ul'.split(' '))
+const SKIP = new Set('head script style noscript template iframe object embed svg math button input select textarea audio video canvas'.split(' '))
+
+export interface HtmlContent { blocks: RawBlock[]; anchors: Map<string, number>; title?: string }
+type Node = T.ChildNode | T.Document
+const attr = (el: T.Element, name: string) => el.attrs.find(a => a.name === name)?.value
+const children = (n: Node): T.ChildNode[] => 'childNodes' in n ? n.childNodes : []
+
+/**
+ * Turns HTML into plain blocks. No markup survives, so nothing from a book
+ * can run in the reader. `asset` maps an image source to a stored name.
+ */
+export function htmlToBlocks(html: string, asset: (src: string) => string | undefined = () => undefined): HtmlContent {
+  const blocks: RawBlock[] = [], anchors = new Map<string, number>()
+  let buffer = '', title: string | undefined
+  let context: { kind: BlockKind; level?: number } = { kind: 'paragraph' }
+  const flush = () => {
+    const text = context.kind === 'code' ? buffer.replace(/^\n+|\s+$/g, '') : buffer.replace(/[^\S\u00A0]+/g, ' ').trim()
+    buffer = ''
+    if (text) blocks.push({ kind: context.kind, text, ...(context.level ? { level: context.level } : {}) })
+  }
+  const inside = (next: typeof context, node: Node) => {
+    flush(); const saved = context; context = next
+    children(node).forEach(visit); flush(); context = saved
+  }
+  const visit = (node: Node): void => {
+    if (node.nodeName === '#text') { buffer += (node as T.TextNode).value; return }
+    if (!('tagName' in node)) { children(node).forEach(visit); return }
+    const tag = node.tagName
+    if (tag === 'head') { title = findTitle(node); return }
+    const id = attr(node, 'id') ?? (tag === 'a' ? attr(node, 'name') : undefined)
+    if (id) { if (BLOCKS.has(tag)) flush(); if (!anchors.has(id)) anchors.set(id, blocks.length) }
+    if (SKIP.has(tag) || attr(node, 'hidden') !== undefined || attr(node, 'aria-hidden') === 'true') return
+    if (tag === 'br') { buffer += context.kind === 'code' ? '\n' : ' '; return }
+    if (tag === 'img') {
+      const name = asset(attr(node, 'src') ?? '')
+      if (name) { flush(); blocks.push({ kind: 'image', text: attr(node, 'alt') ?? '', asset: name }) }
+      return
+    }
+    if (/^h[1-6]$/.test(tag)) return inside({ kind: 'heading', level: +tag[1]! }, node)
+    if (tag === 'li') return inside({ kind: 'listItem' }, node)
+    if (tag === 'blockquote') return inside({ kind: 'quote' }, node)
+    if (tag === 'pre') return inside({ kind: 'code' }, node)
+    if (tag === 'table') {
+      flush()
+      const rows = find(node, 'tr').map(row => row.childNodes.filter((c): c is T.Element => 'tagName' in c && /^t[dh]$/.test(c.tagName)).map(c => textOf(c)).filter(Boolean))
+      // Layout tables with a single column are ordinary text.
+      if (rows.every(r => r.length <= 1)) return inside(context, node)
+      const text = rows.filter(r => r.length).map(r => r.join(' | ')).join('\n')
+      if (text) blocks.push({ kind: 'table', text })
+      return
+    }
+    // Footnote markers become "[3]" so the citation setting can skip them.
+    if (tag === 'sup' || /noteref/.test(attr(node, 'epub:type') ?? '')) {
+      const mark = textOf(node)
+      if (/^\[?\d{1,3}\]?$/.test(mark) && (find(node, 'a').length || tag === 'a' || node.parentNode?.nodeName === 'a')) { buffer += `[${mark.replace(/\D/g, '')}]`; return }
+    }
+    if (BLOCKS.has(tag)) return inside(context, node)
+    children(node).forEach(visit)
+  }
+  visit(parse(html))
+  flush()
+  return { blocks, anchors, ...(title ? { title } : {}) }
+}
+
+function find(node: Node, tag: string): T.Element[] {
+  return children(node).flatMap(c => [...('tagName' in c && c.tagName === tag ? [c] : []), ...find(c, tag)])
+}
+const rawText = (node: Node): string => node.nodeName === '#text' ? (node as T.TextNode).value : 'tagName' in node && SKIP.has(node.tagName) ? '' : children(node).map(rawText).join('')
+const textOf = (node: Node) => rawText(node).replace(/\s+/g, ' ').trim()
+const findTitle = (head: Node) => { const t = find(head, 'title')[0]; return t ? textOf(t) || undefined : undefined }
+
+/** Splits one long run of blocks into chapters at its most useful heading level. */
+export function sectionize(blocks: RawBlock[], title: string): RawSection[] {
+  const count = (level: number) => blocks.filter(b => b.kind === 'heading' && b.level === level).length
+  const level = [1, 2, 3].find(l => count(l) >= 2) ?? [1, 2, 3].find(l => count(l) === 1)
+  const sections: RawSection[] = []
+  for (const block of blocks) {
+    if (!sections.length || (level && block.kind === 'heading' && block.level! <= level && sections.at(-1)!.blocks.some(b => b.kind !== 'heading'))) {
+      sections.push({ title: block.kind === 'heading' ? block.text : title, blocks: [] })
+    }
+    // "Book title" directly above "Chapter one": the chapter names the section.
+    else if (level && block.kind === 'heading' && block.level === level) sections.at(-1)!.title = block.text
+    sections.at(-1)!.blocks.push(block)
+  }
+  return sections
+}

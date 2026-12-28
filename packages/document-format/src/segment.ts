@@ -6,7 +6,9 @@
  * boundaries that follow one are merged back together.
  */
 const ABBREVIATION =
-  /(?:^|[\s("'“‘[])(?:mr|mrs|ms|dr|prof|rev|hon|st|sr|jr|gen|col|capt|lt|sgt|gov|sen|rep|vs|etc|e\.g|i\.e|cf|al|fig|figs|eq|no|nos|vol|vols|pp|p|ch|sec|ed|eds|approx|dept|inc|ltd|co|corp|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec|[a-z])\.\s*$/i
+  /(?:^|[\s("'“‘[])(?:mr|mrs|ms|dr|prof|rev|hon|st|sr|jr|gen|col|capt|lt|sgt|gov|sen|rep|vs|etc|e\.g|i\.e|cf|al|fig|figs|eq|no|nos|vol|vols|pp|p|ch|sec|ed|eds|approx|dept|inc|ltd|co|corp|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.\s*$/i
+/** Initials: "J. R. Miller". Lowercase letters do end sentences: "plan b. Then". */
+const INITIAL = /(?:^|[\s("'“‘[.])\p{Lu}\.\s*$/u
 /** These also end sentences often, so a following capital means a real break. */
 const MAY_END = /(?:etc|inc|ltd|co|corp|jr|sr|al)\.\s*$/i
 /** "I" as a pronoun ends sentences: "So do I. Then…" */
@@ -37,7 +39,7 @@ function endsSentence(before: string, after: string): boolean {
   if (/[^.!?…。！？:;"'”’)\]]\s*$/.test(before) && /\n\s*$/.test(before)) return false
   // A lowercase start continues the sentence: “Stop!” she said.
   if (/^\s*[a-z]/.test(after) && /(?:\.|["”’'])\s*$/.test(before)) return false
-  if (!ABBREVIATION.test(before) || PRONOUN_I.test(before)) return true
+  if (PRONOUN_I.test(before) || !(ABBREVIATION.test(before) || INITIAL.test(before))) return true
   return MAY_END.test(before) && /^["'“‘(]?[A-Z]/.test(after)
 }
 

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { z } from 'zod'
+
+export const RemoteProvider = z.object({
+  id: z.string().regex(/^custom-[a-z0-9-]{1,40}$/),
+  name: z.string().trim().min(1).max(60),
+  baseUrl: z.url({ protocol: /^https?$/ }).max(500),
+  model: z.string().trim().min(1).max(100),
+  voices: z.array(z.string().trim().min(1).max(100)).min(1).max(100),
+  usdPerMillionCharacters: z.number().min(0).max(10_000).optional(),
+  /** Stops spending when a calendar month reaches this many characters. */
+  monthlyCharacterLimit: z.number().int().min(1).max(1e9).default(500_000),
+  /** Set only by the person agreeing that text will leave this device. */
+  consentedAt: z.iso.datetime(),
+})
+export type RemoteProvider = z.infer<typeof RemoteProvider>
+
+export const Settings = z.object({
+  provider: z.string().max(60).default('kokoro-local'),
+  voice: z.string().max(100).default('af_heart'),
+  generationRate: z.number().min(0.5).max(2).default(1),
+  modelVariant: z.enum(['standard', 'high']).default('standard'),
+  skipCitations: z.boolean().default(true),
+  skipUrls: z.boolean().default(true),
+  readTables: z.boolean().default(false),
+  readCode: z.boolean().default(false),
+  pronunciations: z.array(z.object({ from: z.string().trim().min(1).max(80), to: z.string().trim().min(1).max(160) })).max(500).default([]),
+  audioCacheMegabytes: z.number().int().min(100).max(1_000_000).default(4000),
+  remoteProviders: z.array(RemoteProvider).max(10).default([]),
+})
+export type Settings = z.infer<typeof Settings>
