@@ -2,7 +2,7 @@
 
 This covers one person or household running their own copy. There is no multi-tenant cloud yet.
 
-> The Docker files have **not been run**. The build computer has no Docker. CI builds and starts them on the first push.
+> CI builds and starts the Docker setup on x64 for every push. It has not been run on arm64 or used day to day.
 
 ## Settings
 

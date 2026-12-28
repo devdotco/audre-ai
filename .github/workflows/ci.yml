@@ -25,7 +25,10 @@ jobs:
         with: { path: .data/ci, key: kokoro-1939ad2a }
       - run: pnpm audre model install
         env: { AUDRE_DATA_DIR: .data/ci }
-      - run: pnpm test:e2e
+      # One after the other: the runner is too small to test accessibility while making speech.
+      - run: pnpm test:e2e --project reader
+        env: { AUDRE_MODEL_DIR: .data/ci/models/kokoro-v1.0 }
+      - run: pnpm test:e2e --project accessibility
         env: { AUDRE_MODEL_DIR: .data/ci/models/kokoro-v1.0 }
       - run: pnpm licenses:check && git diff --exit-code THIRD-PARTY-NOTICES.md
       - run: pnpm audit --prod --audit-level high
