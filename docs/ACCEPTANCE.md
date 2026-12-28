@@ -24,7 +24,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Accessibility | Automated WCAG 2.2 AA checks pass in light and dark, wide and narrow. **No screen reader test by a person** |
 | Desktop app | Passed for the unsigned Apple silicon build, including quitting while speaking. One earlier run timed out. A quit bug was fixed, and it has not recurred in 3 runs |
 | Docker | Passed in CI on x64: builds, starts healthy, and asks for the password. Not run on arm64, and no speech was made in it |
-| Windows and Linux | Unit tests pass in CI, and browser tests pass on Linux. CI builds the x64 desktop app on both and uses it: open, play, resume, quit. Quitting on Windows is a forced stop in that test. **No person has used either** |
+| Windows and Linux | Unit tests pass in CI, and browser tests pass on Linux. CI builds the x64 desktop app on both and uses it: open, play, resume, quit while speaking. **No person has used either** |
 | Clean install on another computer | **Not done** |
 | Voice quality | **No person has listened.** All checks so far were by machine |
 

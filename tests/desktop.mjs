@@ -29,6 +29,9 @@ try {
   assert.ok(!readdirSync(data).some(f => /Cache|Cookies|Local Storage/.test(f))); console.log('ok  the library folder holds only the library'); await app.close()
   // Quitting while speech is being made must still end the process.
   ;({ app, page } = await launch()); await page.getByRole('link', { name: /Test & Book/ }).click(); await page.locator('.play').click()
-  const child = app.process(), gone = new Promise(r => child.once('exit', r)); child.kill('SIGTERM')
+  // On Windows the process Playwright knows is a shell, and there is no polite signal. There the app is told to quit, and is watched by its own number.
+  const windows = process.platform === 'win32', pid = await app.evaluate(() => process.pid), alive = () => { try { process.kill(pid, 0); return true } catch { return false } }
+  const gone = (async () => { while (alive()) await new Promise(r => setTimeout(r, 100)) })()
+  if (windows) void app.evaluate(({ app }) => { app.quit() }).catch(() => {}); else app.process().kill('SIGTERM')
   assert.equal(await Promise.race([gone.then(() => 'quit'), new Promise(r => setTimeout(() => r('hung'), 12_000))]), 'quit'); console.log('ok  quits while speaking')
-} finally { clearTimeout(step); rmSync(data, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }) }
+} finally { clearTimeout(step); rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) }
