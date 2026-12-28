@@ -33,7 +33,7 @@ const send = <T = void>(method: string, path: string, body?: unknown) => json<T>
 
 export const api = {
   get: json, post: <T = void>(p: string, b?: unknown) => send<T>('POST', p, b), patch: <T = void>(p: string, b: unknown) => send<T>('PATCH', p, b),
-  put: (p: string, b: unknown) => send('PUT', p, b), delete: (p: string) => send('DELETE', p), remove: (p: string, b: unknown) => send('DELETE', p, b),
+  put: <T = void>(p: string, b: unknown) => send<T>('PUT', p, b), delete: (p: string) => send('DELETE', p), remove: (p: string, b: unknown) => send('DELETE', p, b),
   upload: (file: File) => json<Imported>(`/documents?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }),
 }
 export const message = (e: unknown) => e instanceof Error ? e.message : 'Something went wrong.'

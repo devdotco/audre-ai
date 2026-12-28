@@ -27,5 +27,7 @@ export const Settings = z.object({
   pronunciations: z.array(z.object({ from: z.string().trim().min(1).max(80), to: z.string().trim().min(1).max(160) })).max(500).default([]),
   audioCacheMegabytes: z.number().int().min(100).max(1_000_000).default(4000),
   remoteProviders: z.array(RemoteProvider).max(10).default([]),
+  /** Off until the person connects an account. `places` never reveals a book the account does not already have. */
+  sync: z.object({ url: z.url({ protocol: /^https?$/ }).max(500), include: z.enum(['places', 'books']), consentedAt: z.iso.datetime() }).nullable().default(null),
 })
 export type Settings = z.infer<typeof Settings>

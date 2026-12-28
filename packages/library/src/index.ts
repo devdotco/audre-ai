@@ -5,9 +5,11 @@ import { join } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { buildDocument, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
 import { Settings } from './settings.ts'
+import { newer, settled, time, type SyncBook } from './sync.ts'
 
 export * from './settings.ts'
 export * from './backup.ts'
+export * from './sync.ts'
 
 /** Append only. Each entry runs once, in order, inside a transaction. */
 const MIGRATIONS = [`
@@ -30,6 +32,12 @@ const MIGRATIONS = [`
     status TEXT NOT NULL CHECK (status IN ('queued','running','done','failed','cancelled')), done INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0,
     file TEXT, error TEXT, created_at TEXT NOT NULL);
   CREATE TABLE usage (provider TEXT NOT NULL, month TEXT NOT NULL, characters INTEGER NOT NULL, PRIMARY KEY (provider, month));
+`, `
+  ALTER TABLE documents ADD COLUMN details_at TEXT NOT NULL DEFAULT '';
+  ALTER TABLE annotations ADD COLUMN updated_at TEXT NOT NULL DEFAULT '';
+  CREATE TABLE removed_notes (document_id TEXT NOT NULL REFERENCES documents ON DELETE CASCADE, id TEXT NOT NULL, kind TEXT NOT NULL, removed_at TEXT NOT NULL, PRIMARY KEY (document_id, id));
+  -- Books seen here and in the account. One that is missing on either side later was deleted there on purpose.
+  CREATE TABLE synced (revision TEXT PRIMARY KEY);
 `]
 
 export interface DocumentSummary {
@@ -128,8 +136,9 @@ export class Library {
     const name = `cover-${Date.now()}.${image.extension}`, hash = this.putBlob(image.data)
     this.transaction(() => { this.#run('INSERT INTO assets VALUES (?,?,?,?)', id, name, image.mime, hash); this.#run('UPDATE documents SET cover = ? WHERE id = ?', name, id) })
   }
-  update(id: string, change: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined }): void {
+  update(id: string, change: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined }, at = now()): void {
     this.transaction(() => {
+      this.#run('UPDATE documents SET details_at = ? WHERE id = ?', at, id)
       if (change.title !== undefined) this.#run('UPDATE documents SET title = ? WHERE id = ?', change.title, id)
       if (change.author !== undefined) this.#run('UPDATE documents SET author = ? WHERE id = ?', change.author, id)
       if (change.tags) { this.#run('DELETE FROM tags WHERE document_id = ?', id); for (const tag of new Set(change.tags)) this.#run('INSERT INTO tags VALUES (?,?)', id, tag) }
@@ -163,11 +172,40 @@ export class Library {
   }
   annotate(a: Omit<Annotation, 'id' | 'createdAt'> & Partial<Pick<Annotation, 'id' | 'createdAt'>>): Annotation {
     const row = { id: a.id ?? randomUUID(), createdAt: a.createdAt ?? now(), ...a }
-    this.#run('INSERT INTO annotations VALUES (?,?,?,?,?,?,?)', row.id, row.documentId, row.kind, row.sentence, row.endSentence, row.note, row.createdAt)
+    this.#run('INSERT INTO annotations (id, document_id, kind, sentence, end_sentence, note, created_at) VALUES (?,?,?,?,?,?,?)', row.id, row.documentId, row.kind, row.sentence, row.endSentence, row.note, row.createdAt)
     return row as Annotation
   }
-  setNote(documentId: string, id: string, note: string): boolean { return this.#run('UPDATE annotations SET note = ? WHERE id = ? AND document_id = ?', note, id, documentId).changes > 0 }
-  removeAnnotation(documentId: string, id: string): boolean { return this.#run('DELETE FROM annotations WHERE id = ? AND document_id = ?', id, documentId).changes > 0 }
+  setNote(documentId: string, id: string, note: string): boolean { return this.#run('UPDATE annotations SET note = ?, updated_at = ? WHERE id = ? AND document_id = ?', note, now(), id, documentId).changes > 0 }
+  removeAnnotation(documentId: string, id: string): boolean {
+    return this.transaction(() => { this.#run('INSERT OR REPLACE INTO removed_notes SELECT document_id, id, kind, ? FROM annotations WHERE id = ? AND document_id = ?', now(), id, documentId); return this.#run('DELETE FROM annotations WHERE id = ? AND document_id = ?', id, documentId).changes > 0 })
+  }
+
+  // Sync. The words of a book are never part of this.
+  syncState(id?: string): SyncBook[] {
+    const extra = new Map(this.#all('SELECT d.id, d.details_at, p.updated_at FROM documents d LEFT JOIN progress p ON p.document_id = d.id').map(r => [String(r['id']), r]))
+    return (id ? [this.get(id)!] : this.list()).map(d => ({
+      id: d.id, revision: d.revision, sentenceCount: d.sentenceCount, title: d.title, author: d.author, tags: d.tags, detailsAt: time(extra.get(d.id)!['details_at']), position: d.position, positionAt: time(extra.get(d.id)!['updated_at']),
+      notes: [...this.#all('SELECT * FROM annotations WHERE document_id = ?', d.id).map(r => ({ id: String(r['id']), kind: r['kind'] as 'bookmark' | 'highlight', sentence: Number(r['sentence']), endSentence: Number(r['end_sentence']), note: String(r['note']), createdAt: time(r['created_at']) || new Date(0).toISOString(), updatedAt: time(r['updated_at']) || time(r['created_at']) || new Date(0).toISOString(), removed: false })),
+        ...this.#all('SELECT * FROM removed_notes WHERE document_id = ?', d.id).map(r => ({ id: String(r['id']), kind: r['kind'] as 'bookmark' | 'highlight', sentence: 0, endSentence: 0, note: '', createdAt: time(r['removed_at']), updatedAt: time(r['removed_at']), removed: true }))],
+    }))
+  }
+  /** Takes over whatever is newer. Books that are not here are left alone. */
+  mergeSync(books: SyncBook[]): void {
+    for (const incoming of books.map(settled)) this.transaction(() => {
+      const row = this.#one('SELECT id FROM documents WHERE revision = ?', incoming.revision); if (!row) return
+      const id = String(row['id']), change = newer(this.syncState(id)[0]!, incoming)
+      if (change.details) { this.#run('UPDATE documents SET title = ?, author = ?, details_at = ? WHERE id = ?', incoming.title, incoming.author, incoming.detailsAt, id); this.#run('DELETE FROM tags WHERE document_id = ?', id); for (const tag of new Set(incoming.tags)) this.#run('INSERT INTO tags VALUES (?,?)', id, tag) }
+      if (change.position) this.setPosition(id, incoming.position, incoming.positionAt)
+      for (const n of change.notes) {
+        this.#run('DELETE FROM removed_notes WHERE document_id = ? AND id = ?', id, n.id)
+        if (n.removed) { this.#run('DELETE FROM annotations WHERE id = ? AND document_id = ?', n.id, id); this.#run('INSERT INTO removed_notes VALUES (?,?,?,?)', id, n.id, n.kind, n.updatedAt) }
+        else this.#run('INSERT INTO annotations VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, sentence = excluded.sentence, end_sentence = excluded.end_sentence, note = excluded.note, updated_at = excluded.updated_at WHERE document_id = excluded.document_id', n.id, id, n.kind, n.sentence, n.endSentence, n.note, n.createdAt, n.updatedAt)
+      }
+    })
+  }
+  synced(): Set<string> { return new Set(this.#all('SELECT revision FROM synced').map(r => String(r['revision']))) }
+  markSynced(revision: string): void { this.#run('INSERT OR IGNORE INTO synced VALUES (?)', revision) }
+  forgetSynced(): void { this.#run('DELETE FROM synced') }
 
   // Settings
   settings(): Settings { return Settings.parse(JSON.parse(String(this.#one("SELECT value FROM settings WHERE key = 'settings'")?.['value'] ?? '{}'))) }
@@ -240,8 +278,9 @@ export class Library {
   removeExport(id: string): void { if (this.#run('DELETE FROM exports WHERE id = ?', id).changes) rmSync(join(this.dir, 'exports', id), { recursive: true, force: true }) }
 
   /** Everything a backup needs besides the blobs. */
-  dump(): { documents: Row[]; assets: Row[]; tags: Row[]; progress: Row[]; annotations: Row[] } {
-    return { documents: this.#all('SELECT * FROM documents'), assets: this.#all('SELECT * FROM assets'), tags: this.#all('SELECT * FROM tags'), progress: this.#all('SELECT * FROM progress'), annotations: this.#all('SELECT * FROM annotations') }
+  dump(only?: string): { documents: Row[]; assets: Row[]; tags: Row[]; progress: Row[]; annotations: Row[] } {
+    const from = (table: string, column = 'document_id') => only ? this.#all(`SELECT * FROM ${table} WHERE ${column} = ?`, only) : this.#all(`SELECT * FROM ${table}`)
+    return { documents: from('documents', 'id'), assets: from('assets'), tags: from('tags'), progress: from('progress'), annotations: from('annotations') }
   }
   addAsset(row: { document_id: string; name: string; mime: string; hash: string }): void { this.#run('INSERT INTO assets VALUES (?,?,?,?)', row.document_id, row.name, row.mime, row.hash) }
   hasRevision(revision: string): boolean { return !!this.#one('SELECT 1 x FROM documents WHERE revision = ?', revision) }

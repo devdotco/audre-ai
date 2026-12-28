@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
+import { createApp } from '@audre/server'
 import type { SpeechProvider } from '@audre/tts-contract'
 import { Accounts, createCloud, codeFor, Database, FileStore, Jobs, Ledger, S3Store, Seal, stepAt, Store, Worker, type CloudOptions, type Limits } from '../src/index.ts'
 import { havePostgres, startPostgres } from './postgres.ts'
@@ -158,6 +159,30 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
     expect((await a.call('DELETE', '/account', { password: PASSWORD })).status).toBe(204); expect((await a.call('GET', '/documents')).status).toBe(401)
     await until(() => folder(files, a.id) === 0); expect(folder(files, b.id)).toBeGreaterThan(0); await w.close()
     const { rows } = await db.as(a.id, q => q.query('SELECT (SELECT count(*) FROM documents) + (SELECT count(*) FROM audio) + (SELECT count(*) FROM ledger) + (SELECT count(*) FROM jobs) AS n')); expect(Number(rows[0].n)).toBe(0)
+  }, 40_000)
+
+  test('two computers and an account stay in step, and only what was agreed is sent', async () => {
+    const { person, app, store } = await setup(), a = await person('ann@example.com'), key = (await a.call('POST', '/account/tokens', { name: 'app', password: PASSWORD })).json.token as string, sent: string[] = []
+    const reach = async (url: string, init: RequestInit = {}) => { if (init.method === 'POST') sent.push(init.body instanceof Blob ? 'a book' : String(init.body)); return app.request(url, { ...init, headers: { ...init.headers as Record<string, string>, host: 'app.test' } }) }
+    const computer = () => { const made = createApp({ dataDir: mkdtempSync(join(tmpdir(), 'audre-sync-')), sync: { fetch: reach, every: 1e9 } }); closers.push(made.close); const call = async (method: string, path: string, body?: unknown) => { const r = await made.app.request(`http://localhost:4747/api/v1${path}`, { method, headers: { host: 'localhost:4747' }, ...(body === undefined ? {} : { body: body instanceof Uint8Array ? body as Uint8Array<ArrayBuffer> : JSON.stringify(body) }) }); return { status: r.status, json: r.status === 204 ? null : await r.json() as any } }; return { ...made, call } }
+    const one = computer(), two = computer(), add = async (c: { call: (m: string, p: string, b?: unknown) => Promise<{ json: any }> }, text: string, name: string) => (await c.call('POST', `/documents?name=${name}`, new TextEncoder().encode(text))).json.document.id as string
+    const shared = await a.add(), own = await add(one, BOOK, 'harbor.md'), secret = await add(one, 'My private diary. Nobody knows.', 'diary.txt')
+    expect((await one.call('PUT', '/sync', { url: 'http://app.test', key, include: 'places', consent: true })).json.error.message).toContain('https://'); expect((await one.call('PUT', '/sync', { url: 'https://app.test', key: 'wrong', include: 'places', consent: true })).json.error.message).toContain('does not work'); expect((await one.call('PUT', '/sync', { url: 'https://app.test', key, include: 'places' })).status).toBe(422)
+    expect((await one.call('PUT', '/sync', { url: 'https://app.test/', key, include: 'places', consent: true })).json).toMatchObject({ url: 'https://app.test' })
+    // Places only: the shared book follows, and the diary is never mentioned.
+    await one.call('PUT', `/documents/${own}/position`, { sentence: 3 }); const mark = (await one.call('POST', `/documents/${own}/annotations`, { kind: 'highlight', sentence: 1, endSentence: 2, note: 'first' })).json.id; await one.call('POST', '/sync')
+    expect((await a.call('GET', `/documents/${shared}`)).json).toMatchObject({ summary: { position: 3 }, annotations: [{ id: mark, note: 'first' }] }); expect(sent.join()).not.toMatch(/diary|private|a book|boats/i); expect(await store.list(a.id)).toHaveLength(1)
+    await a.call('PATCH', `/documents/${shared}/annotations/${mark}`, { note: 'second' }); await a.call('PATCH', `/documents/${shared}`, { title: 'Harbor lights', tags: ['sea'] }); const before = sent.length; await one.call('POST', '/sync'); expect((await one.call('GET', `/documents/${own}`)).json).toMatchObject({ summary: { title: 'Harbor lights', tags: ['sea'] }, annotations: [{ note: 'second' }] }); expect(sent.length).toBe(before)
+    // Whole books: a second computer receives everything, and an old place does not undo a new one.
+    await one.call('PATCH', '/sync', { include: 'books', consent: true }); await one.call('POST', '/sync'); expect((await one.call('GET', '/sync')).json.error).toBeNull(); expect(await store.list(a.id)).toHaveLength(2)
+    await two.call('PUT', '/sync', { url: 'https://app.test', key, include: 'books', consent: true }); await two.call('POST', '/sync'); const theirs = (await two.call('GET', '/documents')).json as { id: string; title: string; position: number }[]; expect(theirs.map(d => d.title).sort()).toEqual(['Harbor lights', 'diary']); const copy = theirs.find(d => d.title === 'Harbor lights')!; expect(copy.position).toBe(3)
+    expect((await two.call('GET', `/documents/${copy.id}`)).json.annotations).toMatchObject([{ id: mark, note: 'second' }])
+    await one.call('PUT', `/documents/${own}/position`, { sentence: 1 }); await new Promise(r => setTimeout(r, 5)); await two.call('PUT', `/documents/${copy.id}/position`, { sentence: 4 }); await two.call('POST', '/sync'); await one.call('POST', '/sync'); await two.call('POST', '/sync'); for (const [c, id] of [[one, own], [two, copy.id]] as const) expect((await c.call('GET', `/documents/${id}`)).json.summary.position).toBe(4)
+    // A deleted note stays deleted everywhere. A deleted book is gone only where it was deleted, and does not come back.
+    await two.call('DELETE', `/documents/${copy.id}/annotations/${mark}`); await two.call('POST', '/sync'); await one.call('POST', '/sync'); expect((await one.call('GET', `/documents/${own}`)).json.annotations).toEqual([]); expect((await a.call('GET', `/documents/${shared}`)).json.annotations).toEqual([])
+    await one.call('DELETE', `/documents/${secret}`); await one.call('POST', '/sync'); expect((await one.call('GET', '/documents')).json).toHaveLength(1); expect(await store.list(a.id)).toHaveLength(2); await a.call('DELETE', `/documents/${shared}`); await one.call('POST', '/sync'); expect(await store.list(a.id)).toHaveLength(1); expect((await one.call('GET', '/documents')).json).toHaveLength(1)
+    // Ending the key stops it, with a reason. Disconnecting forgets the key and keeps the books.
+    await a.call('POST', '/account/password', { current: PASSWORD, password: 'something else entirely' }); await one.call('POST', '/sync'); expect((await one.call('GET', '/sync')).json.error).toContain('no longer works'); expect((await one.call('DELETE', '/sync')).status).toBe(204); expect((await one.call('GET', '/sync')).json).toBeNull(); expect((await one.call('GET', '/documents')).json).toHaveLength(1)
   }, 40_000)
 
   test('someone still paying is asked to cancel first, and storage has a limit', async () => {

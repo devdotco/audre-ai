@@ -2,7 +2,7 @@
 /** One account's books. Every method takes the account, and runs where only its rows can be seen. */
 import { randomUUID } from 'node:crypto'
 import { buildDocument, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
-import { Settings, type Annotation, type DocumentSummary } from '@audre/library'
+import { newer, Settings, settled, time, type Annotation, type DocumentSummary, type SyncBook } from '@audre/library'
 import { CloudError } from './accounts.ts'
 import type { Database, Query } from './db.ts'
 import type { ObjectStore } from './objects.ts'
@@ -19,7 +19,7 @@ export class Store {
   constructor(db: Database, objects: ObjectStore) { this.db = db; this.objects = objects }
   folder(account: string, id: string): string { return `a/${account}/d/${id}/` }
 
-  async settings(account: string): Promise<Settings> { const { rows: [a] } = await this.db.pool.query('SELECT settings FROM accounts WHERE id = $1', [account]); return Settings.parse({ ...a?.settings, provider: PROVIDER, remoteProviders: [], modelVariant: 'standard' }) }
+  async settings(account: string): Promise<Settings> { const { rows: [a] } = await this.db.pool.query('SELECT settings FROM accounts WHERE id = $1', [account]); return Settings.parse({ ...a?.settings, provider: PROVIDER, remoteProviders: [], sync: null, modelVariant: 'standard' }) }
   async saveSettings(account: string, change: Partial<Settings>): Promise<Settings> { const next = Settings.parse({ ...await this.settings(account), ...change }); await this.db.pool.query('UPDATE accounts SET settings = $2 WHERE id = $1', [account, JSON.stringify(next)]); return next }
 
   async storage(account: string, q?: Query): Promise<number> {
@@ -65,7 +65,7 @@ export class Store {
     const name = `cover-${Date.now()}.${image.extension}`; await this.objects.put(`${this.folder(account, id)}asset/${sha256(name)}`, image.data, image.mime)
     await this.db.as(account, async q => { await q.query('INSERT INTO assets VALUES ($1,$2,$3,$4)', [account, id, name, image.mime]); await q.query('UPDATE documents SET cover = $2, bytes = bytes + $3 WHERE id = $1', [id, name, image.data.length]) })
   }
-  async update(account: string, id: string, c: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined }): Promise<DocumentSummary> { await this.db.as(account, q => q.query('UPDATE documents SET title = coalesce($2, title), author = coalesce($3, author), tags = coalesce($4, tags) WHERE id = $1', [id, c.title ?? null, c.author ?? null, c.tags ? [...new Set(c.tags)].sort() : null])); return this.get(account, id) }
+  async update(account: string, id: string, c: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined }, at: Date | null = new Date()): Promise<DocumentSummary> { await this.db.as(account, q => q.query('UPDATE documents SET title = coalesce($2, title), author = coalesce($3, author), tags = coalesce($4, tags), details_at = $5 WHERE id = $1', [id, c.title ?? null, c.author ?? null, c.tags ? [...new Set(c.tags)].sort() : null, at])); return this.get(account, id) }
   async opened(account: string, id: string): Promise<void> { await this.db.as(account, q => q.query('UPDATE documents SET opened_at = now() WHERE id = $1', [id])) }
   async remove(account: string, id: string): Promise<void> { await this.db.as(account, async q => { if ((await q.query('DELETE FROM documents WHERE id = $1', [id])).rowCount) await q.query('INSERT INTO deletions (prefix) VALUES ($1) ON CONFLICT DO NOTHING', [this.folder(account, id)]) }) }
   /** The newest report wins, so a device that was offline cannot move the place back. */
@@ -73,8 +73,35 @@ export class Store {
 
   annotations(account: string, id: string): Promise<Annotation[]> { return this.db.as(account, async q => (await q.query('SELECT * FROM annotations WHERE document_id = $1 ORDER BY sentence, created_at', [id])).rows.map(note)) }
   annotate(account: string, a: Omit<Annotation, 'id' | 'createdAt'> & Partial<Annotation>): Promise<Annotation> { return this.db.as(account, async q => note((await q.query('INSERT INTO annotations (account_id, document_id, id, kind, sentence, end_sentence, note, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,coalesce($8, now())) RETURNING *', [account, a.documentId, a.id ?? randomUUID(), a.kind, a.sentence, a.endSentence, a.note, a.createdAt ?? null])).rows[0])) }
-  async setNote(account: string, id: string, annotation: string, text: string): Promise<boolean> { return UUID.test(annotation) && !!(await this.db.as(account, q => q.query('UPDATE annotations SET note = $3 WHERE id = $2 AND document_id = $1', [id, annotation, text]))).rowCount }
-  async removeAnnotation(account: string, id: string, annotation: string): Promise<boolean> { return UUID.test(annotation) && !!(await this.db.as(account, q => q.query('DELETE FROM annotations WHERE id = $2 AND document_id = $1', [id, annotation]))).rowCount }
+  async setNote(account: string, id: string, annotation: string, text: string): Promise<boolean> { return UUID.test(annotation) && !!(await this.db.as(account, q => q.query('UPDATE annotations SET note = $3, updated_at = now() WHERE id = $2 AND document_id = $1', [id, annotation, text]))).rowCount }
+  async removeAnnotation(account: string, id: string, annotation: string): Promise<boolean> { return UUID.test(annotation) && !!(await this.db.as(account, q => q.query('WITH gone AS (DELETE FROM annotations WHERE id = $2 AND document_id = $1 RETURNING account_id, document_id, id, kind) INSERT INTO removed_notes SELECT * FROM gone ON CONFLICT (account_id, document_id, id) DO UPDATE SET removed_at = now()', [id, annotation]))).rowCount }
+
+  // Sync
+  async #syncState(q: Query, revisions?: string[]): Promise<SyncBook[]> {
+    const books = (await q.query('SELECT * FROM documents WHERE $1::text[] IS NULL OR revision = ANY($1)', [revisions ?? null])).rows, ids = books.map(b => b.id), notes = new Map<string, SyncBook['notes']>(ids.map(id => [id, []]))
+    for (const r of (await q.query('SELECT * FROM annotations WHERE document_id = ANY($1)', [ids])).rows) notes.get(r.document_id)!.push({ id: r.id, kind: r.kind, sentence: r.sentence, endSentence: r.end_sentence, note: r.note, createdAt: time(r.created_at), updatedAt: time(r.updated_at ?? r.created_at), removed: false })
+    for (const r of (await q.query('SELECT * FROM removed_notes WHERE document_id = ANY($1)', [ids])).rows) notes.get(r.document_id)!.push({ id: r.id, kind: r.kind, sentence: 0, endSentence: 0, note: '', createdAt: time(r.removed_at), updatedAt: time(r.removed_at), removed: true })
+    return books.map(b => ({ id: b.id, revision: b.revision, sentenceCount: b.sentence_count, title: b.title, author: b.author, tags: b.tags, detailsAt: time(b.details_at), position: b.position, positionAt: time(b.position_at), notes: notes.get(b.id)! }))
+  }
+  syncState(account: string): Promise<SyncBook[]> { return this.db.as(account, q => this.#syncState(q)) }
+  /** Takes over whatever is newer. Two devices reporting together take turns. */
+  async mergeSync(account: string, books: SyncBook[]): Promise<void> {
+    await this.db.as(account, async q => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 4))', [account])
+      const own = new Map((await this.#syncState(q, books.map(b => b.revision))).map(b => [b.revision, b]))
+      for (const incoming of books.map(settled)) {
+        const mine = own.get(incoming.revision); if (!mine) continue
+        const change = newer(mine, incoming), { id } = mine
+        if (change.details) await q.query('UPDATE documents SET title = $2, author = $3, tags = $4, details_at = $5 WHERE id = $1', [id, incoming.title, incoming.author, [...new Set(incoming.tags)].sort(), incoming.detailsAt])
+        if (change.position) await q.query('UPDATE documents SET position = $2, position_at = $3 WHERE id = $1', [id, incoming.position, incoming.positionAt])
+        for (const n of change.notes) {
+          await q.query('DELETE FROM removed_notes WHERE document_id = $1 AND id = $2', [id, n.id])
+          if (n.removed) { await q.query('DELETE FROM annotations WHERE document_id = $1 AND id = $2', [id, n.id]); await q.query('INSERT INTO removed_notes VALUES ($1,$2,$3,$4,$5)', [account, id, n.id, n.kind, n.updatedAt]) }
+          else await q.query('INSERT INTO annotations VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (account_id, id) DO UPDATE SET kind = excluded.kind, sentence = excluded.sentence, end_sentence = excluded.end_sentence, note = excluded.note, updated_at = excluded.updated_at WHERE annotations.document_id = excluded.document_id', [account, id, n.id, n.kind, n.sentence, n.endSentence, n.note, n.createdAt, n.updatedAt])
+        }
+      }
+    })
+  }
 
   // Speech already made
   speechName(account: string, id: string, key: string): string { return `${this.folder(account, id)}speech/${key}.wav` }

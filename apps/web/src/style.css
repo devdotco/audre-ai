@@ -44,3 +44,4 @@ label { display: grid; gap: .3rem; font-weight: 500 } .check { display: flex; al
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 3s !important; transition: none !important } }
 .qr { width: 200px; background: #fff; border-radius: 8px } .qr path { fill: #000 } .codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .4rem } code { overflow-wrap: anywhere }
 .free summary { cursor: pointer; font-weight: 600; padding: .4rem 0 }
+fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem } legend { font-weight: 600; padding: 0; margin-bottom: .3rem }

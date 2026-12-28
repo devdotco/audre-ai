@@ -22,8 +22,9 @@ const Manifest = z.object({
   annotations: z.array(z.object({ id, document_id: id, kind: z.enum(['bookmark', 'highlight']), sentence: index, end_sentence: index, note: z.string(), created_at: z.string() })),
 })
 
-export async function writeBackup(library: Library, path: string): Promise<void> {
-  const out = createWriteStream(path, { mode: 0o600 }), dump = library.dump()
+/** With an id, only that book. That is how a book travels to an account. */
+export async function writeBackup(library: Library, path: string, only?: string): Promise<void> {
+  const out = createWriteStream(path, { mode: 0o600 }), dump = library.dump(only)
   let failure: Error | undefined
   const zip = new Zip((error, chunk, final) => { if (error) failure = error; else { out.write(chunk); if (final) out.end() } })
   const add = async (name: string, data: Uint8Array) => {
@@ -31,8 +32,8 @@ export async function writeBackup(library: Library, path: string): Promise<void>
     if (failure) throw failure
     if (out.writableNeedDrain) await once(out, 'drain')
   }
-  const { remoteProviders: _, ...settings } = library.settings()
-  await add('audre-backup.json', strToU8(JSON.stringify({ format: 'audre-backup', version: 1, createdAt: new Date().toISOString(), settings, ...dump })))
+  const { remoteProviders: _, sync: __, ...settings } = library.settings()
+  await add('audre-backup.json', strToU8(JSON.stringify({ format: 'audre-backup', version: 1, createdAt: new Date().toISOString(), settings: only ? {} : settings, ...dump })))
   const blobs = new Set([...dump.documents.flatMap(d => [String(d['content_hash']), String(d['file_hash'])]), ...dump.assets.map(a => String(a['hash']))])
   for (const h of blobs) await add(`blobs/${h}`, library.readBlob(h))
   zip.end()
@@ -65,6 +66,6 @@ export async function restoreBackup(library: Library, path: string): Promise<{ a
     for (const p of manifest.progress) if (ids.has(p.document_id)) library.setPosition(p.document_id, p.sentence, p.updated_at)
     for (const a of manifest.annotations) if (ids.has(a.document_id)) library.annotate({ id: a.id, documentId: a.document_id, kind: a.kind, sentence: a.sentence, endSentence: a.end_sentence, note: a.note, createdAt: a.created_at })
   })
-  for (const d of fresh) library.update(d.id, { tags: manifest.tags.filter(t => t.document_id === d.id).map(t => t.tag) })
+  for (const d of fresh) library.update(d.id, { tags: manifest.tags.filter(t => t.document_id === d.id).map(t => t.tag) }, '')
   return { added: fresh.length, skipped: manifest.documents.length - fresh.length }
 }

@@ -41,6 +41,11 @@ const MIGRATIONS = [`
   END $$;
 `, `
   ALTER TABLE accounts ADD totp text, ADD totp_pending text, ADD totp_step bigint NOT NULL DEFAULT 0, ADD recovery text[] NOT NULL DEFAULT '{}';
+`, `
+  ALTER TABLE documents ADD details_at timestamptz; ALTER TABLE annotations ADD updated_at timestamptz;
+  CREATE TABLE removed_notes (account_id uuid NOT NULL, document_id uuid NOT NULL, id uuid NOT NULL, kind text NOT NULL, removed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (account_id, document_id, id), FOREIGN KEY (account_id, document_id) REFERENCES documents ON DELETE CASCADE);
+  ALTER TABLE removed_notes ENABLE ROW LEVEL SECURITY; ALTER TABLE removed_notes FORCE ROW LEVEL SECURITY;
+  CREATE POLICY own ON removed_notes USING (account_id = nullif(current_setting('audre.account', true), '')::uuid);
 `]
 
 export type Query = pg.PoolClient

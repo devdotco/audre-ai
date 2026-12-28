@@ -49,6 +49,8 @@ The local library is for one person, in SQLite. `apps/cloud` is the hosted servi
 - **Usage.** Time is held before speech is made, corrected after, and given back on failure. The row's key is the cache key, so the same speech cannot count twice in a month.
 - **Deletion.** A list of files to delete is written in the same transaction that removes the rows. The worker empties the list.
 
+- **Sync.** `packages/library/src/sync.ts` holds one merge that both sides run. The app starts every exchange. A book travels as a one-book backup.
+
 The local app never needs `apps/cloud`, and `apps/cloud` works without `apps/billing`.
 
 ## Phony

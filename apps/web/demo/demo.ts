@@ -28,6 +28,7 @@ async function answer(method: string, url: URL, init: RequestInit): Promise<Resp
     if (area === 'settings') return json(settings)
     if (area === 'session') return json({ signedIn: false, passwordRequired: false })
     if (area === 'exports') return json([])
+    if (area === 'sync') return json(null)
     if (area === 'voices') return id === 'sample' ? audio(`${voice}-sample`, init.signal) : json([{ ...data.voices, ready: true }])
     if (area === 'documents' && !id) return json(books.map(b => b.summary))
     if (book && !part) return json(book)

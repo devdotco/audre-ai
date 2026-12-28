@@ -39,6 +39,10 @@ A second, simpler player would drift from the app. `apps/web/demo` builds the sa
 
 Accounts, usage and the queue share one database, so a job, its cost and its result change together, and there is no Redis to run. The database itself keeps accounts apart, so a forgotten filter returns nothing. It joins by invitation only, because an open door needs email and abuse controls first.
 
+## Sync compares on the person's computer (2026-12-28)
+
+The app fetches what the account has, and answers only about those books. The other way round would tell the service about every book in a library whose owner chose not to share it. Whole books are a separate choice.
+
 ## Very long sentences are read in parts (2026-12-28)
 
 Above 300 characters, a sentence is divided at the pause nearest the middle. One with no pause stays whole. Books already in a library keep their old sentences, so places and notes do not move.

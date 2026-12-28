@@ -15,7 +15,8 @@ import { Library, type RemoteProvider, restoreBackup, writeBackup, type Document
 import { Exporter, exportFile, findFfmpeg, Narrator, pauseAfter, SAMPLE } from '@audre/narration'
 import { MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
 import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider } from '@audre/tts-contract'
-import { Details, ModelChoice, NewAnnotation, NewExport, NewProvider, NewText, NewUrl, Note, openapi, Position, Session, SettingsChange, VoiceQuery } from './openapi.ts'
+import { Details, ModelChoice, NewAnnotation, NewExport, NewProvider, NewSync, NewText, NewUrl, Note, openapi, Position, Session, SettingsChange, SyncInclude, VoiceQuery } from './openapi.ts'
+import { AccountSync, SyncError } from './sync.ts'
 import { access, fail, headers, type AccessOptions, type Status } from './security.ts'
 
 export { isLoopback } from './security.ts'
@@ -30,7 +31,9 @@ export const SOURCE_URL = process.env.AUDRE_SOURCE_URL ?? 'https://github.com/de
 
 export interface AppOptions extends AccessOptions { dataDir: string; modelDir?: string; webDir?: string | undefined; providers?: SpeechProvider[]
   /** Encrypts saved API keys with the system's own key store. Without it they are kept in a private file. */
-  vault?: { seal: (text: string) => string; open: (sealed: string) => string } }
+  vault?: { seal: (text: string) => string; open: (sealed: string) => string }
+  /** For tests: another way to reach the account, and how often. */
+  sync?: { fetch?: (url: string, init?: RequestInit) => Promise<Response>; every?: number } }
 
 class HttpError extends Error { readonly status: Status; readonly code: string; constructor(status: Status, code: string, message: string) { super(message); this.status = status; this.code = code } }
 const missing = (what: string) => new HttpError(404, 'not_found', `${what} was not found.`)
@@ -76,6 +79,7 @@ export function createApp(options: AppOptions) {
   options.providers?.forEach(p => registry.register(p))
   const narrator = new Narrator(library, registry), exporter = new Exporter(library, narrator)
   exporter.resume()
+  const ACCOUNT = 'audre-account', sync = new AccountSync({ library, dataDir: options.dataDir, key: () => secrets[ACCOUNT], ...options.sync }); sync.start()
 
   // Parsed books are kept briefly, so each sentence does not reload the file.
   const open = new Map<string, { document: AudreDocument; sentences: SentenceRef[] }>()
@@ -239,6 +243,20 @@ export function createApp(options: AppOptions) {
   api.delete('/exports/:id', c => { const j = job(c); exporter.cancel(j.id); library.removeExport(j.id); return c.body(null, 204) })
   api.get('/exports/:id/file', c => { const j = job(c); if (j.status !== 'done') throw missing('That file'); const name = c.req.query('part') === 'timings' ? 'timings.json' : j.file!; return file(c, exportFile(library, j, name), MIME[extname(name)] ?? 'application/octet-stream', attachment(name)) })
 
+  api.get('/sync', c => c.json(sync.status()))
+  api.put('/sync', async c => {
+    const b = await body(c, NewSync); let url: string
+    try { url = await AccountSync.check(b.url, b.key, options.sync?.fetch) } catch (e) { return fail(c, 422, 'cannot_connect', e instanceof SyncError ? e.message : 'The account could not be reached.') }
+    await sync.stop(); library.forgetSynced(); secrets[ACCOUNT] = b.key; saveSecrets()
+    library.saveSettings({ sync: { url, include: b.include, consentedAt: new Date().toISOString() } }); sync.start(); return c.json(sync.status())
+  })
+  api.patch('/sync', async c => {
+    const b = await body(c, SyncInclude), current = library.settings().sync; if (!current) throw missing('A connected account')
+    await sync.stop(); library.saveSettings({ sync: { ...current, include: b.include, consentedAt: new Date().toISOString() } }); sync.start(); return c.json(sync.status())
+  })
+  api.post('/sync', async c => { if (!library.settings().sync) throw missing('A connected account'); await sync.now(); return c.json(sync.status()) })
+  api.delete('/sync', async c => { await sync.stop(); library.saveSettings({ sync: null }); library.forgetSynced(); delete secrets[ACCOUNT]; saveSecrets(); return c.body(null, 204) })
+
   api.get('/backup', async c => {
     const dir = mkdtempSync(join(options.dataDir, 'backup-')), path = join(dir, 'b.zip')
     try { await writeBackup(library, path) } catch (e) { rmSync(dir, { recursive: true, force: true }); throw e }
@@ -265,5 +283,5 @@ export function createApp(options: AppOptions) {
       return file(c, send, MIME[extname(send)] ?? 'application/octet-stream', { 'Cache-Control': found && path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' })
     })
   }
-  return { app, library, close: async () => { install?.controller.abort(); await exporter.close(); await kokoro.unload(); library.close(); release() } }
+  return { app, library, close: async () => { install?.controller.abort(); await sync.stop(); await exporter.close(); await kokoro.unload(); library.close(); release() } }
 }

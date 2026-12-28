@@ -31,6 +31,8 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | One person slowing everyone | Turns between people, and limits on waiting work and storage | Partly. Turns and speech limits are tested |
 | A harmful file | Opened in the worker, which has no public address, on a read-only system without privileges | The container settings run in CI. The worker can still reach the database and storage |
 | Private text in logs | Error messages are left out. Only their place is logged | By design |
+| Syncing more than a person agreed to | Off at first. Places-only mode compares on the computer and sends nothing about other books | Yes |
+| A stolen access key | HTTPS only, kept with the API keys, never shown again. It can be ended in the account | Yes |
 | Files left after deletion | Deletion list, written with the row changes | Yes |
 
 ## Known gaps

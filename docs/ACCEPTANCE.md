@@ -67,7 +67,8 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Two-step sign-in | Passed: RFC 6238 examples, reuse, recovery codes and reset. The QR code was read by a decoder, **not by a phone** |
 | Docker | Passed in CI on x64: all three containers, joining, speech, an M4B and deletion |
 | Cost | Real-time factor through the whole service: 0.17 on an M4, 0.34 on a shared GitHub runner. **Not measured on the server that would run it** |
-| Email, sync with the local app | **Not built** |
+| Sync with the local app | Passed: two app libraries and an account disagreeing, notes deleted, books deleted, keys ended, and a check that nothing about unshared books is sent. Also in real browsers. **Only on one computer,** so two clocks have not been tried |
+| Email | **Not built** |
 
 ## Free books
 

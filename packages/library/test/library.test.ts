@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import type { RawDocument } from '@audre/document-format'
-import { Library, restoreBackup, writeBackup } from '../src/index.ts'
+import { Library, restoreBackup, writeBackup, newer, settled, type SyncBook } from '../src/index.ts'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'audre-lib-'))
 const raw = (text = 'One. Two.'): RawDocument => ({ title: 'B', author: 'A', sections: [{ title: 'S', blocks: [{ kind: 'paragraph', text }] }], assets: [{ name: 'image-1.png', mime: 'image/png', data: new Uint8Array([1, 2]) }], cover: { name: 'cover.png', mime: 'image/png', data: new Uint8Array([3]) } })
@@ -60,4 +60,12 @@ test('backup and restore: portable, repeatable, no keys, damage detected', async
 test('paths are never built from untrusted names', () => {
   const lib = new Library(dir())
   expect(() => lib.blobPath('../../etc/passwd')).toThrow(); expect(() => lib.audioPath('../x')).toThrow()
+})
+
+test('the newest change wins, whatever order copies report in, and a fast clock gains nothing', () => {
+  const book = (over: Partial<SyncBook> = {}): SyncBook => ({ id: '11111111-1111-4111-8111-111111111111', revision: 'a'.repeat(64), sentenceCount: 10, title: 'T', author: '', tags: [], detailsAt: '', position: 0, positionAt: '', notes: [], ...over })
+  const early = '2026-01-01T00:00:00.000Z', late = '2026-01-02T00:00:00.000Z', note = { id: '22222222-2222-4222-8222-222222222222', kind: 'bookmark' as const, sentence: 1, endSentence: 1, note: 'x', createdAt: early, updatedAt: early, removed: false }
+  expect(newer(book({ detailsAt: early }), book({ title: 'Never edited' })).details).toBe(false); expect(newer(book(), book({ positionAt: early, position: 4 })).position).toBe(true); expect(newer(book({ positionAt: late }), book({ positionAt: early, position: 4 })).position).toBe(false)
+  expect(newer(book(), book({ positionAt: late, position: 99 })).position).toBe(false); expect(newer(book(), book({ notes: [{ ...note, endSentence: 99 }] })).notes).toEqual([]); expect(newer(book({ notes: [{ ...note, updatedAt: late, removed: true }] }), book({ notes: [note] })).notes).toEqual([])
+  expect(settled(book({ positionAt: '2099-01-01T00:00:00.000Z' })).positionAt <= new Date().toISOString()).toBe(true)
 })

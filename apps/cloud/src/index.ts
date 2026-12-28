@@ -8,7 +8,7 @@ import { getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ALL_VOICES } from '@audre/kokoro'
-import type { DocumentSummary } from '@audre/library'
+import { SyncBooks, type DocumentSummary } from '@audre/library'
 import { pauseAfter, spokenText } from '@audre/narration'
 import { decodeWav, encodeWav } from '@audre/tts-contract'
 import { Details, NewAnnotation, NewExport, NewText, NewUrl, Note, Position, SettingsChange, VoiceQuery } from '@audre/server/openapi'
@@ -150,7 +150,10 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.delete('/exports/:id', async c => { const j = await exported(c); await jobs.remove(me(c), j.id, exportFolder(store, j)); return c.body(null, 204) })
   api.get('/exports/:id/file', async c => { const j = await exported(c); if (j.status !== 'done') throw new CloudError(404, 'not_found', 'That file is not ready.'); const timings = c.req.query('part') === 'timings'; return download(c, `${exportFolder(store, j)}${timings ? 'timings' : 'audio'}`, timings ? 'timings.json' : j.result.file) })
 
-  api.get('/backup', async c => { const job = await jobs.add(me(c), 'backup', {}, { same: 'backup', before: async id => { await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING", [`a/${me(c)}/in/${id}`]) } }); await jobs.wait(me(c), job.id, { seconds: 600, signal: c.req.raw.signal }); return download(c, `a/${me(c)}/in/${job.id}`, `audre-backup-${new Date().toISOString().slice(0, 10)}.zip`) })
+  api.get('/sync', async c => c.json({ books: await store.syncState(me(c)) }))
+  api.post('/sync', big, async c => { await store.mergeSync(me(c), (await body(c, SyncBooks)).books); return c.body(null, 204) })
+
+  api.get('/backup', async c => { const only = c.req.query('book'), book = only ? (await store.get(me(c), only)).id : undefined, job = await jobs.add(me(c), 'backup', book ? { book } : {}, { same: `backup ${book ?? ''}`, before: async id => { await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING", [`a/${me(c)}/in/${id}`]) } }); await jobs.wait(me(c), job.id, { seconds: 600, signal: c.req.raw.signal }); return download(c, `a/${me(c)}/in/${job.id}`, `audre-backup-${new Date().toISOString().slice(0, 10)}.zip`) })
   api.post('/restore', big, async c => c.json((await jobs.wait(me(c), (await withFile(c, 'restore', {}, new Uint8Array(await c.req.arrayBuffer()))).id, { seconds: 600 })).result))
   api.all('*', () => { throw new CloudError(404, 'not_found', 'There is nothing at this address.') })
   app.route('/api/v1', api)

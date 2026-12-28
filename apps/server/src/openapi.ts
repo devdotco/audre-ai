@@ -8,8 +8,11 @@ export const Session = z.object({ password: z.string().max(1000) })
 export const ModelChoice = z.object({ variant: z.enum(['standard', 'high']) })
 export const VoiceQuery = z.object({ provider: z.string().max(60), voice: z.string().max(100), rate: z.coerce.number().min(0.5).max(2).default(1) })
 // Remote providers change only through /providers, which requires consent.
-export const SettingsChange = Settings.omit({ remoteProviders: true, modelVariant: true }).partial().strict()
+export const SettingsChange = Settings.omit({ remoteProviders: true, modelVariant: true, sync: true }).partial().strict()
 export const NewProvider = RemoteProvider.omit({ consentedAt: true }).extend({ apiKey: z.string().max(500).optional(), consent: z.literal(true, 'You must agree that text will be sent to this service.') })
+export const NewSync = z.object({ url: z.url({ protocol: /^https?$/ }).max(500), key: z.string().trim().min(1).max(200), include: z.enum(['places', 'books']), consent: z.literal(true, 'You must agree to what will be sent.') })
+export const SyncInclude = z.object({ include: z.enum(['places', 'books']), consent: z.literal(true, 'You must agree to what will be sent.') })
+const SyncStatus = z.object({ url: z.string(), include: z.enum(['places', 'books']), busy: z.boolean(), lastAt: z.string().nullable(), error: z.string().nullable(), moving: z.string().nullable() }).nullable()
 export const NewUrl = z.object({ url: z.string().max(2000) })
 export const NewText = z.object({ title: z.string().trim().max(200).default(''), text: z.string().min(1).max(20e6) })
 export const Details = z.object({ title: z.string().trim().min(1).max(300), author: z.string().trim().max(300), tags: z.array(z.string().trim().min(1).max(50)).max(30) }).partial().strict()
@@ -67,6 +70,11 @@ export const ROUTES: Record<string, Route> = {
   'POST /exports/:id/retry': { summary: 'Start a stopped export again. Finished sentences are kept', status: 204 },
   'DELETE /exports/:id': { summary: 'Delete an export and its file', status: 204 },
   'GET /exports/:id/file': { summary: 'The finished audiobook, or its sentence times', query: z.object({ part: z.literal('timings').optional() }), gives: FILE },
+  'GET /sync': { summary: 'The connected account, or null', gives: SyncStatus },
+  'PUT /sync': { summary: 'Connect a hosted account with its access key. Consent is required', body: NewSync, gives: SyncStatus },
+  'PATCH /sync': { summary: 'Change whether whole books are included', body: SyncInclude, gives: SyncStatus },
+  'POST /sync': { summary: 'Sync now, and wait for it', gives: SyncStatus },
+  'DELETE /sync': { summary: 'Disconnect. Nothing is deleted on either side', status: 204 },
   'GET /backup': { summary: 'Download the library as one file', gives: 'application/zip' },
   'POST /restore': { summary: 'Add the books from a backup', upload: 'application/zip', gives: z.object({ added: z.number(), skipped: z.number() }) },
 }

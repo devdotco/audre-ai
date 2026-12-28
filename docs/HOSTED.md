@@ -75,6 +75,18 @@ One worker makes speech for one listener at a time. Start more on other machines
 - Deleting a book or an account removes its rows at once and its files within seconds, once a worker is running. Backups are the exception.
 - People can take their library with them. A backup opens in the local app.
 
+## Syncing with the app
+
+A person makes an access key in their account, and enters it in the app under Settings, Sync. They choose one of these:
+
+| Choice | What is sent |
+|---|---|
+| Neither (the start) | Nothing |
+| Places and notes | Places, notes, titles, authors and tags, only for books that are in both. A book the account lacks is never mentioned |
+| Whole books too | Those, and every book in both directions |
+
+It runs every minute while the app is open. For each place, note and title, the newest change wins. Deleting a note deletes it everywhere. Deleting a book deletes it only where it was done, and sync does not bring it back. To get it back, add it again or reconnect. Audio is never sent.
+
 ## Not built
 
-Email, open sign-up, an admin page, syncing the local app with an account, and team accounts.
+Email, open sign-up, an admin page, and team accounts.
