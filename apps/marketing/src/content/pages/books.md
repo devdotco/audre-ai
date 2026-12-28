@@ -4,7 +4,7 @@ heading: Where to find free books
 description: Thousands of good books are free of copyright and free to download. These are the places we would look first.
 group: resources
 ---
-Audre does not have a catalog of its own yet. All of these work well with it. Choose the EPUB version where there is one.
+The **Add** window in Audre offers eight classics from Project Gutenberg, ready to hear in two clicks. For everything else, these places work well with it. Choose the EPUB version where there is one.
 
 ## Books to download
 

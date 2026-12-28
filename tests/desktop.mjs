@@ -31,4 +31,4 @@ try {
   ;({ app, page } = await launch()); await page.getByRole('link', { name: /Test & Book/ }).click(); await page.locator('.play').click()
   const child = app.process(), gone = new Promise(r => child.once('exit', r)); child.kill('SIGTERM')
   assert.equal(await Promise.race([gone.then(() => 'quit'), new Promise(r => setTimeout(() => r('hung'), 12_000))]), 'quit'); console.log('ok  quits while speaking')
-} finally { clearTimeout(step); rmSync(data, { recursive: true, force: true }) }
+} finally { clearTimeout(step); rmSync(data, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }) }

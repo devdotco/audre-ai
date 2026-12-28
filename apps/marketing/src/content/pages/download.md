@@ -11,8 +11,8 @@ group: product
 | | State |
 |---|---|
 | Mac app, Apple silicon | Works. Waiting for Apple signing before we publish it |
-| Windows app | Not built yet |
-| Linux app | Not built yet |
+| Windows app | Builds and passes an automatic test. No download yet |
+| Linux app | Builds and passes an automatic test. No download yet |
 | Docker | Works on ordinary servers (x64). Not tested on ARM |
 | From source | Works on Mac, Windows and Linux with Node.js 24 |
 | iPhone and Android | [Not started](/mobile) |

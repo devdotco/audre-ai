@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, message, request, type DocumentSummary, type Imported, type Settings, type Status } from './api.ts'
+import { bookAddress, FREE_BOOKS, firstSentence, type FreeBook } from './catalog.ts'
+import { api, message, request, type AudreDocument, type DocumentSummary, type Imported, type Settings, type Status } from './api.ts'
 import { CHARACTERS_PER_SECOND } from './player.ts'
 import { Dialog, duration, Icon, Mark, megabytes } from './ui.tsx'
 
@@ -69,14 +70,25 @@ export function LibraryView({ status, refresh }: Shared) {
 }
 
 function AddDialog({ hosted, onClose, onFiles }: { hosted: boolean; onClose: () => void; onFiles: (f: File[]) => void }) {
-  const picker = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const picker = useRef<HTMLInputElement>(null), [busy, setBusy] = useState<boolean | number>(false), [error, setError] = useState('')
   const submit = (path: string, body: object) => { setBusy(true); setError(''); api.post<Imported>(path, body).then(r => { location.hash = `#/book/${r.document.id}` }, e => { setError(message(e)); setBusy(false) }) }
+  const get = (b: FreeBook) => {
+    setBusy(b.gutenberg); setError('')
+    ;(async () => {
+      const { document: { id }, existing } = await api.post<Imported>('/documents/url', { url: bookAddress(b) })
+      // Skip the license at the front, unless this person has already begun the book.
+      if (!existing) { const { document } = await api.get<{ document: AudreDocument }>(`/documents/${id}`), sentence = firstSentence(document.sections, b.start); if (sentence) await api.put(`/documents/${id}/position`, { sentence }) }
+      location.hash = `#/book/${id}`
+    })().catch(e => { setError(message(e)); setBusy(false) })
+  }
   return <Dialog title="Add something to read" onClose={onClose}>
     {hosted && <p className="muted">What you add is sent to your Audre account, which opens it and reads it aloud. Only add what you may use this way.</p>}
     <button className="drop" onClick={() => picker.current!.click()}><strong>Choose files</strong><span>EPUB, PDF, DOCX, Markdown, HTML or text</span></button>
     <input ref={picker} type="file" hidden multiple accept=".epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml" onChange={e => { if (e.target.files?.length) onFiles([...e.target.files]) }} />
-    <form onSubmit={e => { e.preventDefault(); submit('/documents/url', { url: String(new FormData(e.currentTarget).get('url')) }) }}><label>Web address<div className="join"><input name="url" type="url" required placeholder="https://" /><button disabled={busy}>Fetch</button></div></label><small className="muted">Audre contacts that website to get the page.</small></form>
-    <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget); submit('/documents/text', { title: d.get('title'), text: d.get('text') }) }}><label>Paste text<textarea name="text" rows={4} required /></label><div className="join"><input name="title" aria-label="Title (optional)" placeholder="Title (optional)" /><button disabled={busy}>Add text</button></div></form>
+    <form onSubmit={e => { e.preventDefault(); submit('/documents/url', { url: String(new FormData(e.currentTarget).get('url')) }) }}><label>Web address<div className="join"><input name="url" type="url" required placeholder="https://" /><button disabled={!!busy}>Fetch</button></div></label><small className="muted">Audre contacts that website to get the page.</small></form>
+    <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget); submit('/documents/text', { title: d.get('title'), text: d.get('text') }) }}><label>Paste text<textarea name="text" rows={4} required /></label><div className="join"><input name="title" aria-label="Title (optional)" placeholder="Title (optional)" /><button disabled={!!busy}>Add text</button></div></form>
+    {!hosted && <details className="free"><summary>Or start with a free classic</summary><ul className="jobs">{FREE_BOOKS.map(b => <li key={b.gutenberg}><div><strong>{b.title}</strong> <span className="muted">{b.author}, {b.published} · about {duration(b.hours * 3600)}</span></div><button disabled={!!busy} aria-label={`Get ${b.title}`} onClick={() => get(b)}>{busy === b.gutenberg ? 'Getting…' : 'Get'}</button></li>)}</ul>
+      <small className="muted">From <a href="https://www.gutenberg.org" target="_blank" rel="noreferrer">Project Gutenberg</a>, which your computer contacts to get the book. These are in the public domain in the United States. If you live elsewhere, check your country’s rules.</small></details>}
     {error && <p className="error" role="alert">{error}</p>}
   </Dialog>
 }

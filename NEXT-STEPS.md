@@ -43,7 +43,7 @@ Settle the eSpeak NG question first. Then benchmark ONNX Runtime on real phones.
 
 ## Phase 4: site and API
 
-The site is built, and has a private preview at audre.dev.co. The API description, MCP server and client library are done. Publishing the client on npm needs the owner's approval. Still to do: a small cleared catalog. Articles are files in the repository. Move them to Payload if people who do not use Git need to edit them.
+The site is built, and has a private preview at audre.dev.co. The API description, MCP server and client library are done. Publishing the client on npm needs the owner's approval. The app offers eight free classics. Have counsel read `docs/CATALOG.md`. Articles are files in the repository. Move them to Payload if people who do not use Git need to edit them.
 
 ## Later
 

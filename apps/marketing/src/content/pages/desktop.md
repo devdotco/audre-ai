@@ -9,8 +9,8 @@ group: product
 | System | State |
 |---|---|
 | Mac with Apple silicon | Built and tested. Not signed yet, so there is no public download |
-| Windows 10 and 11 | The core passes its tests. The app has not been built |
-| Linux | The core and the browser version pass their tests. The app has not been built |
+| Windows | Built, and passes an automatic test on Windows Server. Not tried by a person, so there is no download yet |
+| Linux | Built, and passes the same test on Ubuntu. Not tried by a person, so there is no download yet |
 | Mac with an Intel chip | Not possible at present. The software that runs the voice no longer supports it |
 
 A public Mac download needs a certificate from Apple, so that your computer can check who made the app. Windows has its own version of this. We would rather wait for both than ask you to click through a security warning.

@@ -12,7 +12,7 @@ for (const theme of ['light', 'dark'] as const) for (const width of [1200, 390])
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits the screen`).toBe(true)
   }
   await page.goto('/'); await page.getByRole('heading', { name: 'Library' }).waitFor(); await check('library')
-  await page.getByRole('button', { name: 'Add', exact: true }).click(); await check('add'); await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByText('Or start with a free classic').click(); await check('add'); await page.keyboard.press('Escape')
   await page.goto('/#/settings'); await page.getByRole('heading', { name: 'Settings' }).waitFor(); await page.getByRole('button', { name: 'Connect a service' }).click(); await check('settings')
   await page.goto(`/#/book/${id}`); await page.locator('.current').waitFor(); await check('reader')
   for (const [button, name] of [['Contents', 'contents'], ['Bookmarks and notes', 'notes'], ['Text and display', 'display'], ['Export audio', 'export'], ['Sleep timer', 'sleep']] as const) { await page.getByRole('button', { name: button }).click(); await page.locator('dialog[open]').waitFor(); await check(name); await page.keyboard.press('Escape'); await page.locator('dialog[open]').waitFor({ state: 'detached' }) }

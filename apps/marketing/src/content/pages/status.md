@@ -14,6 +14,7 @@ group: resources
 | Audiobook export | All of *Alice’s Adventures in Wonderland*: 2 hours 13 minutes, with 12 chapter marks and no long silences |
 | Nothing skipped or repeated | Five minutes written down by a separate program and compared |
 | The Mac app | Tested on Apple silicon, unsigned |
+| The Windows and Linux apps | Built and used by an automatic test: open, listen, quit and resume. Not tried by a person |
 | MCP server | Automatic tests, and one session with Claude Code |
 | Docker | Built and started on x64 for every change |
 | Accessibility | Automatic WCAG 2.2 AA checks, light and dark, wide and narrow |
@@ -27,7 +28,7 @@ group: resources
 
 ## Not built
 
-- Ready-made downloads for Windows and Linux
+- Ready-made downloads for Windows and Linux. The apps build and pass their tests
 - A signed Mac download
 - Phone apps
 - The cloud service, and syncing
@@ -35,7 +36,7 @@ group: resources
 - Languages other than English
 - Marking single words as they are spoken
 - RSS feeds and OPDS catalogs
-- A catalog of books
+- A large catalog of books. The app offers eight classics
 
 ## Service status
 

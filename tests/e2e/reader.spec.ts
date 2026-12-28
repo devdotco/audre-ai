@@ -60,3 +60,11 @@ test('web import fails clearly when offline, and private addresses are refused',
   await page.goto('/'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByLabel('Web address').fill('http://192.168.1.1/'); await page.getByRole('button', { name: 'Fetch' }).click(); await expect(page.getByRole('alert')).toContainText('private network')
   if (process.platform === 'darwin') { await page.getByLabel('Web address').fill('http://1.1.1.1/'); await page.getByRole('button', { name: 'Fetch' }).click(); await expect(page.getByRole('alert')).toContainText('could not be reached') }
 })
+
+test('a free classic opens at its first chapter, not at the license', async ({ page, request }) => {
+  // This server has no internet. The page asks for the real address, and a small stand-in is added instead.
+  let asked = ''
+  await page.route('**/api/v1/documents/url', async route => { asked = route.request().postDataJSON().url; const r = await request.post('/api/v1/documents?name=classic.md', { data: Buffer.from('# License\n\nRead this first. It is long.\n\n# STORY OF THE DOOR\n\nThe lawyer was a quiet man. He said little.\n') }); await route.fulfill({ status: r.status(), body: await r.body(), contentType: 'application/json' }) })
+  await page.goto('/'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByText('Or start with a free classic').click(); await page.getByRole('button', { name: /^Get The Strange Case/ }).click()
+  await expect(page.locator('.current')).toHaveText(/STORY OF THE DOOR/); expect(asked).toBe('https://www.gutenberg.org/ebooks/43.epub3.images')
+})

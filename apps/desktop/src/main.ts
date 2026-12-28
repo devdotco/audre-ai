@@ -31,7 +31,7 @@ function open(): void {
     // Audio must keep going while the window is hidden.
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } })
   window.once('ready-to-show', () => window?.show()); window.on('closed', () => { window = undefined })
-  window.webContents.setWindowOpenHandler(({ url }) => { if (url === SOURCE_URL) void shell.openExternal(url); return { action: 'deny' } })
+  window.webContents.setWindowOpenHandler(({ url }) => { if (url === SOURCE_URL || url === 'https://www.gutenberg.org/') void shell.openExternal(url); return { action: 'deny' } })
   window.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(`${origin}/`)) e.preventDefault() })
   void window.loadURL(origin)
 }
