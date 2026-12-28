@@ -10,3 +10,6 @@ release/
 spike/
 test-results/
 playwright-report/
+apps/marketing/.next/
+apps/marketing/out/
+apps/marketing/next-env.d.ts

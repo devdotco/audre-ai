@@ -22,11 +22,14 @@
     "audre": "node apps/cli/src/main.ts",
     "dev": "pnpm --filter @audre/web dev",
     "build": "node apps/web/build.mjs",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p apps/marketing",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "licenses:check": "node scripts/licenses.mjs",
-    "check": "tsc && vitest run && node apps/web/build.mjs && node scripts/licenses.mjs",
-    "build:desktop": "node apps/desktop/build.mjs"
-  }
+    "check": "tsc && tsc -p apps/marketing && vitest run && node apps/web/build.mjs && node scripts/licenses.mjs",
+    "build:desktop": "node apps/desktop/build.mjs",
+    "build:site": "cd apps/marketing && node node_modules/next/dist/bin/next build",
+    "test:site": "playwright test -c playwright.site.config.ts"
+  },
+  "author": "Nead, LLC"
 }

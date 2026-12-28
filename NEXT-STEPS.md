@@ -3,10 +3,22 @@
 ## Owner decisions
 
 1. **Listen first.** Run `pnpm start` and hear a chapter. No person has judged the voice yet.
-2. Name the legal holder of copyright in Audre's own code, and confirm AGPL-3.0-only with counsel. Users' content is settled: Audre claims no rights in it.
+2. Confirm AGPL-3.0-only with counsel. Nead, LLC holds copyright in Audre's own code. Users' content is settled: Audre claims no rights in it.
 3. Make `github.com/devdotco/audre-ai` public when ready. It is private, so the app's source link does not work for others yet.
 4. Signing certificates for Apple and Windows.
 5. Whether iOS matters enough to replace eSpeak NG. See `docs/LICENSE-AUDIT.md`.
+
+6. **Read the legal pages with counsel:** `/privacy`, `/terms` and `/copyright` in `apps/marketing/src/content/pages`.
+7. **A contact address.** Set `email` in `apps/marketing/src/site.ts`. The contact page says there is none until then.
+8. **Prices.** $7.99 and $14.99 in `apps/billing/src/plans.ts` are ideas. Live prices cannot be created until `approved` is true.
+
+## To launch the website
+
+1. Make the repository public and set `sourcePublic` in `apps/marketing/src/site.ts`
+2. Do owner decisions 6 and 7
+3. Check the competitor figures again. They were read on 2026-12-28
+4. Build with `AUDRE_SITE_LIVE=1`. Any other build tells search engines to stay away
+5. Point audre.ai, now a parked page at GoDaddy, to the server
 
 ## To finish Phase 1
 
@@ -18,7 +30,7 @@
 
 ## Phase 2: hosted reader
 
-Run `audre bench` on a Hetzner CPU server before choosing between hosting Kokoro and buying it. Then: PostgreSQL storage with tenant tests, durable jobs, private R2, accounts, a character ledger with idempotency, and Stripe in test mode.
+Run `audre bench` on a Hetzner CPU server before choosing between hosting Kokoro and buying it. Then: PostgreSQL storage with tenant tests, durable jobs, private R2, accounts, and a character ledger with idempotency. Billing is written, but has only run against a stand-in for Stripe. See `docs/BILLING.md`.
 
 ## Phase 3: mobile
 
@@ -26,7 +38,7 @@ Settle the eSpeak NG question first. Then benchmark ONNX Runtime on real phones.
 
 ## Phase 4: site and API
 
-Next.js site at audre.ai, OpenAPI, an MCP server and a small cleared catalog. Prices need confirming, and competitor pages need sources.
+The site is built and not published. Still to do: OpenAPI, an MCP server, a client library and a small cleared catalog. Articles are files in the repository. Move them to Payload if people who do not use Git need to edit them.
 
 ## Later
 

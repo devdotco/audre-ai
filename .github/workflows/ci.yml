@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: corepack enable && pnpm install --frozen-lockfile
-      - run: pnpm typecheck
+      - run: pnpm exec tsc
       - run: pnpm test
       - run: pnpm build
   browser:
@@ -32,6 +32,23 @@ jobs:
         env: { AUDRE_MODEL_DIR: .data/ci/models/kokoro-v1.0 }
       - run: pnpm licenses:check && git diff --exit-code THIRD-PARTY-NOTICES.md
       - run: pnpm audit --prod --audit-level high
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm exec tsc -p apps/marketing
+      - run: pnpm build:site
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:site
+      - run: docker build -f apps/marketing/Dockerfile -t audre-site . && docker run -d -p 8080:8080 audre-site && sleep 3
+      - run: |
+          curl -fsS http://localhost:8080/pdf-to-audio | grep -q 'Turn a PDF into audio'
+          curl -fsSI http://localhost:8080/ | grep -qi 'content-security-policy'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/nothing-here)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Range: bytes=0-99' http://localhost:8080/samples/af_heart.mp3)" = 206
   docker:
     runs-on: ubuntu-latest
     steps:

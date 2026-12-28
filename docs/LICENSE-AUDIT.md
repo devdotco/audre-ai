@@ -6,7 +6,7 @@ Checked on 2026-12-28. This is an engineering review, not legal advice.
 
 | Component | License | Notes |
 |---|---|---|
-| Audre | AGPL-3.0-only | Copyright owner to be confirmed |
+| Audre | AGPL-3.0-only | Copyright (C) 2026 Nead, LLC, named by the owner on 2026-12-28 |
 | Kokoro-82M weights and voices | Apache-2.0, from the model card | Downloaded, not included. The card lists CC BY training audio, which the notices credit |
 | ONNX conversion | Apache-2.0 | Revision `1939ad2a` |
 | `phonemizer` 1.2.1 | Labelled Apache-2.0 | **Contains eSpeak NG, GPL-3.0-or-later** |
@@ -21,7 +21,7 @@ Checked on 2026-12-28. This is an engineering review, not legal advice.
 
 ## For counsel
 
-- AGPL-3.0-only, and the legal name that holds copyright in Audre's own code. This is separate from users' content, which Audre claims no rights in. The AGPL is granted by a copyright holder, so the code needs one
+- AGPL-3.0-only, with Nead, LLC as the holder for Audre's own code. This is separate from users' content, which Audre claims no rights in
 - Whether the wording on users' content and responsibility is enough
 - Apple and Google store terms with AGPL and GPL code
 - Whether separate billing services are independent works

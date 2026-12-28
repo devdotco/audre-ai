@@ -1,0 +1,23 @@
+{
+  "name": "@audre/marketing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The audre.ai website",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 4750",
+    "build": "next build",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "marked": "^18.4.4",
+    "next": "16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0"
+  }
+}

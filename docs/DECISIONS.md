@@ -18,3 +18,11 @@ All dated 2026-12-28.
 | FFmpeg found, never bundled | See LICENSE-AUDIT. |
 | One audio element, no Web Audio | Keeps playing in the background and keeps pitch at other speeds. |
 | Remote providers count characters before sending | A crash can overcount, but can never overspend. |
+
+## Billing is separate, and asks Stripe instead of waiting (2026-12-28)
+
+The Nead, LLC Stripe account is shared with other products and has no free webhook slot. The billing service reads recent events every minute, so it needs none. A webhook also works if a slot opens. Everything is tagged `app=audre`, and anything without the tag is ignored.
+
+## The website is static files (2026-12-28)
+
+No server code means nothing to attack and nowhere for visitor data to go. Payload was preferred in the brief, but nobody edits the site outside Git yet.

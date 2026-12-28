@@ -28,4 +28,18 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Clean install on another computer | **Not done** |
 | Voice quality | **No person has listened.** All checks so far were by machine |
 
-## Phases 2 to 5: not started
+## Website: built, not published
+
+| Gate | State |
+|---|---|
+| Accessibility | Automated WCAG 2.2 AA checks pass on every page: light and dark at 1280 px, light at 360 px. No screen reader test |
+| Links, titles, addresses | Every internal link and anchor resolves. Titles and descriptions are unique |
+| No tracking | Tests fail if a page asks for anything from another site |
+| Sample player | Plays, follows sentences, changes voice in place |
+| Live server, search and speed | **Not tested.** The site has not been deployed |
+
+## Billing: written, never connected to Stripe
+
+17 tests run the real Stripe library against a local stand-in. **No request has been sent to Stripe,** in test or live mode.
+
+## Phases 2, 3, 5 and the rest of 4: not started

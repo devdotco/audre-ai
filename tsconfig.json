@@ -6,5 +6,5 @@
     "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "allowImportingTsExtensions": true,
     "noEmit": true, "skipLibCheck": true, "resolveJsonModule": true
   },
-  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test", "scripts"]
+  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test", "scripts"], "exclude": ["apps/marketing"]
 }

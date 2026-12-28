@@ -1,0 +1,42 @@
+---
+title: What works today
+heading: What works today
+description: Audre is version 0.1.0. This list separates what has been tested from what has not. Last checked on December 28, 2026.
+group: resources
+---
+## Tested and working
+
+| | How it was checked |
+|---|---|
+| Opening EPUB, PDF, Word, HTML, Markdown and text | Automatic tests on Mac, Windows and Linux |
+| Listening, resuming, notes and search | Browser tests with the real voice, on Mac and Linux |
+| Reading with no internet | Tests on a Mac with outgoing traffic blocked |
+| Audiobook export | Two chapters, 21 minutes, with correct chapter marks |
+| Nothing skipped or repeated | Five minutes written down by a separate program and compared |
+| The Mac app | Tested on Apple silicon, unsigned |
+| Docker | Built and started on x64 for every change |
+| Accessibility | Automatic WCAG 2.2 AA checks, light and dark, wide and narrow |
+
+## Works, but not proven
+
+- **A whole long book.** It has not been narrated and heard from start to finish.
+- **Voice quality.** So far it has been checked by machines, not by a panel of listeners.
+- **Screen readers.** Nobody has tested Audre with VoiceOver or NVDA yet.
+- **Docker on ARM,** such as a Raspberry Pi.
+
+## Not built
+
+- Ready-made downloads for Windows and Linux
+- A signed Mac download
+- Phone apps
+- The cloud service, and syncing
+- Reading scanned pages
+- Languages other than English
+- Marking single words as they are spoken
+- RSS feeds and OPDS catalogs
+- An MCP server
+- A catalog of books
+
+## Service status
+
+Audre runs on your computer, so there is no service of ours that could be down. Downloading the voice depends on Hugging Face, which has [its own status page](https://status.huggingface.co).

@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { createHash, timingSafeEqual } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import type Stripe from 'stripe'
+import { z } from 'zod'
+import { lookupKey, planFor, PLANS } from './plans.ts'
+import { BillingError, portal, TAG, type Config } from './stripe.ts'
+
+export * from './plans.ts'
+export * from './stripe.ts'
+
+/** How long someone keeps their plan after a failed payment, while Stripe tries again. */
+export const GRACE_DAYS = 7
+export const EVENTS = ['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'customer.subscription.paused', 'customer.subscription.resumed'] as const
+/** Reread this much on every check, in case Stripe listed an event late. */
+const OVERLAP = 3600, DAY = 86400
+export interface Entitlement { plan: string | null; hours: number; storageGigabytes: number; status: string; endsAt: string | null; renews: boolean }
+
+export class Billing {
+  private db: DatabaseSync; private stripe: Stripe; private config: Config; private now: () => number
+  constructor(stripe: Stripe, config: Config, now = () => Math.floor(Date.now() / 1000)) {
+    this.stripe = stripe; this.config = config; this.now = now
+    if (config.dataDir !== ':memory:') mkdirSync(config.dataDir, { recursive: true, mode: 0o700 })
+    this.db = new DatabaseSync(config.dataDir === ':memory:' ? ':memory:' : join(config.dataDir, 'billing.db'))
+    this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;
+      CREATE TABLE IF NOT EXISTS customers (account TEXT PRIMARY KEY, customer TEXT NOT NULL UNIQUE);
+      CREATE TABLE IF NOT EXISTS subscriptions (id TEXT PRIMARY KEY, account TEXT NOT NULL, plan TEXT, status TEXT NOT NULL, period_end INTEGER NOT NULL, renews INTEGER NOT NULL, past_due_since INTEGER, created INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS subscriptions_account ON subscriptions (account);
+      CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, created INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value INTEGER NOT NULL);`)
+  }
+  close(): void { this.db.close() }
+
+  entitlement(account: string): Entitlement {
+    const rows = this.db.prepare('SELECT * FROM subscriptions WHERE account = ? ORDER BY created DESC').all(account) as { plan: string | null; status: string; period_end: number; renews: number; past_due_since: number | null }[]
+    const good = rows.filter(r => r.status === 'active' || r.status === 'trialing' || (r.status === 'past_due' && this.now() < (r.past_due_since ?? 0) + GRACE_DAYS * DAY))
+    // With two subscriptions, the larger plan counts.
+    const best = good.map(row => ({ row, plan: PLANS.find(p => p.id === row.plan) })).filter(x => x.plan).sort((a, b) => b.plan!.hours - a.plan!.hours)[0]
+    if (!best) return { plan: null, hours: 0, storageGigabytes: 0, status: rows[0]?.status ?? 'none', endsAt: null, renews: false }
+    const { row, plan } = best
+    return { plan: plan!.id, hours: plan!.hours, storageGigabytes: plan!.storageGigabytes, status: row.status, endsAt: new Date(row.period_end * 1000).toISOString(), renews: !!row.renews }
+  }
+
+  async checkout(account: string, email: string, planId: string): Promise<string> {
+    if (!this.config.open) throw new BillingError(503, 'Audre Cloud is not on sale yet.')
+    const plan = PLANS.find(p => p.id === planId)
+    if (!plan) throw new BillingError(404, 'There is no such plan.')
+    if (this.config.live && !plan.approved) throw new BillingError(503, 'This plan is not on sale yet.')
+    const customer = await this.customer(account, email)
+    // Asked of Stripe, not of our copy, so two quick clicks cannot buy two plans.
+    for await (const s of this.stripe.subscriptions.list({ customer, limit: 100 })) if (!['canceled', 'incomplete_expired'].includes(s.status)) throw new BillingError(409, 'This account already has a plan. Change it in the billing portal.')
+    for await (const s of this.stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 })) await this.stripe.checkout.sessions.expire(s.id)
+    const price = (await this.stripe.prices.list({ lookup_keys: [lookupKey(plan)], active: true })).data[0]
+    if (!price || price.metadata.app !== TAG.app || price.unit_amount !== plan.cents) throw new BillingError(503, 'This plan is not set up in Stripe.')
+    const metadata = { ...TAG, account }
+    const session = await this.stripe.checkout.sessions.create({ mode: 'subscription', customer, client_reference_id: account, line_items: [{ price: price.id, quantity: 1 }], metadata, subscription_data: { metadata, description: `${plan.name}, from Nead, LLC` },
+      branding_settings: { display_name: 'Audre.ai' }, success_url: `${this.config.returnUrl}?checkout=done`, cancel_url: this.config.returnUrl })
+    if (!session.url) throw new Error('Stripe returned no checkout address.')
+    return session.url
+  }
+  async portal(account: string): Promise<string> {
+    const row = this.db.prepare('SELECT customer FROM customers WHERE account = ?').get(account) as { customer: string } | undefined
+    if (!row) throw new BillingError(404, 'This account has never had a plan.')
+    const configuration = await portal(this.stripe)
+    // Without our own portal, Stripe would show another product's.
+    if (!configuration) throw new BillingError(503, 'The billing portal is not set up.')
+    return (await this.stripe.billingPortal.sessions.create({ customer: row.customer, configuration, return_url: this.config.returnUrl })).url
+  }
+  private async customer(account: string, email: string): Promise<string> {
+    const row = this.db.prepare('SELECT customer FROM customers WHERE account = ?').get(account) as { customer: string } | undefined
+    if (row) return row.customer
+    const { id } = await this.stripe.customers.create({ email, metadata: { ...TAG, account } }, { idempotencyKey: `audre-customer-${createHash('sha256').update(account).digest('hex')}` })
+    this.link(account, id); return id
+  }
+  private link(account: string, customer: string): void { this.db.prepare('INSERT INTO customers (account, customer) VALUES (?, ?) ON CONFLICT DO NOTHING').run(account, customer) }
+
+  verify(body: string, signature: string): Stripe.Event {
+    if (!this.config.webhookSecret) throw new BillingError(503, 'Webhooks are not set up.')
+    try { return this.stripe.webhooks.constructEvent(body, signature, this.config.webhookSecret) } catch { throw new BillingError(400, 'The signature is not valid.') }
+  }
+  /** Returns whether the event was new and ours. A failure is not recorded, so Stripe or the next check tries again. */
+  async handle(event: Stripe.Event): Promise<boolean> {
+    if (!(EVENTS as readonly string[]).includes(event.type) || event.livemode !== this.config.live) return false
+    const { id, metadata } = event.data.object as Stripe.Subscription
+    if (metadata?.app !== TAG.app || this.db.prepare('SELECT 1 FROM events WHERE id = ?').get(event.id)) return false
+    // Events can arrive out of order, so the current state is fetched instead of trusting this one.
+    this.save(await this.stripe.subscriptions.retrieve(id))
+    this.db.prepare('INSERT OR IGNORE INTO events (id, created) VALUES (?, ?)').run(event.id, event.created)
+    return true
+  }
+  /** Reads recent events from Stripe. Needs no webhook endpoint, which matters because the shared account has no free one. */
+  async poll(): Promise<number> {
+    const started = this.now(), row = this.db.prepare("SELECT value FROM state WHERE key = 'polled'").get() as { value: number } | undefined
+    // Stripe keeps events for 30 days. After a longer break, or at first, everything is compared instead.
+    if (!row || started - row.value > 25 * DAY) { const n = await this.reconcile(); this.polled(started); return n }
+    let n = 0
+    for await (const e of this.stripe.events.list({ types: [...EVENTS], created: { gte: row.value - OVERLAP }, limit: 100 })) if (await this.handle(e)) n++
+    this.polled(started); this.db.prepare('DELETE FROM events WHERE created < ?').run(started - 40 * DAY)
+    return n
+  }
+  private polled(at: number): void { this.db.prepare("INSERT INTO state (key, value) VALUES ('polled', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(at) }
+  /** Compares every Audre subscription with our copy. Returns how many differed. */
+  async reconcile(): Promise<number> {
+    let fixed = 0
+    for (const plan of PLANS) for (const price of (await this.stripe.prices.list({ lookup_keys: [lookupKey(plan)] })).data)
+      for await (const s of this.stripe.subscriptions.list({ price: price.id, status: 'all', limit: 100 })) if (s.metadata.app === TAG.app && this.save(s)) fixed++
+    return fixed
+  }
+  private save(s: Stripe.Subscription): boolean {
+    const account = s.metadata.account, item = s.items.data[0]
+    if (s.metadata.app !== TAG.app || !account || !item) return false
+    this.link(account, typeof s.customer === 'string' ? s.customer : s.customer.id)
+    const before = this.db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(s.id) as { past_due_since: number | null } | undefined
+    const next = { id: s.id, account, plan: planFor(item.price.lookup_key)?.id ?? null, status: s.status, period_end: item.current_period_end, renews: s.cancel_at_period_end || s.cancel_at ? 0 : 1, past_due_since: s.status === 'past_due' ? before?.past_due_since ?? this.now() : null, created: s.created }
+    if (before && JSON.stringify({ ...before }) === JSON.stringify(next)) return false
+    this.db.prepare(`INSERT INTO subscriptions (id, account, plan, status, period_end, renews, past_due_since, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET plan = excluded.plan, status = excluded.status, period_end = excluded.period_end, renews = excluded.renews, past_due_since = excluded.past_due_since`).run(...Object.values(next))
+    return true
+  }
+}
+
+/** Called by the hosted service, never by a browser. The webhook is the only open route. */
+export function createBillingApp(billing: Billing, token: string): Hono {
+  const app = new Hono(), digest = (s: string) => createHash('sha256').update(s).digest(), expected = digest(`Bearer ${token}`)
+  app.onError((e, c) => {
+    if (e instanceof BillingError) return c.json({ error: { message: e.message } }, e.status)
+    if (e instanceof z.ZodError) return c.json({ error: { message: 'The request is not valid.' } }, 422)
+    // Stripe's messages can name customers, so only the kind of failure is logged.
+    console.error(`[billing] ${c.req.method} ${c.req.path}: ${e.name}`); return c.json({ error: { message: 'Billing is not available right now.' } }, 500)
+  })
+  app.use(bodyLimit({ maxSize: 512 * 1024 }))
+  app.get('/health', c => c.json({ ok: true }))
+  app.post('/webhooks/stripe', async c => { await billing.handle(billing.verify(await c.req.text(), c.req.header('stripe-signature') ?? '')); return c.json({ received: true }) })
+  app.use('/v1/*', async (c, next) => { if (!timingSafeEqual(digest(c.req.header('authorization') ?? ''), expected)) throw new BillingError(401, 'Not signed in.'); await next() })
+  const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> => schema.parse(await c.req.json().catch(() => null)), Account = z.string().regex(/^[\w-]{1,100}$/)
+  app.get('/v1/entitlements/:account', c => c.json(billing.entitlement(Account.parse(c.req.param('account')))))
+  app.post('/v1/checkout', async c => { const { account, email, plan } = await body(c, z.object({ account: Account, email: z.email(), plan: z.string().max(40) })); return c.json({ url: await billing.checkout(account, email, plan) }) })
+  app.post('/v1/portal', async c => c.json({ url: await billing.portal((await body(c, z.object({ account: Account }))).account) }))
+  return app
+}

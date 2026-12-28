@@ -6,6 +6,7 @@ Audre.ai - Free AI Audio Reader. TypeScript run directly by Node 24. No build st
 corepack pnpm install
 corepack pnpm check                  # types, tests, build, licenses
 corepack pnpm test:e2e               # real voice in a real browser, offline on macOS
+corepack pnpm build:site && corepack pnpm test:site   # the website
 corepack pnpm start                  # http://localhost:4747
 corepack pnpm audre bench
 ```
@@ -25,3 +26,4 @@ corepack pnpm audre bench
 ## Progress
 
 - 2026-12-28: Phase 0 done. Phase 1 works on macOS. See `NEXT-STEPS.md`.
+- 2026-12-28: Website built, not published. Billing written, never connected to Stripe.

@@ -1,0 +1,66 @@
+---
+title: Questions and answers
+heading: Questions and answers
+description: Short, direct answers. If the answer is no, it says no.
+group: resources
+---
+## Cost
+
+### Is Audre free?
+Yes. The app that runs on your computer is free, without a time limit, an account or a paid upgrade.
+
+### Will that change?
+The license cannot be taken back for versions already released. A paid [cloud service](/cloud) may come later, as a separate choice.
+
+### Can I use it at work?
+Yes, at no charge. [What the license asks](/open-source#the-license)
+
+## Your computer
+
+### Does it work on Windows?
+From source or with Docker, yes. The tests pass on Windows, but there is no ready-made app yet.
+
+### Does it work on a phone?
+Not as an app. You can export an audiobook and play it there, or open your own Audre in the phone's browser. [More](/mobile)
+
+### Do I need a graphics card?
+No. The voice runs on the ordinary processor.
+
+### Does it work offline?
+Yes, after the voice is downloaded. [How we test that](/offline-text-to-speech)
+
+## Voices
+
+### Does it sound like a person?
+It is clear and pleasant, and recognizably synthetic over a long book. [Listen for yourself](/voices)
+
+### Which languages does it speak?
+English, with American and British accents.
+
+### Can it copy my voice?
+No. [Why not](/voices#copying-someones-voice)
+
+### It says a name wrong. Can I fix that?
+Yes. In Settings, under **Pronunciation**, write the name the way it should sound.
+
+## Books
+
+### Can it read Kindle books?
+No. It does not open Kindle files, or any book with DRM.
+
+### Can it read a scanned PDF?
+Not yet. It tells you when a page has no text.
+
+### Is there a limit on length?
+250 MB for each file, and 5,000 pages for a PDF.
+
+## Privacy and rights
+
+### Do you see what I read?
+No. The app sends us nothing. [Details](/security)
+
+### Who owns the audio I make?
+Not us. Audre claims no rights in your files or audio. What you may do with the audio depends on your rights to the text. [Copyright](/copyright)
+
+### Who makes Audre?
+{owner}, in the United States.

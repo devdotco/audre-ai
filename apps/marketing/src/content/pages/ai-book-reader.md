@@ -1,0 +1,52 @@
+---
+title: AI book reader for EPUB, PDF and Word
+heading: A reader that reads to you
+description: Audre opens your books and papers and reads them aloud in a natural voice, marking each sentence as it goes. It is free and runs on your own computer.
+group: product
+---
+[[shot:reader|The sentence being read is marked, and the page scrolls with it.]]
+
+## Listening
+
+Press play and Audre starts from the sentence you are on. It prepares the next few sentences while you listen, so there is no gap between them. On an M4 Mac, half of all starts took 0.4 seconds or less.
+
+- **Speed** goes up to 3×, and the voice keeps its pitch.
+- **Skip** back 15 seconds, ahead 30, or sentence by sentence with the arrow keys.
+- **Sleep timer** stops after 10 to 60 minutes, or at the end of the chapter.
+- **Media keys** and headphone buttons work, as they do in a music app.
+
+Click any sentence to hear it. If you scroll away to look something up, Audre keeps reading and offers a button to take you back.
+
+## Reading along
+
+Every sentence is marked as it is spoken. The timing is by sentence, not by word, because that is what Audre can measure reliably today.
+
+You can change the text size, line spacing, line length and typeface, and widen the space between letters and words. Themes follow your computer or stay light or dark. None of this touches the original file.
+
+## Finding your way back
+
+Audre remembers your place in every book. The library shows how far you have read and about how long is left at your voice's pace.
+
+[[shot:library|The library. Books without a cover get a plain one with the title on it.]]
+
+- Press **B** to drop a bookmark, or **H** to highlight the sentence you are hearing.
+- Select a longer passage first to highlight all of it.
+- Add a note to any bookmark or highlight.
+- Search the whole book and jump to the result.
+
+## What it leaves out
+
+Some things on a page are not meant to be heard. By default Audre skips web addresses and citation numbers like [12], and it passes over tables and blocks of code. You can turn each of these back on.
+
+Names are the hardest part for any synthetic voice. When Audre gets one wrong, write it the way it should sound. The correction applies everywhere, and only to the audio.
+
+[[speech]]
+
+## What it cannot do yet
+
+- **Scanned pages.** Audre reads text, not pictures of text. It tells you which pages it had to skip.
+- **Other languages.** The voices speak English, with American and British accents.
+- **Kindle files and DRM.** Audre does not open protected books, and will not help remove the protection.
+- **Syncing between devices.** Your library lives in one place. You can back it up to a single file and restore it elsewhere.
+
+[[get]]

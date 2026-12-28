@@ -10,3 +10,5 @@ allowBuilds:
 overrides:
   # Fixes denial of service on deeply nested pages (GHSA-pvqx-4ghw-x6gp and related).
   domutils: ^4.1.0
+  # The website is static and never resizes pictures on a server.
+  sharp: '-'

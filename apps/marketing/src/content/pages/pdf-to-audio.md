@@ -1,0 +1,53 @@
+---
+title: PDF to audio, free and offline
+heading: Turn a PDF into audio
+description: Audre reads PDFs aloud on your own computer, and leaves out the page numbers and headers that ruin most attempts.
+group: guide
+---
+## Why PDFs are hard to listen to
+
+A PDF does not store paragraphs. It stores letters and where to put them on the page. A program that reads them in order will happily announce the page number in the middle of a sentence, repeat the title of the report at the top of every page, and say "infor" and "mation" as two words because the line broke there.
+
+Audre rebuilds the text first:
+
+1. **It groups letters into lines, and lines into paragraphs,** using their size and position. Two-column pages are read one column at a time.
+2. **It removes what repeats.** Page numbers and running headers or footers are dropped, and Audre tells you how many it left out.
+3. **It joins split words.** A word broken by a hyphen at the end of a line becomes one word again.
+4. **It finds chapters** from the PDF's own outline, or from the larger type used for headings.
+
+## How to do it
+
+1. Add the PDF by dropping it on the library window.
+2. Read any note at the top. Audre says there if it skipped pages.
+3. Press play, or choose **Export audio** to make a file.
+
+From the command line, the same thing is:
+
+```
+pnpm audre add report.pdf
+pnpm audre export <book id> --format mp3
+```
+
+## Papers and reports
+
+Academic writing is full of marks made for the eye. By default Audre leaves out citation numbers such as [3, 7] and web addresses, and reads "Fig. 2" as "figure 2" and "pp. 40–44" as "pages 40 to 44". Try it:
+
+[[speech]]
+
+Tables and blocks of code are skipped unless you turn them on in Settings. Mathematical formulas are a weak point. PDFs rarely store them in a way that can be read as text, so expect them to sound wrong.
+
+## When it will not work
+
+**Scans.** If the PDF is a set of photographs of pages, there is no text to read. Audre says so instead of producing silence. If only some pages are scans, it reads the rest and lists the ones it skipped. Run the file through a text recognition (OCR) tool first, then add the result.
+
+**Passwords.** Protected PDFs have to be unlocked by you before they can be added.
+
+**Very large files.** The limit is 250 MB.
+
+**Unusual layouts.** Magazines, forms and slides place text freely, and the order can come out wrong. If you have the same document as EPUB or Word, use that instead. Those formats store the reading order.
+
+## Your document stays with you
+
+The PDF is opened by the program on your computer and is never uploaded. That matters for contracts, medical papers and drafts that are not yours to share. [How Audre handles files](/security)
+
+[[get]]

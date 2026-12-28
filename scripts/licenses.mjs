@@ -5,7 +5,8 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const ALLOWED = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', '0BSD', 'Zlib', 'BlueOak-1.0.0', 'Unlicense', 'CC0-1.0', 'Python-2.0', 'PSF-2.0', '(MIT OR CC0-1.0)', 'MPL-2.0', '(MIT AND Zlib)', '(MIT OR GPL-3.0-or-later)', '(BSD-3-Clause OR GPL-2.0)', 'MIT OR Apache-2.0', 'Apache-2.0 OR MIT', '(MPL-2.0 OR Apache-2.0)'])
-const groups = JSON.parse(execFileSync('corepack', ['pnpm', '-r', 'licenses', 'list', '--prod', '--json'], { encoding: 'utf8', maxBuffer: 1e8 }))
+// The website and the billing service are separate programs and are not part of what people install.
+const groups = JSON.parse(execFileSync('corepack', ['pnpm', '-r', '--filter', '!@audre/marketing', '--filter', '!@audre/billing', 'licenses', 'list', '--prod', '--json'], { encoding: 'utf8', maxBuffer: 1e8 }))
 const packages = Object.values(groups).flat().filter(p => !p.name.startsWith('@audre/')).sort((a, b) => a.name.localeCompare(b.name))
 // An empty list means the listing broke, not that there is nothing to check.
 if (packages.length < 20) throw new Error(`Only ${packages.length} packages found.`)
