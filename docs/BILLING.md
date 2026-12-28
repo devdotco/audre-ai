@@ -22,18 +22,22 @@ After a failed payment, a plan lasts 7 more days.
 
 ## Settings
 
-`STRIPE_SECRET_KEY`, `STRIPE_ACCOUNT_ID`, `AUDRE_BILLING_TOKEN` (32 characters or more, shared with the hosted service), `AUDRE_BILLING_DATA_DIR`, `AUDRE_BILLING_RETURN_URL`. Optional: `STRIPE_WEBHOOK_SECRET`, `AUDRE_BILLING_HOST`, `AUDRE_BILLING_PORT`, `AUDRE_BILLING_LIVE`, `AUDRE_BILLING_OPEN`.
+`STRIPE_SECRET_KEY`, `STRIPE_ACCOUNT_ID`, `AUDRE_BILLING_TOKEN` (32 characters or more, shared with the hosted service), `AUDRE_BILLING_DATA_DIR`, `AUDRE_BILLING_RETURN_URL`. Optional: `STRIPE_WEBHOOK_SECRET`, `AUDRE_BILLING_HOST`, `AUDRE_BILLING_PORT`, `AUDRE_BILLING_LIVE`, `AUDRE_BILLING_OPEN`, `AUDRE_BILLING_TAX`.
 
 Use a restricted key with only these permissions: write for Customers, Subscriptions, Products, Prices, Checkout Sessions and Customer portal, and read for Events and the account.
+
+## What people see
+
+In the hosted service, under Settings, Account: the plans with prices, and once they have one, its renewal date and "Manage plan". Paying, changing cards, switching plans, canceling and invoices happen on Stripe's pages. Audre sends its own message when a plan starts, a payment fails, a plan is canceled and a plan ends. An access key can never change a plan.
 
 ## Connecting it
 
 1. Create a restricted **test** key
 2. `node apps/billing/src/main.ts setup` lists what is missing. Add `--apply` to create it
-3. `node apps/billing/src/main.ts` starts the service
+3. `node apps/billing/src/main.ts` starts the service. In `infra/cloud`, use `docker compose --profile billing up -d` and set `AUDRE_BILLING_URL=http://billing:4760`
 4. Buy, change, fail and cancel a plan with Stripe's test cards
 5. Only then consider a live key
 
 ## Not done
 
-Sales tax, refunds, usage limits and receipts. Usage limits are in the hosted service, `apps/cloud`.
+Refunds are made by hand in Stripe. Sales tax is off until `AUDRE_BILLING_TAX=1`, which needs Stripe Tax set up and registration where tax is owed. Usage limits are in the hosted service, `apps/cloud`.

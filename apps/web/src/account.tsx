@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { api, ApiError, message, request } from './api.ts'
 import { Dialog, Mark, megabytes } from './ui.tsx'
 
-export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; email?: string }
+interface Legal { terms: string; privacy: string; version: string }
+export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; email?: string; signUp?: boolean; mail?: boolean; legal?: Legal | null }
 interface AccountInfo { email: string; twoStep: { available: boolean; on: boolean }; usage: { hours: number; bytes: number }; limits: { hours: number; storageGigabytes: number }; sessions: { id: string; name: string | null; createdAt: string; usedAt: string; current: boolean }[] }
 
 const read = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = new FormData(e.currentTarget); return (name: string) => String(d.get(name) ?? '') }
@@ -18,48 +19,88 @@ function Gate({ title, button, submit, onDone, children, after }: { title: strin
       {children}{error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={busy}>{button}</button></form>{after}</main>
 }
 
+/** Asks for an address and sends a link there. The answer is the same whether or not it has an account. */
+function AskEmail({ title, path, note, onBack }: { title: string; path: string; note: string; onBack: () => void }) {
+  const [sent, setSent] = useState(''), back = <p><button className="text-button" onClick={onBack}>Back to sign in</button></p>
+  if (sent) return <main className="signin"><Mark /><h1>Check your email</h1><p role="status">We sent a message to <strong>{sent}</strong>. Open the link in it to go on. It can take a few minutes, and may be in your spam folder.</p>{back}</main>
+  let email = ''
+  return <Gate key={path} title={title} button="Send the link" submit={f => { email = f('email').trim(); return api.post(path, { email }) }} onDone={() => setSent(email)} after={back}><p className="muted">{note}</p><label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label></Gate>
+}
+
 export function SignIn({ onDone }: { onDone: () => void }) {
-  const [session, setSession] = useState<Session>(), [code, setCode] = useState(false)
+  const [session, setSession] = useState<Session>(), [code, setCode] = useState(false), [ask, setAsk] = useState<'sign-up' | 'forgot'>()
   useEffect(() => { api.get<Session>('/session').then(setSession, () => setSession({ passwordRequired: true, signedIn: false })) }, [])
   if (!session) return <main className="signin" aria-busy="true"><Mark /></main>
+  if (ask === 'sign-up') return <AskEmail title="Create an account" path="/account/sign-up" note="We send a link to make sure the address is yours." onBack={() => setAsk(undefined)} />
+  if (ask === 'forgot') return <AskEmail title="Reset your password" path="/account/forgot" note="We send a link for choosing a new one." onBack={() => setAsk(undefined)} />
   return <Gate title="Open your library" button={session.hosted ? 'Sign in' : 'Open'} onDone={onDone} submit={f => api.post('/session', session.hosted ? { email: f('email'), password: f('password'), ...(code ? { code: f('code') } : {}) } : { password: f('password') }).catch(e => { if (e instanceof ApiError && e.code === 'code_needed') setCode(true); throw e })}
-    after={session.hosted && <p className="muted">New accounts need an invitation. Forgot your password? Ask whoever invited you for a new link.</p>}>
+    after={session.hosted && <>{session.mail && <p><button className="text-button" onClick={() => setAsk('forgot')}>Forgot your password?</button></p>}{session.signUp ? <p>New here? <button className="text-button" onClick={() => setAsk('sign-up')}>Create an account</button></p> : <p className="muted">New accounts need an invitation.{!session.mail && ' Forgot your password? Ask whoever invited you for a new link.'}</p>}</>}>
     {session.hosted && <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>}
     <label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus={!session.hosted} /></label>
     {code && <label>Code<input name="code" autoComplete="one-time-code" autoCapitalize="off" required autoFocus aria-describedby="code-hint" /></label>}{code && <small id="code-hint" className="muted">From your authenticator app, or one of your recovery codes.</small>}</Gate>
 }
 
 /** Opened from a link. The secret is after the #, so it never reaches a server log. */
-export function Invited({ kind, secret, onDone }: { kind: 'join' | 'reset'; secret: string; onDone: () => void }) {
-  return kind === 'join'
-    ? <Gate title="Create your account" button="Create account" onDone={onDone} submit={f => api.post('/account', { invite: secret, email: f('email'), password: f('password') })}>
-        <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label><NewPassword />
+export function Invited({ kind, secret, onDone }: { kind: 'join' | 'start' | 'reset' | 'email'; secret: string; onDone: () => void }) {
+  const [session, setSession] = useState<Session>(); useEffect(() => { api.get<Session>('/session').then(setSession, () => {}) }, [])
+  if (kind === 'email') return <Gate title="Confirm your new address" button="Use this address" onDone={onDone} submit={() => api.post('/account/email/confirm', { link: secret })}><p className="muted">From now on you sign in with it.</p></Gate>
+  const legal = session?.legal
+  return kind !== 'reset'
+    ? <Gate title="Create your account" button="Create account" onDone={onDone} submit={f => api.post('/account', { invite: secret, ...(kind === 'join' ? { email: f('email') } : {}), password: f('password'), ...(legal ? { terms: legal.version } : {}) })}>
+        {kind === 'join' && <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>}<NewPassword />
+        {legal && <label className="check"><input type="checkbox" required /><span>I am 18 or older, and I accept the <a href={legal.terms} target="_blank" rel="noopener">terms of service</a> and the <a href={legal.privacy} target="_blank" rel="noopener">privacy policy</a>.</span></label>}
         <label className="check"><input type="checkbox" required />I understand that the books I add are sent to this service, which opens them and reads them aloud for me.</label></Gate>
     : <Gate title="Choose a new password" button="Save and sign in" onDone={onDone} submit={f => api.post('/account/reset', { link: secret, password: f('password') })} after={<p className="muted">This signs you out everywhere else.</p>}><NewPassword label="New password" /></Gate>
 }
 
 const day = (d: string) => new Date(d).toLocaleDateString(undefined, { dateStyle: 'medium' })
 export function AccountSection() {
-  const [account, setAccount] = useState<AccountInfo>(), [note, setNote] = useState<{ text: string; bad?: boolean }>(), [panel, setPanel] = useState<'password' | 'token' | 'two-step' | 'delete'>(), [secret, setSecret] = useState('')
+  const [account, setAccount] = useState<AccountInfo>(), [note, setNote] = useState<{ text: string; bad?: boolean }>(), [panel, setPanel] = useState<'password' | 'email' | 'token' | 'two-step' | 'delete'>(), [mail, setMail] = useState(false), [secret, setSecret] = useState('')
   const load = useCallback(() => api.get<AccountInfo>('/account').then(setAccount, e => setNote({ text: message(e), bad: true })), [])
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(); api.get<Session>('/session').then(s => setMail(!!s.mail), () => {}) }, [load])
   const act = (work: Promise<unknown>, done: string) => work.then(async () => { await load(); setPanel(undefined); setNote({ text: done }) }, e => setNote({ text: message(e), bad: true }))
   if (!account) return <section aria-busy={!note}><h2>Account</h2>{note && <p className="error" role="alert">{note.text}</p>}</section>
   const { usage, limits, sessions } = account, amount = (hours: number) => hours < 1 ? `${Math.round(hours * 60)} min` : `${Math.round(hours * 10) / 10} h`, inUse = <p role="status" className={note?.bad ? 'error' : 'muted note'}>{note?.text}</p>
   return <section><h2>Account</h2><p>Signed in as <strong>{account.email}</strong></p>{!panel && inUse}
-    <label>New speech this month: {amount(usage.hours)} of {amount(limits.hours)}<progress value={usage.hours} max={limits.hours || 1} /></label><small className="muted">Listening again to speech already made does not count. At the limit, new speech stops until next month. Nothing extra is charged.</small>
-    <label>Storage: {megabytes(usage.bytes)} of {megabytes(limits.storageGigabytes * 1e9)}<progress value={usage.bytes} max={limits.storageGigabytes * 1e9 || 1} /></label>
+    <PlanPart onChange={load} />
+    {(limits.hours > 0 || usage.bytes > 0) && <><label>New speech this month: {amount(usage.hours)} of {amount(limits.hours)}<progress value={usage.hours} max={limits.hours || 1} /></label><small className="muted">Listening again to speech already made does not count. At the limit, new speech stops until next month. Nothing extra is charged.</small>
+    <label>Storage: {megabytes(usage.bytes)} of {megabytes(limits.storageGigabytes * 1e9)}<progress value={usage.bytes} max={limits.storageGigabytes * 1e9 || 1} /></label></>}
     <h3>Where you are signed in</h3>
     <ul className="jobs">{sessions.map(s => <li key={s.id}><div><strong>{s.name ?? 'Browser'}</strong> <span className="muted">{s.current ? 'This one' : `Last used ${day(s.usedAt)}`}</span></div>{!s.current && <button aria-label={`Sign out ${s.name ?? 'browser'}, last used ${day(s.usedAt)}`} onClick={() => void act(api.delete(`/account/sessions/${s.id}`), 'Signed out there.')}>Sign out</button>}</li>)}</ul>
-    <p className="row"><button onClick={() => void api.delete('/session').then(() => location.reload())}>Sign out</button><button onClick={() => { setNote(undefined); setPanel('password') }}>Change password</button>{account.twoStep.available && <button onClick={() => { setNote(undefined); setPanel('two-step') }}>{account.twoStep.on ? 'Turn off two-step sign-in' : 'Turn on two-step sign-in'}</button>}<button onClick={() => { setNote(undefined); setSecret(''); setPanel('token') }}>Create an access key</button><button className="destructive" onClick={() => { setNote(undefined); setPanel('delete') }}>Delete account…</button></p>
+    <p className="row"><button onClick={() => void api.delete('/session').then(() => location.reload())}>Sign out</button><button onClick={() => { setNote(undefined); setPanel('password') }}>Change password</button>{mail && <button onClick={() => { setNote(undefined); setPanel('email') }}>Change email</button>}{account.twoStep.available && <button onClick={() => { setNote(undefined); setPanel('two-step') }}>{account.twoStep.on ? 'Turn off two-step sign-in' : 'Turn on two-step sign-in'}</button>}<button onClick={() => { setNote(undefined); setSecret(''); setPanel('token') }}>Create an access key</button><button className="destructive" onClick={() => { setNote(undefined); setPanel('delete') }}>Delete account…</button></p>
     {panel === 'password' && <Dialog title="Change password" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); void act(api.post('/account/password', { current: f('current'), password: f('password') }), 'Password changed. You are signed out everywhere else.') }}>
       <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label><NewPassword label="New password" />{inUse}<button className="primary">Change password</button></form></Dialog>}
+    {panel === 'email' && <Dialog title="Change your email address" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); void act(api.post('/account/email', { email: f('email').trim(), password: f('password') }), 'Check your new address for a link. Until you open it, nothing changes.') }}>
+      <label>New address<input name="email" type="email" autoComplete="email" required /></label><label>Current password<input name="password" type="password" autoComplete="current-password" required /></label>{inUse}<button className="primary">Send the link</button></form></Dialog>}
     {panel === 'token' && <Dialog title="Create an access key" onClose={() => { setPanel(undefined); setSecret('') }}>{secret ? <div className="form"><p>Copy this key now. It is not shown again.</p><input readOnly aria-label="Access key" value={secret} onFocus={e => e.target.select()} /><p className="muted">Anyone with it can open your library. Sign it out in the list above to end it.</p></div>
       : <form onSubmit={e => { const f = read(e); api.post<{ token: string }>('/account/tokens', { name: f('name'), password: f('password') }).then(async r => { setNote(undefined); setSecret(r.token); await load() }, x => setNote({ text: message(x), bad: true })) }}><p className="muted">To sync the Audre app on your computer, or for your own scripts. It works for a year.</p><label>Name<input name="name" required maxLength={60} /></label><label>Current password<input name="password" type="password" autoComplete="current-password" required /></label>{inUse}<button className="primary">Create</button></form>}</Dialog>}
     {panel === 'two-step' && <TwoStep on={account.twoStep.on} onClose={() => { setPanel(undefined); void load() }} />}
     {panel === 'delete' && <Dialog title="Delete your account" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); removeAccount(f('password')) }}><p>This deletes your books, notes, places and audio from this service for good. Back up your library first if you want to keep it.</p><label>Current password<input name="password" type="password" autoComplete="current-password" required /></label>{inUse}<button className="destructive">Delete everything</button></form></Dialog>}
   </section>
   function removeAccount(password: string) { api.remove('/account', { password }).then(() => { location.hash = '#/'; location.reload() }, x => setNote({ text: message(x), bad: true })) }
+}
+
+interface Plan { id: string; name: string; cents: number; hours: number; storageGigabytes: number }
+interface PlanInfo { plans: Plan[]; current: { plan: string | null; status: string; endsAt: string | null; renews: boolean } }
+/** Buying happens on Stripe's page. Audre never sees a card. */
+function PlanPart({ onChange }: { onChange: () => Promise<unknown> }) {
+  const [info, setInfo] = useState<PlanInfo | null>(), [error, setError] = useState(''), [busy, setBusy] = useState(false), [paid, setPaid] = useState(new URLSearchParams(location.search).has('checkout'))
+  const load = useCallback(() => api.get<PlanInfo | null>('/account/plan').then(setInfo, e => setError(message(e))), [])
+  useEffect(() => {
+    if (!paid) { void load(); return }
+    // Back from paying. Stripe can need a moment before it says so.
+    let tries = 0, stopped = false
+    const look = async (): Promise<void> => { const s = await api.post<PlanInfo['current']>('/account/plan/refresh').catch(() => undefined); if (stopped) return; if (!s?.plan && ++tries < 10) { setTimeout(() => void look(), 2000); return } history.replaceState(null, '', location.pathname + location.hash); await load(); await onChange(); setPaid(false) }
+    void look(); return () => { stopped = true }
+  }, [])
+  const go = (path: string, body?: object) => { setBusy(true); setError(''); api.post<{ url: string }>(path, body).then(r => location.assign(r.url), e => { setError(message(e)); setBusy(false) }) }
+  const problem = error && <p className="error" role="alert">{error}</p>
+  if (!info) return paid ? <p role="status">Checking your payment…</p> : problem || null
+  const { plans, current } = info, mine = plans.find(p => p.id === current.plan), price = (p: Plan) => `$${(p.cents / 100).toFixed(2)} a month`
+  if (!plans.length && !current.plan) return null
+  return <div className="plan"><h3>Plan</h3>{problem}
+    {current.plan ? <><p role="status"><strong>{mine?.name ?? 'Your plan'}</strong>{mine && `, ${price(mine)}`}. {current.status === 'past_due' ? 'Your last payment did not go through. Update your card to keep the plan.' : current.endsAt && `${current.renews ? 'Renews' : 'Canceled. Ends'} on ${day(current.endsAt)}.`}</p><p><button disabled={busy} onClick={() => go('/account/plan/portal')}>Manage plan</button></p><small className="muted">Change, cancel, update your card or see invoices, on Stripe’s page.</small></>
+      : <><p className="muted">Choose a plan to add books and make speech here. The Audre app on your own computer stays free.</p><ul className="jobs">{plans.map(p => <li key={p.id}><div><strong>{p.name}</strong>, {price(p)} <span className="muted">{p.hours} hours of new speech a month · {p.storageGigabytes} GB</span></div><button className="primary" disabled={busy} aria-label={`Choose ${p.name}`} onClick={() => go('/account/plan/checkout', { plan: p.id })}>Choose</button></li>)}</ul><small className="muted">Renews every month until you cancel, plus any tax. You pay on Stripe’s page.</small></>}</div>
 }
 
 function TwoStep({ on, onClose }: { on: boolean; onClose: () => void }) {

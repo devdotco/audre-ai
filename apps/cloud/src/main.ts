@@ -6,8 +6,7 @@ import { serve } from '@hono/node-server'
 import { KokoroProvider, ModelStore } from '@audre/kokoro'
 import { findFfmpeg } from '@audre/narration'
 import { SOURCE_URL, VERSION } from '@audre/server'
-import { Accounts, createCloud, Database, FileStore, Jobs, Ledger, month, S3Store, Seal, Store, Worker } from './index.ts'
-import { Allowances } from './limits.ts'
+import { Accounts, Allowances, createCloud, Database, FileStore, Jobs, Ledger, month, S3Store, Seal, smtp, Store, Worker } from './index.ts'
 
 const HELP = `Audre hosted service
 
@@ -22,6 +21,9 @@ const HELP = `Audre hosted service
 
 Needs AUDRE_DATABASE_URL and either AUDRE_FILES_DIR or AUDRE_S3_ENDPOINT, _BUCKET, _REGION, _KEY and _SECRET.
 AUDRE_SECRET, 32 characters or more, turns on two-step sign-in. Keep it: without it those accounts cannot sign in.
+AUDRE_SMTP_URL and AUDRE_MAIL_FROM let it send email, so people can reset passwords themselves.
+AUDRE_SIGNUP=1 lets anyone join. It needs email, and AUDRE_TERMS_URL, AUDRE_PRIVACY_URL and AUDRE_TERMS_VERSION.
+AUDRE_SIGNUP_HOURS and AUDRE_SIGNUP_GB are what a new account gets without a plan. Nothing, unless you set them.
 A worker empties AUDRE_WORK_DIR of its own files when it starts. Never share one between workers.`
 const env = process.env, [command, ...args] = process.argv.slice(2)
 const need = (name: string) => { const v = env[name]; if (!v) throw new Error(`Set ${name}.`); return v }
@@ -60,9 +62,12 @@ async function main(): Promise<void> {
       stop = async () => { await worker.close(); await engine.unload() }
     } else {
       const address = origin(); if (!address.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(address)) throw new Error('AUDRE_ORIGIN must start with https://, because people send their passwords to it.')
-      const app = createCloud({ accounts, store, jobs, ledger, limits: a => allowances.of(a.id), paying: allowances.paying, engine: engine.engineVersion(), origin: address, version: VERSION, source: SOURCE_URL, trustProxy: env.AUDRE_TRUST_PROXY === '1', webDir: resolve(env.AUDRE_WEB_DIR ?? join(import.meta.dirname, '../../web/dist')) })
+      const mail = env.AUDRE_SMTP_URL ? smtp(env.AUDRE_SMTP_URL, need('AUDRE_MAIL_FROM')) : undefined, legal = env.AUDRE_TERMS_VERSION ? { terms: need('AUDRE_TERMS_URL'), privacy: need('AUDRE_PRIVACY_URL'), version: env.AUDRE_TERMS_VERSION } : undefined
+      const amount = (name: string) => { const n = Number(env[name] || 0); if (!(n >= 0)) throw new Error(`${name} needs a number.`); return n }
+      const app = createCloud({ mail, legal, billing: allowances, signUp: env.AUDRE_SIGNUP === '1' ? { hours: amount('AUDRE_SIGNUP_HOURS'), storageGigabytes: amount('AUDRE_SIGNUP_GB') } : undefined, accounts, store, jobs, ledger, limits: a => allowances.of(a.id), paying: allowances.paying, engine: engine.engineVersion(), origin: address, version: VERSION, source: SOURCE_URL, trustProxy: env.AUDRE_TRUST_PROXY === '1', webDir: resolve(env.AUDRE_WEB_DIR ?? join(import.meta.dirname, '../../web/dist')) })
       const server = serve({ fetch: app.fetch, hostname: env.AUDRE_HOST ?? '127.0.0.1', port: Number(env.AUDRE_PORT ?? 4748) }, i => console.log(`Audre is ready on port ${i.port}`))
-      stop = async () => { server.close(); if ('closeIdleConnections' in server) server.closeIdleConnections(); await new Promise(r => setTimeout(r, 1000)); if ('closeAllConnections' in server) server.closeAllConnections() }
+      const tell = mail && allowances.sells ? setInterval(() => void allowances.deliver(mail, address).catch((e: Error) => console.error(`[audre] payment messages wait: ${e.name}`)), Number(env.AUDRE_NOTICE_SECONDS || 60) * 1000) : undefined
+      stop = async () => { clearInterval(tell); server.close(); if ('closeIdleConnections' in server) server.closeIdleConnections(); await new Promise(r => setTimeout(r, 1000)); if ('closeAllConnections' in server) server.closeAllConnections() }
     }
     let stopping = false
     const quit = () => { if (stopping) process.exit(1); stopping = true; void stop().then(() => jobs.close()).then(finish).then(() => process.exit(0), () => process.exit(1)) }

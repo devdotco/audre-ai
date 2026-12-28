@@ -23,9 +23,22 @@ docker compose up -d --build --wait
 docker compose exec web node apps/cloud/src/main.ts invite ann@example.com --hours 5 --gb 2
 ```
 
-The last command prints a link to send yourself. Audre sends no email. The link works once, for 14 days. The worker downloads the voice, about 107 MB, on its first start.
+The last command prints a link to send to that person. The link works once, for 14 days. The worker downloads the voice, about 107 MB, on its first start.
 
 Put a proxy with TLS in front of `127.0.0.1:4748`. Set `AUDRE_TRUST_PROXY=1` **only** if that proxy adds the visitor's address as the last entry of `X-Forwarded-For`. Without it, everyone shares one sign-in limit. Allow uploads of 100 MB and requests of up to 3 minutes. Behind Cloudflare, which stops waiting sooner, a large import or backup can appear to fail while it finishes. Reload the library to see it.
+
+## Email and open sign-up
+
+| Setting | Effect |
+|---|---|
+| `AUDRE_SMTP_URL`, `AUDRE_MAIL_FROM` | Email through any SMTP service. People can reset passwords and change their address themselves |
+| `AUDRE_TERMS_URL`, `AUDRE_PRIVACY_URL`, `AUDRE_TERMS_VERSION` | Your own terms, accepted at sign-up. The version and date are kept with the account |
+| `AUDRE_SIGNUP=1` | Anyone can join with a link sent to their address. Needs both of the above |
+| `AUDRE_SIGNUP_HOURS`, `AUDRE_SIGNUP_GB` | What a new account gets without a plan. Nothing, unless set |
+
+Sign-up and reset requests give the same answer whether or not the address has an account. Limits: 3 messages an hour to one address, 10 from one visitor and 300 in all. Messages hold nothing a visitor typed. Turn off click tracking at your mail service, because it would send the secret links through another company.
+
+For paid plans, see [BILLING.md](BILLING.md).
 
 ## Everyday commands
 
@@ -89,4 +102,4 @@ It runs every minute while the app is open. For each place, note and title, the 
 
 ## Not built
 
-Email, open sign-up, an admin page, and team accounts.
+An admin page, and team accounts.

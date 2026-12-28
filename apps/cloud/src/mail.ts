@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/** The few messages the service sends. Plain text, and never anything a stranger typed. */
+import { createTransport } from 'nodemailer'
+
+export interface Mail { to: string; subject: string; text: string }
+export type Send = (mail: Mail) => Promise<void>
+/** `url` is any SMTP service, such as smtps://user:password@mail.example.com:465. */
+export function smtp(url: string, from: string): Send {
+  if (!/^smtps?:\/\//.test(url)) throw new Error('AUDRE_SMTP_URL must start with smtp:// or smtps://.')
+  const secure = url.startsWith('smtps:'), local = /@?(localhost|127\.0\.0\.1)[:/]/.test(url), transport = createTransport({ url, connectionTimeout: 15_000, socketTimeout: 30_000, ...(secure || local ? {} : { requireTLS: true }) })
+  // Click tracking would rewrite the secret links in these messages and send them past another company.
+  return async m => { await transport.sendMail({ ...m, from, headers: { 'X-SMTPAPI': JSON.stringify({ filters: { clicktrack: { settings: { enable: 0 } }, opentrack: { settings: { enable: 0 } } } }) } }) }
+}
+
+const end = '\n\nIf you did not ask for this, you can ignore it. Nothing changes.\n\nAudre'
+export const messages = {
+  signUp: (link: string) => ({ subject: 'Create your Audre account', text: `Open this link to choose a password and finish your account. It works once, for 24 hours.\n\n${link}${end}` }),
+  haveOne: (origin: string) => ({ subject: 'You already have an Audre account', text: `Someone, probably you, tried to create an account with this address. You already have one.\n\nSign in, or choose "Forgot your password?" there:\n${origin}${end}` }),
+  reset: (link: string) => ({ subject: 'Choose a new Audre password', text: `Open this link to choose a new password. It works once, for one hour.\n\n${link}${end}` }),
+  newAddress: (link: string) => ({ subject: 'Confirm your new address for Audre', text: `Open this link to use this address for your Audre account. It works once, for 24 hours.\n\n${link}${end}` }),
+  addressChanged: () => ({ subject: 'Your Audre email address was changed', text: 'Your Audre account now uses a different email address. Use the new one to sign in.\n\nIf you did not do this, contact us right away.\n\nAudre' }),
+  started: (plan: string, price: string, origin: string) => ({ subject: `Your ${plan} plan has started`, text: `Thank you. Your ${plan} plan is active.\n\nIt costs ${price} a month, plus any tax, and renews every month until you cancel. To change or cancel it, or to see invoices, open Settings and choose "Manage plan":\n${origin}/#/settings\n\nAudre` }),
+  failed: (origin: string) => ({ subject: 'Your Audre payment did not go through', text: `We could not take this month's payment. We will try again. Your plan stays active for 7 days from the first failed payment.\n\nTo use another card, open Settings and choose "Manage plan":\n${origin}/#/settings\n\nAudre` }),
+  canceled: (until: string | null, origin: string) => ({ subject: 'Your Audre plan will not renew', text: `Your plan is canceled${until ? ` and stays active until ${until}` : ''}. You will not be charged again.\n\nYour library stays available to open and download for at least 60 days after that:\n${origin}/#/settings\n\nAudre` }),
+  ended: (origin: string) => ({ subject: 'Your Audre plan has ended', text: `Your plan has ended, and you will not be charged again. New speech and uploads have stopped.\n\nYou can still open and download your library for at least 60 days:\n${origin}/#/settings\n\nThe free Audre app can open the library you download.\n\nAudre` }),
+}

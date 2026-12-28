@@ -4,9 +4,9 @@ Set by the owner on 2026-12-28: articles from the content system, full legal pag
 
 ## 1. Articles at audre.ai/blog
 
-- [ ] The site reads articles from Payload (payload.dev.co) and shows new ones within 5 minutes, without a rebuild
-- [ ] Audre is a tenant in Payload, with authors
-- [ ] The sheet's ON-SITE tab knows audre.ai: facts, rules, bylines and colors
+- [x] The site reads articles from Payload (payload.dev.co) and shows new ones within 5 minutes, without a rebuild
+- [x] Audre is a tenant in Payload, with authors
+- [x] The sheet's ON-SITE tab knows audre.ai: facts, rules, bylines and colors
 - [ ] Rows stay on Hold until the password is off. A row with an empty status publishes by itself
 
 ## 2. Legal pages
@@ -17,12 +17,12 @@ Set by the owner on 2026-12-28: articles from the content system, full legal pag
 
 ## 3. Paid accounts
 
-- [ ] Open sign-up with a confirmed email address, behind a switch
-- [ ] Password resets by email, without the operator
-- [ ] Choose, change and cancel a plan inside the account
-- [ ] Terms and privacy accepted at sign-up, with the version recorded
-- [ ] Messages for a failed payment and an ended plan
-- [ ] Billing runs beside the hosted service in `infra/cloud`
+- [x] Open sign-up with a confirmed email address, behind a switch
+- [x] Password resets by email, without the operator
+- [x] Choose, change and cancel a plan inside the account
+- [x] Terms and privacy accepted at sign-up, with the version recorded
+- [x] Messages for a failed payment and an ended plan
+- [x] Billing runs beside the hosted service in `infra/cloud`
 - [ ] Try it all with a Stripe test key: buy, change, fail, cancel
 - [ ] Decide on sales tax
 

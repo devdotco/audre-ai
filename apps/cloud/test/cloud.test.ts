@@ -1,48 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
 import { createApp } from '@audre/server'
-import type { SpeechProvider } from '@audre/tts-contract'
-import { Accounts, createCloud, codeFor, Database, FileStore, Jobs, Ledger, S3Store, Seal, stepAt, Store, Worker, type CloudOptions, type Limits } from '../src/index.ts'
-import { havePostgres, startPostgres } from './postgres.ts'
+import { codeFor, Database, S3Store, Seal, stepAt } from '../src/index.ts'
+import { havePostgres } from './postgres.ts'
+import { BOOK, PASSWORD, service } from './service.ts'
 
-const PASSWORD = 'correct horse battery', BOOK = '# One\n\nThe boats left. Nine came home.\n\n# Two\n\nThe lamp was lit.\n', V = 'provider=audre-cloud&voice=audre'
+const V = 'provider=audre-cloud&voice=audre'
 describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
-  let server: Awaited<ReturnType<typeof startPostgres>>
-  beforeAll(async () => { server = await startPostgres() }, 60_000); afterAll(() => server?.stop())
-  const closers: (() => Promise<void>)[] = []
-  afterEach(async () => { for (const c of closers.splice(0).reverse()) await c() })
-
-  async function setup({ worker = true, allow = { hours: 1, storageGigabytes: 0.01 }, options = {} }: { worker?: boolean; allow?: Limits; options?: Partial<CloudOptions> } = {}) {
-    const db = new Database(await server.database(), 10); await db.migrate()
-    const files = mkdtempSync(join(tmpdir(), 'audre-cloud-')), store = new Store(db, new FileStore(files)), jobs = new Jobs(db, 0.1), ledger = new Ledger(db), accounts = new Accounts(db, new Seal('x'.repeat(32))), made: string[] = [], engineState = { fail: 0, slow: 0 }
-    const engine: SpeechProvider = { info: { id: 'tone', name: 'Tone', local: true, timestamps: 'none', streaming: false, maxInputCharacters: 500, license: 't' }, engineVersion: () => 'e1', health: async () => ({ ready: true }), voices: async () => [],
-      synthesize: async ({ text, signal }) => { if (engineState.slow) await new Promise(r => setTimeout(r, engineState.slow)); signal?.throwIfAborted(); if (engineState.fail-- > 0) throw new Error('engine trouble'); made.push(text); return { samples: new Float32Array(24000).fill(0.2), sampleRate: 24000, engine: 'e1', characters: text.length, generationMs: 1 } } }
-    const startWorker = () => { const w = new Worker({ store, jobs, ledger, engine, limits: async () => allow, sweepEvery: 200 }); w.start(); return w }
-    const running = worker ? startWorker() : undefined
-    closers.push(async () => { await running?.close(); await jobs.close(); await db.close() })
-    const app = createCloud({ accounts, store, jobs, ledger, limits: async () => allow, engine: 'e1', origin: 'https://app.test', version: 't', source: 's', trustProxy: true, ...options })
-    const person = async (email: string) => {
-      let cookie = ''
-      const call = async (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => {
-        const r = await app.request(`https://app.test/api/v1${path}`, { method, headers: { host: 'app.test', cookie, 'x-forwarded-for': '9.9.9.9', ...extra }, ...(body === undefined ? {} : { body: body instanceof Uint8Array ? body as Uint8Array<ArrayBuffer> : JSON.stringify(body) }) })
-        const set = r.headers.get('set-cookie'); if (set) cookie = set.split(';')[0]!
-        const bytes = new Uint8Array(await r.arrayBuffer()); let json: any; try { json = JSON.parse(Buffer.from(bytes).toString()) } catch { /* not JSON */ }
-        return { status: r.status, headers: r.headers, bytes, json }
-      }
-      const invite = await accounts.invite(null, 1, 1), joined = await call('POST', '/account', { invite, email, password: PASSWORD }); expect(joined.status).toBe(201)
-      const id = (await db.pool.query('SELECT id FROM accounts WHERE email = $1', [email])).rows[0].id as string
-      return { id, call, invite, cookie: () => cookie, add: async (text = BOOK, name = 'harbor.md') => { const r = await call('POST', `/documents?name=${name}`, new TextEncoder().encode(text)); expect(r.status, JSON.stringify(r.json)).toBe(201); return r.json.document.id as string } }
-    }
-    return { db, files, store, jobs, ledger, accounts, app, person, made, engineState, startWorker, allow }
-  }
-  const folder = (files: string, account: string) => existsSync(join(files, 'a', account)) ? readdirSync(join(files, 'a', account), { recursive: true, withFileTypes: true }).filter(f => f.isFile()).length : 0
-  const until = async (check: () => Promise<boolean> | boolean) => { for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise(r => setTimeout(r, 50)) } throw new Error('It did not happen in time.') }
+  const { setup, folder, until, closers, boss } = service()
 
   test('join, import, listen, take notes, make an audiobook, delete', async () => {
     const { person, files, made } = await setup(), a = await person('ann@example.com'), id = await a.add()
@@ -83,7 +54,7 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
     expect((await db.system(q => q.query('SELECT * FROM documents'))).rows).toEqual([])
     await expect(db.as(b.id, q => q.query("INSERT INTO documents (account_id, id, revision, file_hash, title, author, language, source_name, sentence_count, character_count, bytes) VALUES ($1, gen_random_uuid(), 'r', 'f', '', '', '', '', 0, 0, 0)", [a.id]))).rejects.toThrow(/row-level security/)
     for (const bad of ['a/../../etc/passwd', `a/${a.id}/../${b.id}/x`, 'x', `a/${a.id}`]) await expect(store.objects.get(bad), bad).rejects.toThrow('Invalid object name')
-    await expect(new Database(server.boss, 2).migrate()).rejects.toThrow('row level security')
+    await expect(new Database(boss(), 2).migrate()).rejects.toThrow('row level security')
   }, 30_000)
 
   test('signing in, limits, resets and requests from elsewhere', async () => {

@@ -31,7 +31,8 @@ export class Billing {
       CREATE TABLE IF NOT EXISTS subscriptions (id TEXT PRIMARY KEY, account TEXT NOT NULL, plan TEXT, status TEXT NOT NULL, period_end INTEGER NOT NULL, renews INTEGER NOT NULL, past_due_since INTEGER, created INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS subscriptions_account ON subscriptions (account);
       CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, created INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value INTEGER NOT NULL);`)
+      CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL);`)
   }
   close(): void { this.db.close() }
 
@@ -44,6 +45,18 @@ export class Billing {
     const { row, plan } = best
     return { plan: plan!.id, hours: plan!.hours, storageGigabytes: plan!.storageGigabytes, status: row.status, endsAt: new Date(row.period_end * 1000).toISOString(), renews: !!row.renews }
   }
+
+  /** What can be bought today. Empty while checkout is closed. */
+  plans() { return this.config.open ? PLANS.filter(p => p.approved || !this.config.live).map(({ id, name, cents, hours, storageGigabytes }) => ({ id, name, cents, hours, storageGigabytes })) : [] }
+  /** Reads one account from Stripe now. For someone who just paid and is looking at the page. */
+  async refresh(account: string): Promise<Entitlement> {
+    const row = this.db.prepare('SELECT customer FROM customers WHERE account = ?').get(account) as { customer: string } | undefined
+    if (row) for await (const s of this.stripe.subscriptions.list({ customer: row.customer, status: 'all', limit: 100 })) this.save(s, true)
+    return this.entitlement(account)
+  }
+  /** Things the hosted service should tell people. They stay until it says they were sent. */
+  notices() { return this.db.prepare('SELECT id, account, kind FROM notices ORDER BY id LIMIT 100').all() as { id: number; account: string; kind: string }[] }
+  told(id: number): void { this.db.prepare('DELETE FROM notices WHERE id = ?').run(id) }
 
   async checkout(account: string, email: string, planId: string): Promise<string> {
     if (!this.config.open) throw new BillingError(503, 'Audre Cloud is not on sale yet.')
@@ -58,7 +71,8 @@ export class Billing {
     if (!price || price.metadata.app !== TAG.app || price.unit_amount !== plan.cents) throw new BillingError(503, 'This plan is not set up in Stripe.')
     const metadata = { ...TAG, account }
     const session = await this.stripe.checkout.sessions.create({ mode: 'subscription', customer, client_reference_id: account, line_items: [{ price: price.id, quantity: 1 }], metadata, subscription_data: { metadata, description: `${plan.name}, from Nead, LLC` },
-      branding_settings: { display_name: 'Audre.ai' }, success_url: `${this.config.returnUrl}?checkout=done`, cancel_url: this.config.returnUrl })
+      branding_settings: { display_name: 'Audre.ai' }, custom_text: { submit: { message: `$${(plan.cents / 100).toFixed(2)} is charged every month, plus any tax, until you cancel. Cancel any time in Audre under Settings.` } },
+      ...(this.config.tax ? { automatic_tax: { enabled: true }, billing_address_collection: 'required' as const, customer_update: { address: 'auto' as const, name: 'auto' as const } } : {}), success_url: this.returned(), cancel_url: this.config.returnUrl })
     if (!session.url) throw new Error('Stripe returned no checkout address.')
     return session.url
   }
@@ -70,6 +84,8 @@ export class Billing {
     if (!configuration) throw new BillingError(503, 'The billing portal is not set up.')
     return (await this.stripe.billingPortal.sessions.create({ customer: row.customer, configuration, return_url: this.config.returnUrl })).url
   }
+  /** The address may end in a part after #, which has to stay last. */
+  private returned(): string { const u = new URL(this.config.returnUrl); u.searchParams.set('checkout', 'done'); return u.href }
   private async customer(account: string, email: string): Promise<string> {
     const row = this.db.prepare('SELECT customer FROM customers WHERE account = ?').get(account) as { customer: string } | undefined
     if (row) return row.customer
@@ -88,7 +104,7 @@ export class Billing {
     const { id, metadata } = event.data.object as Stripe.Subscription
     if (metadata?.app !== TAG.app || this.db.prepare('SELECT 1 FROM events WHERE id = ?').get(event.id)) return false
     // Events can arrive out of order, so the current state is fetched instead of trusting this one.
-    this.save(await this.stripe.subscriptions.retrieve(id))
+    this.save(await this.stripe.subscriptions.retrieve(id), true)
     this.db.prepare('INSERT OR IGNORE INTO events (id, created) VALUES (?, ?)').run(event.id, event.created)
     return true
   }
@@ -110,15 +126,19 @@ export class Billing {
       for await (const s of this.stripe.subscriptions.list({ price: price.id, status: 'all', limit: 100 })) if (s.metadata.app === TAG.app && this.save(s)) fixed++
     return fixed
   }
-  private save(s: Stripe.Subscription): boolean {
+  /** `tell` is off when copying everything, or a lost database would write to everyone about old news. */
+  private save(s: Stripe.Subscription, tell = false): boolean {
     const account = s.metadata.account, item = s.items.data[0]
     if (s.metadata.app !== TAG.app || !account || !item) return false
     this.link(account, typeof s.customer === 'string' ? s.customer : s.customer.id)
-    const before = this.db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(s.id) as { past_due_since: number | null } | undefined
+    const before = this.db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(s.id) as { status: string; renews: number; past_due_since: number | null } | undefined
     const next = { id: s.id, account, plan: planFor(item.price.lookup_key)?.id ?? null, status: s.status, period_end: item.current_period_end, renews: s.cancel_at_period_end || s.cancel_at ? 0 : 1, past_due_since: s.status === 'past_due' ? before?.past_due_since ?? this.now() : null, created: s.created }
     if (before && JSON.stringify({ ...before }) === JSON.stringify(next)) return false
     this.db.prepare(`INSERT INTO subscriptions (id, account, plan, status, period_end, renews, past_due_since, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET plan = excluded.plan, status = excluded.status, period_end = excluded.period_end, renews = excluded.renews, past_due_since = excluded.past_due_since`).run(...Object.values(next))
+    const good = (x?: string) => x === 'active' || x === 'trialing', had = good(before?.status) || before?.status === 'past_due'
+    const kind = good(s.status) && !had ? 'started' : s.status === 'past_due' && before?.status !== 'past_due' ? 'failed' : had && !good(s.status) && s.status !== 'past_due' ? 'ended' : good(s.status) && before?.renews && !next.renews ? 'canceled' : undefined
+    if (tell && kind) this.db.prepare('INSERT INTO notices (account, kind, created) VALUES (?, ?, ?)').run(account, kind, this.now())
     return true
   }
 }
@@ -138,6 +158,10 @@ export function createBillingApp(billing: Billing, token: string): Hono {
   app.use('/v1/*', async (c, next) => { if (!timingSafeEqual(digest(c.req.header('authorization') ?? ''), expected)) throw new BillingError(401, 'Not signed in.'); await next() })
   const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> => schema.parse(await c.req.json().catch(() => null)), Account = z.string().regex(/^[\w-]{1,100}$/)
   app.get('/v1/entitlements/:account', c => c.json(billing.entitlement(Account.parse(c.req.param('account')))))
+  app.get('/v1/plans', c => c.json(billing.plans()))
+  app.post('/v1/refresh', async c => c.json(await billing.refresh((await body(c, z.object({ account: Account }))).account)))
+  app.get('/v1/notices', c => c.json(billing.notices()))
+  app.delete('/v1/notices/:id', c => { billing.told(z.coerce.number().int().parse(c.req.param('id'))); return c.body(null, 204) })
   app.post('/v1/checkout', async c => { const { account, email, plan } = await body(c, z.object({ account: Account, email: z.email(), plan: z.string().max(40) })); return c.json({ url: await billing.checkout(account, email, plan) }) })
   app.post('/v1/portal', async c => c.json({ url: await billing.portal((await body(c, z.object({ account: Account }))).account) }))
   return app

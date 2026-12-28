@@ -13,12 +13,14 @@ import { pauseAfter, spokenText } from '@audre/narration'
 import { decodeWav, encodeWav } from '@audre/tts-contract'
 import { Details, NewAnnotation, NewExport, NewText, NewUrl, Note, Position, SettingsChange, VoiceQuery } from '@audre/server/openapi'
 import { headers } from '@audre/server/security'
-import { Accounts, CloudError, type Account } from './accounts.ts'
+import { Accounts, CloudError, noRoom, type Account } from './accounts.ts'
 import type { Job, Jobs } from './jobs.ts'
+import type { Allowances } from './limits.ts'
+import { messages, type Mail, type Send } from './mail.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 import { exportFolder, sampleName, speechKey, type HostedVoice, type Limits } from './worker.ts'
 
-export * from './accounts.ts'; export * from './db.ts'; export * from './jobs.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
+export * from './accounts.ts'; export * from './db.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
 
 export interface CloudOptions {
   accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
@@ -30,13 +32,21 @@ export interface CloudOptions {
   trustProxy?: boolean
   /** True when the account has a plan that would keep charging after the account is gone. */
   paying?: (account: string) => Promise<boolean>
+  /** Sends messages. Without it, the operator hands out links. */
+  mail?: Send | undefined
+  /** Lets anyone with an email address make an account, with this to start. Needs `mail` and `legal`. */
+  signUp?: Limits | undefined
+  /** What people accept when they join. The version is kept with their account. */
+  legal?: { terms: string; privacy: string; version: string } | undefined
+  billing?: Allowances | undefined
 }
 type Env = { Variables: { account: Account; token: string }; Bindings: { incoming?: { socket: { remoteAddress?: string } } } }
-const MAX_UPLOAD = 100e6, Password = z.string().min(12, 'Use at least 12 characters.').max(200), Email = z.email('Enter a valid email address.').max(254)
+const MAX_UPLOAD = 100e6, Password = z.string().min(12, 'Use at least 12 characters.').max(200), Email = z.email('Enter a valid email address.').max(254).toLowerCase()
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' }
 
 export function createCloud(o: CloudOptions): Hono<Env> {
   const { accounts, store, jobs, ledger } = o, secure = o.origin.startsWith('https://'), host = new URL(o.origin).host, COOKIE = secure ? '__Host-audre' : 'audre'
+  if (o.signUp && !(o.mail && o.legal)) throw new Error('Open sign-up needs a mail service, and terms and a privacy policy to accept.')
   const app = new Hono<Env>()
   const fail = (c: Context, e: CloudError) => c.json({ error: { code: e.code, message: e.message } }, e.status)
   app.use(headers); if (secure) app.use(async (c, next) => { await next(); c.header('Strict-Transport-Security', 'max-age=31536000') })
@@ -63,16 +73,32 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   const api = new Hono<Env>()
   api.get('/health', c => c.json({ ok: true, version: o.version }))
   api.get('/ready', async c => { await store.db.pool.query('SELECT 1'); return c.json({ ok: true, waiting: await jobs.waiting() }) })
-  api.get('/session', async c => { const a = await accounts.who(token(c)); return c.json({ hosted: true, passwordRequired: true, signedIn: !!a, ...(a ? { email: a.email } : {}) }) })
+  api.get('/session', async c => { const a = await accounts.who(token(c)); return c.json({ hosted: true, passwordRequired: true, signedIn: !!a, signUp: !!o.signUp, mail: !!o.mail, legal: o.legal ?? null, ...(a ? { email: a.email } : {}) }) })
   api.post('/session', json, async c => { const { email, password, code } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200), code: z.string().max(60).optional() })); enter(c, await accounts.signIn(email, password, from(c), code)); return c.json({ signedIn: true }) })
   api.delete('/session', async c => { const t = token(c); if (t) await accounts.signOut(t); leave(c); return c.body(null, 204) })
-  api.post('/account', json, async c => { const b = await body(c, z.object({ invite: z.string().max(100), email: Email, password: Password })); enter(c, await accounts.join(b.invite, b.email, b.password, from(c))); return c.json({ signedIn: true }, 201) })
+  api.post('/account', json, async c => { const b = await body(c, z.object({ invite: z.string().max(100), email: Email.optional(), password: Password, terms: z.string().max(40).optional() })); if (o.legal && b.terms !== o.legal.version) throw new CloudError(422, 'terms', 'Accept the terms and privacy policy to continue.'); enter(c, await accounts.join(b.invite, b.email, b.password, from(c), b.terms)); return c.json({ signedIn: true }, 201) })
   api.post('/account/reset', json, async c => { const b = await body(c, z.object({ link: z.string().max(100), password: Password })); const t = await accounts.reset(b.link, b.password, from(c)); if (t) enter(c, t); return c.json({ signedIn: !!t }) })
+  // These answer the same, and as quickly, whether or not the address has an account. The work happens afterwards.
+  const later = (work: () => Promise<Mail | undefined>) => { void work().then(m => m && o.mail!(m)).catch((e: Error) => console.error(`[audre] a message was not sent: ${e.name}`)) }
+  const needMail = () => { if (!o.mail) throw new CloudError(501, 'unavailable', 'This server does not send email. Ask whoever runs it for a link.') }
+  api.post('/account/sign-up', json, async c => {
+    const { email } = await body(c, z.object({ email: Email })); if (!o.signUp) throw new CloudError(403, 'closed', 'New accounts need an invitation.')
+    await accounts.mayWrite(email, from(c)); const { hours, storageGigabytes } = o.signUp
+    later(async () => ({ to: email, ...await accounts.has(email) ? messages.haveOne(o.origin) : messages.signUp(`${o.origin}/#/start/${await accounts.invite(email, hours, storageGigabytes, 1)}`) })); return c.body(null, 204)
+  })
+  api.post('/account/forgot', json, async c => { const { email } = await body(c, z.object({ email: Email })); needMail(); await accounts.mayWrite(email, from(c)); later(async () => await accounts.has(email) ? { to: email, ...messages.reset(`${o.origin}/#/reset/${await accounts.resetLink(email)}`) } : undefined); return c.body(null, 204) })
+  api.post('/account/email/confirm', json, async c => { const old = await accounts.finishEmail((await body(c, z.object({ link: z.string().max(100) }))).link, from(c)); if (o.mail) later(async () => ({ to: old, ...messages.addressChanged() })); return c.body(null, 204) })
 
   api.use(async (c, next) => { const t = token(c), a = await accounts.who(t); if (!a) throw new CloudError(401, 'sign_in', 'Sign in to open your library.'); c.set('account', a); c.set('token', t!); await next() })
   const me = (c: Context<Env>) => c.get('account').id, bytes = async (c: Context<Env>) => (await o.limits(c.get('account'))).storageGigabytes * 1e9
   api.get('/account', async c => { const a = c.get('account'), l = await o.limits(a); return c.json({ email: a.email, twoStep: { available: accounts.twoStepAvailable, on: a.twoStep }, usage: { hours: await ledger.usedMs(a.id) / 3_600_000, bytes: await store.storage(a.id) }, limits: l, sessions: await accounts.sessions(a.id, c.get('token')) }) })
   api.post('/account/password', json, async c => { const b = await body(c, z.object({ current: z.string().max(200), password: Password })); await accounts.confirm(me(c), b.current); enter(c, await accounts.setPassword(me(c), b.password)); return c.body(null, 204) })
+  api.post('/account/email', json, async c => { const b = await body(c, z.object({ email: Email, password: z.string().max(200) })); needMail(); await accounts.confirm(me(c), b.password); await accounts.mayWrite(b.email, from(c)); const id = me(c); later(async () => ({ to: b.email, ...messages.newAddress(`${o.origin}/#/email/${await accounts.startEmail(id, b.email)}`) })); return c.body(null, 204) })
+  const shop = (c: Context<Env>) => { if (!o.billing?.sells) throw new CloudError(501, 'unavailable', 'There are no plans on this server.'); if (c.get('account').key) throw new CloudError(403, 'password_only', 'An access key cannot change a plan. Sign in with your password.'); return o.billing }
+  api.get('/account/plan', async c => { if (!o.billing?.sells) return c.json(null); const b = shop(c); const [plans, current] = await Promise.all([b.plans(), b.current(me(c))]); return c.json({ plans, current }) })
+  api.post('/account/plan/refresh', async c => { const b = shop(c); await accounts.limit(`plan ${me(c)}`, 30, 900); return c.json(await b.refresh(me(c))) })
+  api.post('/account/plan/checkout', json, async c => { const b = shop(c), { plan } = await body(c, z.object({ plan: z.string().max(40) })); await accounts.limit(`plan ${me(c)}`, 30, 900); return c.json(await b.checkout(me(c), c.get('account').email, plan)) })
+  api.post('/account/plan/portal', async c => { const b = shop(c); await accounts.limit(`plan ${me(c)}`, 30, 900); return c.json(await b.portal(me(c))) })
   api.post('/account/two-step', json, async c => { const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password); const secret = await accounts.startTwoStep(me(c)); return c.json({ secret, link: `otpauth://totp/${encodeURIComponent(`Audre:${c.get('account').email}`)}?secret=${secret}&issuer=Audre` }) })
   api.put('/account/two-step', json, async c => c.json({ recoveryCodes: await accounts.finishTwoStep(me(c), (await body(c, z.object({ code: z.string().max(60) }))).code, c.get('token')) }))
   api.delete('/account/two-step', json, async c => { const b = await body(c, z.object({ password: z.string().max(200), code: z.string().max(60) })); await accounts.confirm(me(c), b.password); await accounts.stopTwoStep(me(c), b.code); return c.body(null, 204) })
@@ -104,7 +130,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   /** The upload is stored under the job's own number, then the job is released. */
   const withFile = async (c: Context<Env>, kind: 'import' | 'restore', input: object, data: Uint8Array) => {
     if (!data.length) throw new CloudError(400, 'empty', 'Choose a file.')
-    if (await store.storage(me(c)) + data.length > await bytes(c)) throw new CloudError(413, 'storage_full', 'Your storage is full. Delete a book or an audiobook, then try again.')
+    if (await store.storage(me(c)) + data.length > await bytes(c)) throw noRoom(await bytes(c))
     return jobs.add(me(c), kind, input, { before: async id => { const name = `a/${me(c)}/in/${id}`; await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING", [name]); await store.objects.put(name, data) } })
   }
   api.get('/documents', async c => c.json(await store.list(me(c))))

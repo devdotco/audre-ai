@@ -1,36 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import Stripe from 'stripe'
+import type Stripe from 'stripe'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { API_VERSION, Billing, checkAccount, checkKey, createBillingApp, lookupKey, PLANS, readConfig, setup, type Config } from '../src/index.ts'
+import { startStripe, type Row } from './stand-in.ts'
 
-// A stand-in for Stripe's own HTTP API, so the real Stripe library is used and nothing leaves this computer.
-type Row = Record<string, any>
-let server: Server, stripe: Stripe, tables: Record<string, Row[]>, seen: { method: string; path: string; version?: string; body: URLSearchParams }[], now: number, billing: Billing, failing: boolean
+let fake: Awaited<ReturnType<typeof startStripe>>, stripe: Stripe, tables: Record<string, Row[]>, seen: (typeof fake)['seen'], now: number, billing: Billing
 const TOKEN = 'x'.repeat(40), SECRET = 'whsec_local_test', DAY = 86400
 const config: Config = { secretKey: 'sk_test_local', accountId: 'acct_ours', token: TOKEN, dataDir: ':memory:', returnUrl: 'https://example.test/account', webhookSecret: SECRET, live: false, open: true }
-const nest = (body: URLSearchParams) => { const out: Row = {}; for (const [k, v] of body) { const keys = k.replaceAll(']', '').split('['); let at = out; keys.slice(0, -1).forEach(x => { at = at[x] ??= {} }); at[keys.at(-1)!] = v } return out }
-beforeEach(async () => {
-  tables = { products: [], prices: [], customers: [], subscriptions: [], events: [], 'checkout/sessions': [], 'billing_portal/configurations': [], 'billing_portal/sessions': [] }; seen = []; now = 1_800_000_000; failing = false
-  server = createServer(async (req, res) => {
-    let text = ''; for await (const c of req) text += c
-    const url = new URL(req.url!, 'http://x'), path = url.pathname.slice(4), q = url.searchParams, body = new URLSearchParams(text), send = (status: number, data: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)) }
-    seen.push({ method: req.method!, path, version: req.headers['stripe-version'] as string, body })
-    if (failing) return send(400, { error: { type: 'invalid_request_error', message: 'down' } })
-    if (path === 'account') return send(200, { id: 'acct_ours', object: 'account' })
-    const name = Object.keys(tables).find(t => path === t || path.startsWith(`${t}/`))!, id = path.slice(name.length + 1), rows = tables[name]!
-    if (id) { const row = rows.find(r => r.id === id.split('/')[0])!; if (id.endsWith('/expire')) row.status = 'expired'; return send(200, row) }
-    if (req.method === 'POST') { const o = nest(body), row: Row = { id: `${name.replace('/', '_')}_${rows.length + 1}`, metadata: {}, active: true, url: `https://stripe.test/${name}`, status: 'open', ...o, ...(o.unit_amount ? { unit_amount: Number(o.unit_amount) } : {}) }; rows.push(row); return send(200, row) }
-    const keys = [...q].filter(([k]) => k.startsWith('lookup_keys')).map(([, v]) => v)
-    const data = rows.filter(r => (!keys.length || keys.includes(r.lookup_key)) && (!q.get('customer') || r.customer === q.get('customer')) && (!q.get('price') || r.items.data[0].price.id === q.get('price')) && (!q.get('created[gte]') || r.created >= Number(q.get('created[gte]'))) && (name !== 'checkout/sessions' || r.status === q.get('status')))
-    send(200, { object: 'list', data, has_more: false, url: `/v1/${name}` })
-  })
-  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
-  stripe = new Stripe('sk_test_local', { apiVersion: API_VERSION, host: '127.0.0.1', port: (server.address() as AddressInfo).port, protocol: 'http', maxNetworkRetries: 0, telemetry: false })
-  billing = new Billing(stripe, config, () => now)
-})
-afterEach(async () => { billing.close(); server.closeAllConnections(); await new Promise(r => server.close(r)) })
+beforeEach(async () => { now = 1_800_000_000; fake = await startStripe(() => now); ({ stripe, tables, seen } = fake); billing = new Billing(stripe, config, () => now) })
+afterEach(async () => { billing.close(); await fake.stop() })
 
 const subscription = (o: Row = {}): Row => { const row = { id: 'sub_1', object: 'subscription', status: 'active', customer: 'cus_1', created: 1_799_999_000, cancel_at_period_end: false, cancel_at: null, metadata: { app: 'audre', account: 'ann' }, items: { data: [{ current_period_end: now + 30 * DAY, price: { id: 'price_1', lookup_key: lookupKey(PLANS[0]!) } }] }, ...o }; tables.subscriptions = [...tables.subscriptions!.filter(s => s.id !== row.id), row]; return row }
 let n = 0
@@ -70,7 +48,7 @@ describe('webhooks', () => {
     expect(seen).toHaveLength(0); expect(billing.entitlement('ann').plan).toBeNull()
   })
   it('uses the current state when events arrive out of order', async () => { const old = { ...subscription() }; subscription({ status: 'canceled' }); await deliver(event(old)); expect(billing.entitlement('ann')).toMatchObject({ plan: null, status: 'canceled' }) })
-  it('tries again after a failure', async () => { const e = event(subscription()); failing = true; expect((await deliver(e)).status).toBe(500); failing = false; await deliver(e); expect(billing.entitlement('ann').plan).toBe('cloud') })
+  it('tries again after a failure', async () => { const e = event(subscription()); fake.failing = true; expect((await deliver(e)).status).toBe(500); fake.failing = false; await deliver(e); expect(billing.entitlement('ann').plan).toBe('cloud') })
 })
 describe('plans over time', () => {
   it('keeps a plan for a week after a failed payment, then stops', async () => {
@@ -93,13 +71,39 @@ describe('checkout', () => {
   it('needs the service token', async () => { expect((await call('/v1/checkout', ann, 'wrong')).status).toBe(401); expect((await call('/v1/entitlements/ann', undefined, '')).status).toBe(401) })
   it('is closed until opened', async () => { const shut = new Billing(stripe, { ...config, open: false }); await expect(shut.checkout('ann', 'a@example.test', 'cloud')).rejects.toThrow(/not on sale/); shut.close(); expect(seen).toHaveLength(0) })
   it('tags the subscription, keeps one open session, and refuses a second plan', async () => {
-    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); expect(await (await call('/v1/checkout', ann)).json()).toEqual({ url: expect.stringContaining('stripe.test') })
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); expect(await (await call('/v1/checkout', ann)).json()).toEqual({ url: expect.stringContaining('/page/checkout/') })
     const sent = seen.findLast(r => r.path === 'checkout/sessions' && r.method === 'POST')!.body; expect(sent.get('subscription_data[metadata][app]')).toBe('audre'); expect(sent.get('subscription_data[metadata][account]')).toBe('ann'); expect(sent.get('branding_settings[display_name]')).toBe('Audre.ai')
     await call('/v1/checkout', ann); expect(tables.customers).toHaveLength(1); expect(tables['checkout/sessions']!.map(s => s.status)).toEqual(['expired', 'open'])
     subscription({ customer: tables.customers![0]!.id }); expect((await call('/v1/checkout', ann)).status).toBe(409)
     expect((await call('/v1/portal', { account: 'ann' })).status).toBe(200); expect(seen.at(-1)!.body.get('configuration')).toBe(tables['billing_portal/configurations']![0]!.id)
   })
   it('refuses the portal to strangers and hides Stripe errors', async () => {
-    expect((await call('/v1/portal', { account: 'bob' })).status).toBe(404); failing = true; const r = await call('/v1/checkout', ann); expect(r.status).toBe(500); expect(await r.text()).not.toContain('down')
+    expect((await call('/v1/portal', { account: 'bob' })).status).toBe(404); fake.failing = true; const r = await call('/v1/checkout', ann); expect(r.status).toBe(500); expect(await r.text()).not.toContain('down')
+  })
+})
+describe('what people are told', () => {
+  const kinds = () => billing.notices().map(n => n.kind)
+  it('says once that a plan started, a payment failed, a plan was canceled and a plan ended', async () => {
+    await billing.handle(event(subscription())); await billing.handle(event(subscription())); expect(kinds()).toEqual(['started'])
+    await billing.handle(event(subscription({ status: 'past_due' }))); await billing.handle(event(subscription({ status: 'past_due' }))); await billing.handle(event(subscription())); expect(kinds()).toEqual(['started', 'failed'])
+    await billing.handle(event(subscription({ cancel_at_period_end: true }))); await billing.handle(event(subscription({ status: 'canceled', cancel_at_period_end: true }))); expect(kinds()).toEqual(['started', 'failed', 'canceled', 'ended'])
+    const [first] = await (await call('/v1/notices')).json(); expect((await createBillingApp(billing, TOKEN).request(`/v1/notices/${first.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(204); expect(kinds()).toEqual(['failed', 'canceled', 'ended'])
+  })
+  it('says nothing when it only repairs its copy, or when a first payment never went through', async () => {
+    tables.prices = [{ id: 'price_1', lookup_key: lookupKey(PLANS[0]!), metadata: { app: 'audre' }, unit_amount: 799 }]; subscription(); await billing.reconcile(); expect(billing.entitlement('ann').plan).toBe('cloud'); expect(kinds()).toEqual([])
+    await billing.handle(event(subscription({ id: 'sub_2', status: 'incomplete' }))); await billing.handle(event(subscription({ id: 'sub_2', status: 'incomplete_expired' }))); expect(kinds()).toEqual([])
+  })
+  it('knows about a payment at once when asked, and asks nothing for strangers', async () => {
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); await billing.checkout('ann', 'ann@example.test', 'cloud'); subscription({ customer: tables.customers![0]!.id })
+    expect(await (await call('/v1/refresh', { account: 'ann' })).json()).toMatchObject({ plan: 'cloud', renews: true }); const before = seen.length; expect(await (await call('/v1/refresh', { account: 'bob' })).json()).toMatchObject({ plan: null }); expect(seen.length).toBe(before)
+  })
+  it('offers plans only while checkout is open, and unapproved prices never in live mode', async () => {
+    expect((await (await call('/v1/plans')).json()).map((p: Row) => p.id)).toEqual(['cloud', 'pro']); expect(new Billing(stripe, { ...config, open: false }).plans()).toEqual([])
+    const live = new Billing(stripe, { ...config, live: true }).plans(); expect(live).toHaveLength(PLANS.filter(p => p.approved).length)
+  })
+  it('states the price and renewal at checkout, returns to the right page, and adds tax only when switched on', async () => {
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); const last = () => seen.findLast(r => r.path === 'checkout/sessions' && r.method === 'POST')!.body
+    const b = new Billing(stripe, { ...config, returnUrl: 'https://app.test/#/settings' }); await b.checkout('ann', 'ann@example.test', 'cloud'); expect(last().get('custom_text[submit][message]')).toMatch(/\$7\.99 is charged every month.*until you cancel/); expect(last().get('success_url')).toBe('https://app.test/?checkout=done#/settings'); expect(last().has('automatic_tax[enabled]')).toBe(false)
+    const taxed = new Billing(stripe, { ...config, tax: true }); await taxed.checkout('bob', 'bob@example.test', 'pro'); expect(last().get('automatic_tax[enabled]')).toBe('true'); b.close(); taxed.close()
   })
 })

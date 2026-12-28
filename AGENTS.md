@@ -31,3 +31,4 @@ corepack pnpm audre bench
 - 2026-12-28: Phase 0 done. Phase 1 works on macOS. See `NEXT-STEPS.md`.
 - 2026-12-28: Website built, not published. Billing written, never connected to Stripe.
 - 2026-12-28: Phase 2 hosted service built, never deployed.
+- 2026-12-28: Articles come from Payload tenant 65. Sync, email, sign-up and plans built. Still no real Stripe, mail service or server.

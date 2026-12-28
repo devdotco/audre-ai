@@ -1,26 +1,39 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Limits } from './worker.ts'
+import { CloudError } from './accounts.ts'
 import type { Database } from './db.ts'
+import { messages, type Send } from './mail.ts'
+import type { Limits } from './worker.ts'
 
-/** The larger of what the operator gave an account and what its plan includes. */
+export interface Plan { id: string; name: string; cents: number; hours: number; storageGigabytes: number }
+export interface Subscription { plan: string | null; hours: number; storageGigabytes: number; status: string; endsAt: string | null; renews: boolean }
+const NOTHING: Subscription = { plan: null, hours: 0, storageGigabytes: 0, status: 'none', endsAt: null, renews: false }
+interface Notice { id: number; account: string; kind: 'started' | 'failed' | 'canceled' | 'ended' }
+
+/** What each account may use: the larger of what the operator gave it and what its plan includes. Talks to the billing service, if there is one. */
 export class Allowances {
   readonly #db: Database; readonly #billing: { url: string; token: string } | undefined
-  readonly #known = new Map<string, { hours: number; storageGigabytes: number; paying: boolean; at: number }>()
+  readonly #known = new Map<string, Subscription & { at: number }>()
   constructor(db: Database, billing?: { url: string; token: string }) { this.#db = db; this.#billing = billing }
-  async #plan(account: string, maxAge: number) {
+  get sells(): boolean { return !!this.#billing }
+  async #ask<T>(method: string, path: string, body?: object, wait = 20_000): Promise<T> {
+    if (!this.#billing) throw new CloudError(501, 'unavailable', 'There are no plans on this server.')
+    const r = await fetch(`${this.#billing.url}/v1${path}`, { method, headers: { authorization: `Bearer ${this.#billing.token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(wait) }).catch(() => { throw new CloudError(503, 'billing', 'Billing is not available right now. Try again in a few minutes.') })
+    if (r.status === 204) return undefined as T
+    const answer = await r.json().catch(() => null) as { error?: { message: string } } | null
+    if (!r.ok) throw r.status === 404 || r.status === 409 ? new CloudError(r.status, 'billing', answer?.error?.message ?? 'That is not possible.') : new CloudError(503, 'billing', r.status === 503 && answer?.error ? answer.error.message : 'Billing is not available right now. Try again in a few minutes.')
+    return answer as T
+  }
+  #keep(account: string, s: Subscription) { if (this.#known.size > 10_000) this.#known.clear(); const next = { ...s, at: Date.now() }; this.#known.set(account, next); return next }
+  async #plan(account: string, maxAge: number): Promise<Subscription> {
     const known = this.#known.get(account)
-    if (!this.#billing) return { hours: 0, storageGigabytes: 0, paying: false, at: 0 }
+    if (!this.#billing) return NOTHING
     if (known && Date.now() - known.at < maxAge) return known
-    try {
-      const r = await fetch(`${this.#billing.url}/v1/entitlements/${account}`, { headers: { authorization: `Bearer ${this.#billing.token}` }, signal: AbortSignal.timeout(3000) }); if (!r.ok) throw new Error(`Billing answered ${r.status}.`)
-      const e = await r.json() as { hours: number; storageGigabytes: number; plan: string | null; renews: boolean }, next = { hours: e.hours, storageGigabytes: e.storageGigabytes, paying: !!e.plan && e.renews, at: Date.now() }
-      if (this.#known.size > 10_000) this.#known.clear()
-      this.#known.set(account, next); return next
-    } catch (e) {
+    try { return this.#keep(account, await this.#ask<Subscription>('GET', `/entitlements/${account}`, undefined, 3000)) }
+    catch (e) {
       // A billing outage must not stop someone who paid. What we last heard counts for a day.
       if (known && Date.now() - known.at < 86_400_000) return known
       if (maxAge === 0) throw e
-      return { hours: 0, storageGigabytes: 0, paying: false, at: 0 }
+      return NOTHING
     }
   }
   of = async (account: string): Promise<Limits> => {
@@ -28,5 +41,34 @@ export class Allowances {
     return { hours: Math.max(a?.hours ?? 0, plan.hours), storageGigabytes: Math.max(a?.storage_gb ?? 0, plan.storageGigabytes) }
   }
   /** Asks again, because someone is about to delete an account on the strength of the answer. */
-  paying = async (account: string): Promise<boolean> => (await this.#plan(account, 0)).paying
+  paying = async (account: string): Promise<boolean> => { const p = await this.#plan(account, 0); return !!p.plan && p.renews }
+  plans = () => this.#ask<Plan[]>('GET', '/plans')
+  current = (account: string) => this.#plan(account, 0)
+  /** Right after paying, Stripe knows before we do. */
+  refresh = async (account: string): Promise<Subscription> => this.#keep(account, await this.#ask<Subscription>('POST', '/refresh', { account }))
+  checkout = (account: string, email: string, plan: string) => this.#ask<{ url: string }>('POST', '/checkout', { account, email, plan })
+  portal = (account: string) => this.#ask<{ url: string }>('POST', '/portal', { account })
+
+  /** Tells people about their payments. A message that could not be sent stays in the list for next time. */
+  async deliver(send: Send, origin: string): Promise<number> {
+    const c = await this.#db.pool.connect(); let sent = 0
+    try {
+      // One server at a time, or people would hear twice.
+      if (!(await c.query('SELECT pg_try_advisory_lock(7283002) AS mine')).rows[0].mine) return 0
+      try {
+        const notices = await this.#ask<Notice[]>('GET', '/notices'); if (!notices.length) return 0
+        const plans = await this.plans()
+        for (const n of notices) {
+          const { rows: [a] } = await c.query('SELECT email FROM accounts WHERE id = $1', [n.account])
+          if (a) {
+            const s = await this.#ask<Subscription>('GET', `/entitlements/${n.account}`), plan = plans.find(p => p.id === s.plan), until = s.endsAt && new Date(s.endsAt).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
+            const m = n.kind === 'started' ? plan && messages.started(plan.name, `$${(plan.cents / 100).toFixed(2)}`, origin) : n.kind === 'failed' ? messages.failed(origin) : n.kind === 'canceled' ? messages.canceled(until, origin) : s.plan ? undefined : messages.ended(origin)
+            if (m) { await send({ to: a.email, ...m }); sent++ }
+          }
+          await this.#ask('DELETE', `/notices/${n.id}`)
+        }
+      } finally { await c.query('SELECT pg_advisory_unlock(7283002)') }
+    } finally { c.release() }
+    return sent
+  }
 }

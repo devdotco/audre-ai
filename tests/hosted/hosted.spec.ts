@@ -9,7 +9,7 @@ import { codeFor, stepAt } from '../../apps/cloud/src/two-step.ts'
 
 const invites = JSON.parse(readFileSync(join(import.meta.dirname, '../../test-results/invites.json'), 'utf8')) as string[], PASSWORD = 'correct horse battery'
 async function join_(page: Page, n: number, email: string) {
-  await page.goto(invites[n]!); await page.getByLabel('Email').fill(email); await page.getByLabel('Password').fill(PASSWORD); await page.getByLabel(/I understand/).check(); await page.getByRole('button', { name: 'Create account' }).click()
+  await page.goto(invites[n]!); await page.getByLabel('Email').fill(email); await page.getByLabel('Password').fill(PASSWORD); await page.getByLabel(/I understand/).check(); await page.getByLabel(/I accept/).check(); await page.getByRole('button', { name: 'Create account' }).click()
   await page.getByRole('heading', { name: 'What would you like to hear?' }).waitFor(); expect(page.url()).not.toContain('join')
 }
 async function addText(page: Page, title: string, text: string) { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByLabel('Paste text').fill(text); await page.getByLabel('Title (optional)').fill(title); await page.getByRole('button', { name: 'Add text' }).click(); await page.locator('.current').waitFor() }
@@ -35,6 +35,30 @@ test('two people on one service see only their own books', async ({ browser }) =
   await addText(a, 'Private diary', 'Nobody else may read this.'); const address = a.url(); await b.goto(address); await expect(b.getByRole('alert')).toContainText('not found'); await b.goto('/'); await expect(b.getByRole('heading', { name: 'What would you like to hear?' })).toBeVisible()
 })
 
+async function letter(to: string, subject: string): Promise<string> {
+  let found: { text: string } | undefined
+  await expect.poll(() => { found = readFileSync(join(import.meta.dirname, '../../test-results/mail.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as { to: string; subject: string; text: string }).findLast(m => m.to === to && m.subject === subject); return !!found }, { timeout: 10_000 }).toBe(true)
+  return found!.text
+}
+const linkIn = (text: string) => /http:\/\/\S+/.exec(text)![0]
+test('sign up by email, buy a plan, fail a payment, cancel, and forget the password', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Create an account' }).click(); await page.getByLabel('Email').fill('pat@example.com'); await page.getByRole('button', { name: 'Send the link' }).click(); await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
+  await page.goto(linkIn(await letter('pat@example.com', 'Create your Audre account'))); await expect(page.getByLabel('Email')).toHaveCount(0); await page.getByLabel('Password').fill(PASSWORD); await page.getByLabel(/I understand/).check()
+  await page.getByRole('button', { name: 'Create account' }).click(); await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://example.com/terms'); await page.getByLabel(/I accept/).check(); await page.getByRole('button', { name: 'Create account' }).click(); await page.getByRole('heading', { name: 'What would you like to hear?' }).waitFor()
+  // Without a plan there is no room for books, and the reader says what to do.
+  await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByLabel('Paste text').fill('The lamp was lit.'); await page.getByRole('button', { name: 'Add text' }).click(); await expect(page.getByText('Choose a plan under Settings first')).toBeVisible(); await page.keyboard.press('Escape')
+  await page.goto('/#/settings'); await expect(page.getByText('$7.99 a month')).toBeVisible(); await page.screenshot({ path: 'test-results/hosted-plans.png', fullPage: true })
+  await page.getByRole('button', { name: 'Choose Audre Cloud' }).click(); await expect(page.getByText(/charged every month/)).toBeVisible(); expect(page.url()).toContain('127.0.0.1'); await page.getByRole('button', { name: 'pay' }).click()
+  await expect(page.getByText(/Audre Cloud, \$7\.99 a month\. Renews on/)).toBeVisible({ timeout: 10_000 }); await expect(page.getByText(/of 50 h/)).toBeVisible(); expect(page.url()).not.toContain('checkout='); expect(await letter('pat@example.com', 'Your Audre Cloud plan has started')).toContain('until you cancel')
+  await page.goto('/#/'); await addText(page, 'Lamp', 'The lamp was lit.'); await page.goto('/#/settings')
+  await page.getByRole('button', { name: 'Delete account…' }).click(); await page.getByLabel('Current password').fill(PASSWORD); await page.getByRole('button', { name: 'Delete everything' }).click(); await expect(page.getByText('Cancel your plan first')).toBeVisible(); await page.keyboard.press('Escape')
+  const manage = async (what: string) => { await page.getByRole('button', { name: 'Manage plan' }).click(); await page.getByRole('button', { name: what, exact: true }).click(); await page.getByRole('heading', { name: 'Settings' }).waitFor() }
+  await manage('fail'); await letter('pat@example.com', 'Your Audre payment did not go through'); await page.reload(); await expect(page.getByText('Your last payment did not go through')).toBeVisible()
+  await manage('cancel'); await letter('pat@example.com', 'Your Audre plan will not renew'); await page.reload(); await expect(page.getByText(/Canceled\. Ends on/)).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await page.getByRole('button', { name: 'Forgot your password?' }).click(); await page.getByLabel('Email').fill('pat@example.com'); await page.getByRole('button', { name: 'Send the link' }).click()
+  await page.goto(linkIn(await letter('pat@example.com', 'Choose a new Audre password'))); await page.getByLabel('New password').fill('a different password'); await page.getByRole('button', { name: 'Save and sign in' }).click(); await expect(page.getByRole('link', { name: /Lamp/ })).toBeVisible()
+})
 test('two-step sign-in, from the picture to a recovery code', async ({ page }) => {
   await join_(page, 5, 'two@example.com'); await page.goto('/#/settings'); await page.getByRole('button', { name: 'Turn on two-step sign-in' }).click(); await page.getByLabel('Current password').fill(PASSWORD); await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('img', { name: 'QR code' })).toBeVisible(); const { violations } = await new AxeBuilder({ page }).analyze(); expect(violations.map(v => v.id)).toEqual([]); await page.screenshot({ path: 'test-results/hosted-two-step.png' })
@@ -63,7 +87,7 @@ for (const [n, scheme, width] of [[3, 'light', 1200], [4, 'dark', 390]] as const
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze(); expect(violations.map(v => `${name}: ${v.id} ${v.nodes.map(x => x.target.join(' ')).slice(0, 3)}`)).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits the screen`).toBe(true); await page.screenshot({ path: `test-results/hosted-${name}-${scheme}.png`, fullPage: true })
   }
-  await page.goto('/'); await page.getByLabel('Email').waitFor(); await check('sign-in'); await page.goto(invites[n]!); await page.getByLabel(/I understand/).waitFor(); await check('join'); await page.goto('/#/reset/x'); await page.getByLabel('New password').waitFor(); await check('reset')
-  await join_(page, n, `access${n}@example.com`); await page.goto('/#/settings'); await page.getByText('Signed in as').waitFor(); await check('settings')
-  for (const [button, name] of [['Change password', 'password'], ['Create an access key', 'key'], ['Delete account…', 'delete']] as const) { await page.getByRole('button', { name: button }).click(); await page.locator('dialog').waitFor(); await check(name); await page.keyboard.press('Escape'); await page.locator('dialog').waitFor({ state: 'detached' }) }
+  await page.goto('/'); await page.getByLabel('Email').waitFor(); await check('sign-in'); await page.getByRole('button', { name: 'Create an account' }).click(); await check('sign-up'); await page.goto(invites[n]!); await page.getByLabel(/I understand/).waitFor(); await check('join'); await page.goto('/#/email/x'); await page.getByRole('button', { name: 'Use this address' }).waitFor(); await check('new-address'); await page.goto('/#/reset/x'); await page.getByLabel('New password').waitFor(); await check('reset')
+  await join_(page, n, `access${n}@example.com`); await page.goto('/#/settings'); await page.getByText('Signed in as').waitFor(); await page.getByText('$7.99 a month').waitFor(); await check('settings')
+  for (const [button, name] of [['Change password', 'password'], ['Change email', 'email'], ['Create an access key', 'key'], ['Delete account…', 'delete']] as const) { await page.getByRole('button', { name: button }).click(); await page.locator('dialog').waitFor(); await check(name); await page.keyboard.press('Escape'); await page.locator('dialog').waitFor({ state: 'detached' }) }
 })

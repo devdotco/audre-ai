@@ -23,7 +23,7 @@ function App() {
   useEffect(() => { if (!installing) return; const t = setInterval(() => void refresh(), 700); return () => clearInterval(t) }, [installing, refresh])
   useEffect(() => { if (at.page !== 'book') document.title = 'Audre.ai - Free AI Audio Reader' }, [at.page])
 
-  if ((at.page === 'join' || at.page === 'reset') && at.id) return <Invited kind={at.page} secret={at.id} onDone={() => { history.replaceState(null, '', '#/'); setAt(route()); setLocked(false); void refresh() }} />
+  if ((at.page === 'join' || at.page === 'start' || at.page === 'reset' || at.page === 'email') && at.id) return <Invited kind={at.page} secret={at.id} onDone={() => { history.replaceState(null, '', '#/'); setAt(route()); setLocked(false); void refresh() }} />
   if (locked) return <SignIn onDone={() => { setLocked(false); void refresh() }} />
   if (!status || !settings) return <main className="signin" aria-busy={!error}><Mark />{error && <><p role="alert">{error}</p><button className="primary" onClick={() => void refresh()}>Try again</button></>}</main>
   const shared = { status, settings, refresh }

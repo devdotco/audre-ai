@@ -46,6 +46,9 @@ const MIGRATIONS = [`
   CREATE TABLE removed_notes (account_id uuid NOT NULL, document_id uuid NOT NULL, id uuid NOT NULL, kind text NOT NULL, removed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (account_id, document_id, id), FOREIGN KEY (account_id, document_id) REFERENCES documents ON DELETE CASCADE);
   ALTER TABLE removed_notes ENABLE ROW LEVEL SECURITY; ALTER TABLE removed_notes FORCE ROW LEVEL SECURITY;
   CREATE POLICY own ON removed_notes USING (account_id = nullif(current_setting('audre.account', true), '')::uuid);
+`, `
+  ALTER TABLE links DROP CONSTRAINT links_kind_check, ADD CHECK (kind IN ('invite','reset','email'));
+  ALTER TABLE accounts ADD terms text, ADD terms_at timestamptz;
 `]
 
 export type Query = pg.PoolClient

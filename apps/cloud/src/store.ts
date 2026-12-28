@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { buildDocument, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
 import { newer, Settings, settled, time, type Annotation, type DocumentSummary, type SyncBook } from '@audre/library'
-import { CloudError } from './accounts.ts'
+import { CloudError, noRoom } from './accounts.ts'
 import type { Database, Query } from './db.ts'
 import type { ObjectStore } from './objects.ts'
 
@@ -32,7 +32,7 @@ export class Store {
     const same = async (q: Query) => (await q.query('SELECT * FROM documents WHERE revision = $1 OR file_hash = $2', [document.revision, fileHash])).rows[0]
     const found = await this.db.as(account, same); if (found) return { summary: summary(found), existing: true }
     const bytes = text.length + source.file.length + [...assets.values()].reduce((n, a) => n + a.data.length, 0)
-    if (await this.storage(account) + bytes > limitBytes) throw new CloudError(413, 'storage_full', 'Your storage is full. Delete a book or an audiobook, then try again.')
+    if (await this.storage(account) + bytes > limitBytes) throw noRoom(limitBytes)
     // Listed for deletion until the row exists, in case this process stops part way.
     await this.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 hour') ON CONFLICT DO NOTHING", [folder])
     await this.objects.put(`${folder}text`, text, 'application/json'); await this.objects.put(`${folder}original`, source.file)
@@ -40,7 +40,7 @@ export class Store {
     return this.db.as(account, async q => {
       await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [account])
       const twin = await same(q); if (twin) { await q.query('UPDATE deletions SET created_at = now() WHERE prefix = $1', [folder]); return { summary: summary(twin), existing: true } }
-      if (await this.storage(account, q) + bytes > limitBytes) throw new CloudError(413, 'storage_full', 'Your storage is full. Delete a book or an audiobook, then try again.')
+      if (await this.storage(account, q) + bytes > limitBytes) throw noRoom(limitBytes)
       const { rows: [row] } = await q.query('INSERT INTO documents (account_id, id, revision, file_hash, title, author, language, source_name, source_url, cover, sentence_count, character_count, bytes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
         [account, id, document.revision, fileHash, document.title, document.author ?? '', document.language, source.name.slice(0, 255), source.url ?? null, raw.cover?.name ?? null, document.sentenceCount, document.characterCount, bytes])
       for (const a of assets.values()) await q.query('INSERT INTO assets VALUES ($1,$2,$3,$4)', [account, id, a.name, a.mime])
@@ -61,7 +61,7 @@ export class Store {
     return { object: `${this.folder(account, id)}asset/${sha256(row.name)}`, mime: row.mime }
   }
   async setCover(account: string, id: string, image: { data: Uint8Array; mime: string; extension: string }, limitBytes: number): Promise<void> {
-    if (await this.storage(account) + image.data.length > limitBytes) throw new CloudError(413, 'storage_full', 'Your storage is full.')
+    if (await this.storage(account) + image.data.length > limitBytes) throw noRoom(limitBytes)
     const name = `cover-${Date.now()}.${image.extension}`; await this.objects.put(`${this.folder(account, id)}asset/${sha256(name)}`, image.data, image.mime)
     await this.db.as(account, async q => { await q.query('INSERT INTO assets VALUES ($1,$2,$3,$4)', [account, id, name, image.mime]); await q.query('UPDATE documents SET cover = $2, bytes = bytes + $3 WHERE id = $1', [id, name, image.data.length]) })
   }
@@ -137,6 +137,7 @@ export class Ledger {
       await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 2))', [account])
       if ((await q.query('SELECT 1 FROM ledger WHERE month = $1 AND key = $2', [at, key])).rowCount) return
       const { rows: [{ used }] } = await q.query('SELECT coalesce(sum(ms), 0)::bigint AS used FROM ledger WHERE month = $1', [at])
+      if (!limitMs) throw noRoom(0)
       if (Number(used) + ms > limitMs) throw new CloudError(402, 'allowance_used', 'You have used this month’s listening allowance. Speech already made still plays. Nothing extra is charged.')
       await q.query("INSERT INTO ledger (account_id, month, key, ms, characters, state) VALUES ($1,$2,$3,$4,$5,'held')", [account, at, key, ms, characters])
     })

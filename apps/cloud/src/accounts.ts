@@ -4,6 +4,8 @@ import type { Database } from './db.ts'
 import { base32, matchingStep, recoveryCodes, recoveryHash, type Seal } from './two-step.ts'
 
 export class CloudError extends Error { readonly status: 400 | 401 | 402 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 501 | 503; readonly code: string; constructor(status: CloudError['status'], code: string, message: string) { super(message); this.status = status; this.code = code } }
+/** Someone without a plan has not filled anything up. */
+export const noRoom = (limit: number) => limit > 0 ? new CloudError(413, 'storage_full', 'Your storage is full. Delete a book or an audiobook, then try again.') : new CloudError(402, 'no_plan', 'Choose a plan under Settings first. Then you can add books and make speech here.')
 const hash = (token: string) => createHash('sha256').update(token).digest('hex'), token = () => randomBytes(32).toString('base64url')
 const N = 2 ** 15, derive = (password: string, salt: Buffer, n = N) => new Promise<Buffer>((resolve, reject) => scrypt(password.normalize('NFKC'), salt, 32, { N: n, r: 8, p: 3, maxmem: 256 * 1024 * 1024 }, (e, key) => e ? reject(e) : resolve(key)))
 const seal = async (password: string) => { const salt = randomBytes(16); return `scrypt$${N}$${salt.toString('base64')}$${(await derive(password, salt)).toString('base64')}` }
@@ -11,7 +13,7 @@ const opens = async (password: string, sealed: string) => { const [, n, salt, ke
 let decoy: Promise<string> | undefined
 const SESSION_DAYS = 30
 
-export interface Account { id: string; email: string; hours: number; storageGigabytes: number; twoStep: boolean }
+export interface Account { id: string; email: string; hours: number; storageGigabytes: number; twoStep: boolean; /** Signed in with an access key, not a password. */ key: boolean }
 export class Accounts {
   readonly #db: Database
   readonly #seal: Seal | undefined
@@ -43,7 +45,7 @@ export class Accounts {
     if (!t) return undefined
     const { rows: [r] } = await this.#db.pool.query(`SELECT a.id, a.email, a.hours, a.storage_gb, a.totp IS NOT NULL AS two_step, s.hash, s.name, s.used_at < now() - interval '1 day' AS stale FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.expires_at > now() AND NOT a.disabled`, [hash(t)])
     if (r?.stale) await this.#db.pool.query(`UPDATE sessions SET used_at = now(), expires_at = CASE WHEN name IS NULL THEN now() + make_interval(days => $2) ELSE expires_at END WHERE hash = $1`, [r.hash, SESSION_DAYS])
-    return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb, twoStep: r.two_step }
+    return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb, twoStep: r.two_step, key: r.name !== null }
   }
   async signOut(t: string): Promise<void> { await this.#db.pool.query('DELETE FROM sessions WHERE hash = $1', [hash(t)]) }
   async sessions(account: string, current: string): Promise<object[]> { return (await this.#db.pool.query('SELECT left(hash, 16) AS id, name, created_at, used_at, hash = $2 AS current FROM sessions WHERE account_id = $1 AND expires_at > now() ORDER BY used_at DESC', [account, hash(current)])).rows.map(r => ({ id: r.id, name: r.name, createdAt: r.created_at, usedAt: r.used_at, current: r.current })) }
@@ -52,15 +54,19 @@ export class Accounts {
   createToken(account: string, name: string): Promise<string> { return this.#session(account, name, 365) }
 
   async invite(email: string | null, hours: number, storageGigabytes: number, days = 14): Promise<string> { const t = token(); await this.#db.pool.query("INSERT INTO links (hash, kind, email, hours, storage_gb, expires_at) VALUES ($1, 'invite', $2, $3, $4, now() + make_interval(days => $5))", [hash(t), email?.trim().toLowerCase() ?? null, hours, storageGigabytes, days]); return t }
-  async join(invite: string, email: string, password: string, from: string): Promise<string> {
-    email = email.trim().toLowerCase(); await this.limit(`from ${from}`, 30, 900)
+  /** Counts before sending any message, whether or not the address has an account, so the answer reveals nothing. The last count protects strangers' inboxes from a robot with many addresses. */
+  async mayWrite(email: string, from: string): Promise<void> { await this.limit(`mail from ${from}`, 10, 3600); await this.limit(`mail to ${email.trim().toLowerCase()}`, 3, 3600); await this.limit('mail to everyone', 300, 3600) }
+  async has(email: string): Promise<boolean> { return !!(await this.#db.pool.query('SELECT 1 FROM accounts WHERE email = $1', [email.trim().toLowerCase()])).rowCount }
+  /** An invitation bound to an address already proves it, so `email` may be left out for those. */
+  async join(invite: string, email: string | undefined, password: string, from: string, terms?: string): Promise<string> {
+    email = email?.trim().toLowerCase(); await this.limit(`from ${from}`, 30, 900)
     const sealed = await seal(password), c = await this.#db.pool.connect()
     try {
       await c.query('BEGIN')
       // Deleting the invitation is what uses it up, so two people cannot both get in with one.
-      const { rows: [i] } = await c.query("DELETE FROM links WHERE hash = $1 AND kind = 'invite' AND expires_at > now() AND (email IS NULL OR email = $2) RETURNING hours, storage_gb", [hash(invite), email])
+      const { rows: [i] } = await c.query("DELETE FROM links WHERE hash = $1 AND kind = 'invite' AND expires_at > now() AND coalesce(email, $2) = coalesce($2, email) RETURNING email, hours, storage_gb", [hash(invite), email ?? null])
       if (!i) throw new CloudError(403, 'invalid_invite', 'This invitation is not valid for that email address, or it has been used.')
-      const { rows: [a] } = await c.query('INSERT INTO accounts (email, password, hours, storage_gb) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id', [email, sealed, i.hours, i.storage_gb])
+      const { rows: [a] } = await c.query('INSERT INTO accounts (email, password, hours, storage_gb, terms, terms_at) VALUES ($1, $2, $3, $4, $5, CASE WHEN $5::text IS NOT NULL THEN now() END) ON CONFLICT DO NOTHING RETURNING id', [email ?? i.email, sealed, i.hours, i.storage_gb, terms ?? null])
       if (!a) throw new CloudError(409, 'exists', 'There is already an account with that email address. Sign in instead.')
       await c.query('COMMIT'); return await this.#session(a.id, null, SESSION_DAYS)
     } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e } finally { c.release() }
@@ -76,6 +82,17 @@ export class Accounts {
     return this.#session(account, null, SESSION_DAYS)
   }
   async resetLink(email: string): Promise<string> { const t = token(), r = await this.#db.pool.query("INSERT INTO links (hash, kind, account_id, expires_at) SELECT $1, 'reset', id, now() + interval '1 hour' FROM accounts WHERE email = $2", [hash(t), email.trim().toLowerCase()]); if (!r.rowCount) throw new Error('No account has that email address.'); return t }
+  /** Nothing changes until the new address opens its link. */
+  async startEmail(account: string, email: string): Promise<string> { const t = token(); await this.#db.pool.query("WITH old AS (DELETE FROM links WHERE account_id = $2 AND kind = 'email') INSERT INTO links (hash, kind, account_id, email, expires_at) VALUES ($1, 'email', $2, $3, now() + interval '1 day')", [hash(t), account, email.trim().toLowerCase()]); return t }
+  /** Returns the address that was replaced. */
+  async finishEmail(t: string, from: string): Promise<string> {
+    await this.limit(`from ${from}`, 30, 900)
+    const { rows: [l] } = await this.#db.pool.query("DELETE FROM links WHERE hash = $1 AND kind = 'email' AND expires_at > now() RETURNING account_id, email", [hash(t)]); if (!l) throw new CloudError(403, 'invalid_link', 'This link has expired or was already used.')
+    const { rows: [old] } = await this.#db.pool.query('SELECT email FROM accounts WHERE id = $1', [l.account_id])
+    // A reset link sent to the old address must stop working too.
+    try { await this.#db.pool.query("WITH old AS (DELETE FROM links WHERE account_id = $1) UPDATE accounts SET email = $2 WHERE id = $1", [l.account_id, l.email]) } catch (e) { if ((e as { code?: string }).code === '23505') throw new CloudError(409, 'exists', 'Another account uses that address.'); throw e }
+    return old.email
+  }
   /** Someone with two-step sign-in still needs their code, so for them a reset ends at the sign-in page. */
   async reset(t: string, password: string, from: string): Promise<string | undefined> {
     await this.limit(`from ${from}`, 30, 900)

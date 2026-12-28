@@ -22,6 +22,15 @@ x-env: &env
   AUDRE_S3_REGION: ${AUDRE_S3_REGION:-auto}
   AUDRE_S3_KEY: ${AUDRE_S3_KEY:-}
   AUDRE_S3_SECRET: ${AUDRE_S3_SECRET:-}
+  # Email, through any SMTP service. Without it, you hand out links yourself.
+  AUDRE_SMTP_URL: ${AUDRE_SMTP_URL:-}
+  AUDRE_MAIL_FROM: ${AUDRE_MAIL_FROM:-}
+  # Set AUDRE_SIGNUP=1 to let anyone join. It needs email and your own terms and privacy policy.
+  AUDRE_SIGNUP: ${AUDRE_SIGNUP:-}
+  AUDRE_TERMS_URL: ${AUDRE_TERMS_URL:-}
+  AUDRE_PRIVACY_URL: ${AUDRE_PRIVACY_URL:-}
+  AUDRE_TERMS_VERSION: ${AUDRE_TERMS_VERSION:-}
+  # For paid plans: start with "--profile billing" and set this to http://billing:4760
   AUDRE_BILLING_URL: ${AUDRE_BILLING_URL:-}
   AUDRE_BILLING_TOKEN: ${AUDRE_BILLING_TOKEN:-}
 services:
@@ -48,4 +57,14 @@ services:
     mem_limit: 3g
     stop_grace_period: 30s
     healthcheck: { disable: true }
-volumes: { database: , files: , work: }
+  # Only this part holds the Stripe key. Nothing outside can reach it.
+  billing:
+    <<: *audre
+    profiles: [billing]
+    depends_on: {}
+    command: [node, apps/billing/src/main.ts]
+    environment: { STRIPE_SECRET_KEY: "${STRIPE_SECRET_KEY:-}", STRIPE_ACCOUNT_ID: "${STRIPE_ACCOUNT_ID:-}", AUDRE_BILLING_TOKEN: "${AUDRE_BILLING_TOKEN:-}", AUDRE_BILLING_DATA_DIR: /data, AUDRE_BILLING_HOST: 0.0.0.0, AUDRE_BILLING_RETURN_URL: "${AUDRE_ORIGIN}/#/settings", AUDRE_BILLING_LIVE: "${AUDRE_BILLING_LIVE:-}", AUDRE_BILLING_OPEN: "${AUDRE_BILLING_OPEN:-}", AUDRE_BILLING_TAX: "${AUDRE_BILLING_TAX:-}" }
+    volumes: [billing:/data]
+    mem_limit: 512m
+    healthcheck: { test: [CMD, node, -e, "fetch('http://localhost:4760/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 5s, retries: 12, start_period: 10s }
+volumes: { database: , files: , work: , billing: }

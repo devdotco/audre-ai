@@ -41,7 +41,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 
 ## Billing: written, never connected to Stripe
 
-17 tests run the real Stripe library against a local stand-in. **No request has been sent to Stripe,** in test or live mode.
+22 tests run the real Stripe library against a local stand-in. **No request has been sent to Stripe,** in test or live mode.
 
 ## Developer tools
 
@@ -68,7 +68,8 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Docker | Passed in CI on x64: all three containers, joining, speech, an M4B and deletion |
 | Cost | Real-time factor through the whole service: 0.17 on an M4, 0.34 on a shared GitHub runner. **Not measured on the server that would run it** |
 | Sync with the local app | Passed: two app libraries and an account disagreeing, notes deleted, books deleted, keys ended, and a check that nothing about unshared books is sent. Also in real browsers. **Only on one computer,** so two clocks have not been tried |
-| Email | **Not built** |
+| Email, open sign-up, password resets, address changes | Passed with the real mail library and a small local mail server. **No real mail service has been used** |
+| Buying, managing and losing a plan | Passed in a real browser with the real billing service and Stripe library: sign up, buy, a failed payment, cancel, and a message for each. **Stripe's side was a stand-in** |
 
 ## Free books
 

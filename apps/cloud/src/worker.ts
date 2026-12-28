@@ -8,7 +8,7 @@ import { ImportError, importFile, importUrl } from '@audre/ingest'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
 import { buildAudiobook, join as concat, SAMPLE, spokenText, tidy } from '@audre/narration'
 import { cacheKey, decodeWav, encodeWav, SpeechError, type SpeechProvider } from '@audre/tts-contract'
-import { CloudError } from './accounts.ts'
+import { CloudError, noRoom } from './accounts.ts'
 import type { Job, Jobs, Kind } from './jobs.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 
@@ -92,7 +92,7 @@ export class Worker {
           const file = await buildAudiobook({ document, title, author, options: { ...options, provider: PROVIDER }, dir, signal, speak: s => this.#speak(account, job.documentId!, document, s, options, false, signal),
             progress: async (done, total) => { if (done !== total && Date.now() - told < 500) return; told = Date.now(); if (!await jobs.progress(job, done, total)) throw new CloudError(409, 'cancelled', 'That was cancelled.') } })
           const folder = exportFolder(store, job), bytes = statSync(join(dir, file)).size
-          if (await store.storage(account) + bytes > await most()) throw new CloudError(413, 'storage_full', 'Your storage is full. Delete a book or an audiobook, then try again.')
+          if (await store.storage(account) + bytes > await most()) throw noRoom(await most())
           await store.objects.put(`${folder}audio`, { path: join(dir, file) }); await store.objects.put(`${folder}timings`, readFileSync(join(dir, 'timings.json')), 'application/json')
           return { result: { file }, bytes }
         } finally { rmSync(dir, { recursive: true, force: true }) }
