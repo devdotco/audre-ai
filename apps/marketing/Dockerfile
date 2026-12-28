@@ -8,7 +8,9 @@ RUN pnpm install --frozen-lockfile --filter @audre/marketing
 ARG AUDRE_SITE_LIVE=0
 ENV AUDRE_SITE_LIVE=$AUDRE_SITE_LIVE NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @audre/marketing build
+RUN if [ "$AUDRE_SITE_LIVE" = 1 ]; then : > /app/robots.conf; else echo 'add_header X-Robots-Tag "noindex, nofollow" always;' > /app/robots.conf; fi
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 COPY apps/marketing/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/robots.conf /etc/nginx/robots.conf
 COPY --from=build /app/apps/marketing/out /usr/share/nginx/html
