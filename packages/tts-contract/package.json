@@ -1,0 +1,2 @@
+{ "name": "@audre/tts-contract", "version": "0.1.0", "private": true, "license": "AGPL-3.0-only", "type": "module",
+  "exports": "./src/index.ts", "dependencies": {} }

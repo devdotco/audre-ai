@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/** Bump when the meaning of stored documents changes; importers must migrate. */
+export const FORMAT_VERSION = 1
+
+export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'quote' | 'code' | 'table' | 'image'
+
+/** What an importer produces: exact source text, no speech changes. */
+export interface RawBlock {
+  kind: BlockKind
+  text: string
+  level?: number
+  /** 1-based source page, when the source has pages. */
+  page?: number
+  /** Asset name for images. `text` is then the alt text. */
+  asset?: string
+}
+export interface RawSection { title: string; blocks: RawBlock[] }
+export interface RawAsset { name: string; mime: string; data: Uint8Array }
+export interface RawDocument {
+  title: string
+  author?: string
+  language?: string
+  sections: RawSection[]
+  assets?: RawAsset[]
+  cover?: RawAsset
+  /** Shown to the reader: pages without text, skipped headers and so on. */
+  warnings?: string[]
+}
+
+/** Offsets are UTF-16 indexes into the owning block's exact original text. */
+export interface Sentence { id: number; start: number; end: number }
+export interface Block extends RawBlock { id: number; sentences: Sentence[] }
+export interface Section { id: number; title: string; blocks: Block[] }
+export interface AudreDocument {
+  formatVersion: number
+  /** SHA-256 of the readable content. Changes if and only if the text does. */
+  revision: string
+  title: string
+  author?: string
+  language: string
+  sections: Section[]
+  sentenceCount: number
+  characterCount: number
+  warnings: string[]
+}

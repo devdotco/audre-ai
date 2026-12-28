@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+  - apps/*
+# onnxruntime-node's script only fetches CUDA files; CPU binaries ship in the package.
+allowBuilds:
+  onnxruntime-node: false

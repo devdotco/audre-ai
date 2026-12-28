@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { createHash } from 'node:crypto'
+import { splitSentences } from './segment.ts'
+import { FORMAT_VERSION, type AudreDocument, type Block, type RawDocument, type Section } from './types.ts'
+
+export const sha256 = (data: string | Uint8Array): string => createHash('sha256').update(data).digest('hex')
+
+/** Canonical document: stable ids and sentence ranges over untouched text. */
+export function buildDocument(raw: RawDocument): AudreDocument {
+  const language = raw.language?.trim() || 'en'
+  let sentenceId = 0, blockId = 0, characterCount = 0
+  const sections: Section[] = []
+  for (const section of raw.sections) {
+    const blocks: Block[] = []
+    for (const rawBlock of section.blocks) {
+      if (!rawBlock.text.trim() && rawBlock.kind !== 'image') continue
+      // Images are shown, and their alt text is not read as if it were prose.
+      const ranges = rawBlock.kind === 'image' ? [] : splitSentences(rawBlock.text, language)
+      characterCount += rawBlock.kind === 'image' ? 0 : rawBlock.text.length
+      blocks.push({ ...rawBlock, id: blockId++, sentences: ranges.map(range => ({ id: sentenceId++, ...range })) })
+    }
+    if (blocks.length) sections.push({ id: sections.length, title: section.title.trim() || `Section ${sections.length + 1}`, blocks })
+  }
+  const revision = sha256(JSON.stringify([FORMAT_VERSION, language, sections]))
+  return {
+    formatVersion: FORMAT_VERSION, revision, title: raw.title.trim() || 'Untitled',
+    ...(raw.author?.trim() ? { author: raw.author.trim() } : {}),
+    language, sections, sentenceCount: sentenceId, characterCount, warnings: raw.warnings ?? [],
+  }
+}
+
+export interface SentenceRef { id: number; section: Section; block: Block; text: string; endsBlock: boolean }
+
+/** Every sentence in reading order; index equals sentence id. */
+export function listSentences(doc: AudreDocument): SentenceRef[] {
+  return doc.sections.flatMap(section => section.blocks.flatMap(block => block.sentences.map((s, i) => ({
+    id: s.id, section, block, text: block.text.slice(s.start, s.end), endsBlock: i === block.sentences.length - 1,
+  }))))
+}

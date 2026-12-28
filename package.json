@@ -1,0 +1,17 @@
+{
+  "name": "audre",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Audre.ai - Free AI Audio Reader",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

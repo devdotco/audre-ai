@@ -1,0 +1,12 @@
+node_modules/
+.data/
+dist/
+release/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+spike/
+test-results/
+playwright-report/
