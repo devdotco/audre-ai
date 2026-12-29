@@ -8,7 +8,7 @@ import type { Annotation, AudreDocument, DocumentSummary, Settings, Status } fro
 import data from './data.json' with { type: 'json' }
 
 const books = data.books as unknown as { summary: DocumentSummary; document: AudreDocument; annotations: Annotation[] }[]
-let settings = { ...data.settings, provider: 'kokoro-local', voice: 'audre' } as unknown as Settings
+let settings = { ...data.settings, provider: 'kokoro-local', voice: 'audre', feeds: [] } as unknown as Settings
 const LIMIT = 'This demo has only a few pages and four voices.'
 const status: Status = {
   version: data.version, source: '/open-source', ffmpeg: true, keychain: false, audio: { files: 0, bytes: 0 },
@@ -44,7 +44,7 @@ async function answer(method: string, url: URL, init: RequestInit): Promise<Resp
     const at = book.annotations.findIndex(a => a.id === item)
     if (at >= 0) { if (method === 'DELETE') book.annotations.splice(at, 1); else book.annotations[at]!.note = String(body['note']); return done() }
   }
-  return refuse(part === 'exports' ? 'Exporting' : area === 'documents' && method === 'POST' ? 'Adding your own files' : 'Changing this')
+  return refuse(area === 'feeds' ? 'Following feeds' : part === 'exports' ? 'Exporting' : area === 'documents' && method === 'POST' ? 'Adding your own files' : 'Changing this')
 }
 window.fetch = async (input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : input, location.href)

@@ -13,7 +13,8 @@ export const NewProvider = RemoteProvider.omit({ consentedAt: true }).extend({ a
 export const NewSync = z.object({ url: z.url({ protocol: /^https?$/ }).max(500), key: z.string().trim().min(1).max(200), include: z.enum(['places', 'books']), consent: z.literal(true, 'You must agree to what will be sent.') })
 export const SyncInclude = z.object({ include: z.enum(['places', 'books']), consent: z.literal(true, 'You must agree to what will be sent.') })
 const SyncStatus = z.object({ url: z.string(), include: z.enum(['places', 'books']), busy: z.boolean(), lastAt: z.string().nullable(), error: z.string().nullable(), moving: z.string().nullable() }).nullable()
-export const NewUrl = z.object({ url: z.string().max(2000) })
+export const NewUrl = z.object({ url: z.string().max(2000), feed: z.string().max(2000).optional().describe('The saved feed it came from. A feed on your own network may hand out files from the same computer') })
+export const FeedAddress = z.object({ url: z.string().max(2000) })
 export const NewText = z.object({ title: z.string().trim().max(200).default(''), text: z.string().min(1).max(20e6) })
 export const Details = z.object({ title: z.string().trim().min(1).max(300), author: z.string().trim().max(300), tags: z.array(z.string().trim().min(1).max(50)).max(30) }).partial().strict()
 export const Position = z.object({ sentence: z.number().int().min(0) })
@@ -49,6 +50,7 @@ export const ROUTES: Record<string, Route> = {
   'GET /documents': { summary: 'List the library', gives: z.array(Summary) },
   'POST /documents': { summary: 'Add a file. The request body is the file itself', query: z.object({ name: z.string().min(1).max(255).describe('File name, with its extension') }), upload: FILE, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
   'POST /documents/url': { summary: 'Add a web page', body: NewUrl, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
+  'POST /feeds/read': { summary: 'Read an RSS or Atom feed, or an OPDS book catalog', body: FeedAddress, gives: z.object({ title: z.string(), url: z.string(), next: z.string().nullable(), entries: z.array(z.object({ title: z.string(), author: z.string(), summary: z.string(), published: z.string().nullable(), url: z.string(), kind: z.enum(['page', 'book', 'catalog', 'other']) })) }) },
   'POST /documents/text': { summary: 'Add pasted text', body: NewText, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
   'GET /documents/:id': { summary: 'The full text, with notes', gives: Book },
   'PATCH /documents/:id': { summary: 'Change the title, author or tags', body: Details, gives: Summary },

@@ -9,13 +9,13 @@ import { createWriteStream } from 'node:fs'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import { listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
-import { ImportError, importFile, importUrl, MAX_FILE_BYTES } from '@audre/ingest'
+import { ImportError, importFile, importUrl, MAX_FILE_BYTES, reach, readFeed } from '@audre/ingest'
 import { KokoroProvider, ModelStore, VARIANTS, type Progress, type Variant } from '@audre/kokoro'
 import { Library, type RemoteProvider, restoreBackup, writeBackup, type DocumentSummary } from '@audre/library'
 import { Exporter, exportFile, findFfmpeg, Narrator, pauseAfter, SAMPLE } from '@audre/narration'
 import { MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
 import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider } from '@audre/tts-contract'
-import { Details, ModelChoice, NewAnnotation, NewExport, NewProvider, NewSync, NewText, NewUrl, Note, openapi, Position, Session, SettingsChange, SyncInclude, VoiceQuery } from './openapi.ts'
+import { Details, FeedAddress, ModelChoice, NewAnnotation, NewExport, NewProvider, NewSync, NewText, NewUrl, Note, openapi, Position, Session, SettingsChange, SyncInclude, VoiceQuery } from './openapi.ts'
 import { AccountSync, SyncError } from './sync.ts'
 import { access, fail, headers, type AccessOptions, type Status } from './security.ts'
 
@@ -189,10 +189,12 @@ export function createApp(options: AppOptions) {
     return c.json({ document: summary, existing, warnings: library.content(summary.id)!.warnings }, existing ? 200 : 201)
   })
   api.post('/documents/url', async c => {
-    const { url } = await body(c, NewUrl), page = await importUrl(url)
+    const { url, feed } = await body(c, NewUrl), saved = feed && library.settings().feeds.some(f => f.url === feed), near = saved && URL.canParse(url) && new URL(url).host === new URL(feed).host
+    const page = await importUrl(url, { maxBytes: 100e6, timeoutMs: 60_000, ...(near ? { allow: await reach(url) } : {}) })
     const { summary, existing } = library.add(page.document, { name: page.name, file: page.file, url: page.url })
     return c.json({ document: summary, existing, warnings: page.document.warnings ?? [] }, existing ? 200 : 201)
   })
+  api.post('/feeds/read', async c => c.json(await readFeed((await body(c, FeedAddress)).url, { lan: true })))
   api.post('/documents/text', async c => {
     const { title, text } = await body(c, NewText)
     const data = new TextEncoder().encode(text), name = title || text.trim().split(/\s+/).slice(0, 7).join(' ').slice(0, 80)

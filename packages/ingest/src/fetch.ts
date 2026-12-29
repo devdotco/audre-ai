@@ -21,10 +21,17 @@ export function isPublicAddress(address: string): boolean {
 }
 
 export interface Fetched { data: Uint8Array; type: string; url: string }
-export interface FetchOptions { maxBytes?: number; timeoutMs?: number; allow?: (address: string) => boolean }
+export interface FetchOptions { maxBytes?: number; timeoutMs?: number; allow?: (address: string) => boolean; accept?: string }
+
+/** Public addresses, and those of one computer the person named, which may be on their own network. A redirect to any other private address is still refused. */
+export async function reach(url: string): Promise<(address: string) => boolean> {
+  let host = ''; try { host = new URL(url).hostname.replace(/^\[|\]$/g, '') } catch { /* refused when it is fetched */ }
+  const named = new Set(isIP(host) ? [host] : host ? (await dnsLookup(host, { all: true }).catch(() => [])).map(a => a.address) : [])
+  return a => isPublicAddress(a) || named.has(a)
+}
 
 /** Every hop is resolved, checked, and connected to at the address that was checked. */
-export async function fetchPublic(input: string, { maxBytes = 25e6, timeoutMs = 20_000, allow = isPublicAddress }: FetchOptions = {}): Promise<Fetched> {
+export async function fetchPublic(input: string, { maxBytes = 25e6, timeoutMs = 20_000, allow = isPublicAddress, accept = 'text/html,application/xhtml+xml,application/pdf,application/epub+zip,text/plain;q=0.9' }: FetchOptions = {}): Promise<Fetched> {
   const signal = AbortSignal.timeout(timeoutMs)
   let url: URL
   try { url = new URL(input) } catch { throw new ImportError('That is not a valid web address.') }
@@ -33,7 +40,7 @@ export async function fetchPublic(input: string, { maxBytes = 25e6, timeoutMs = 
     const host = url.hostname.replace(/^\[|\]$/g, '')
     const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await dnsLookup(host, { all: true }).catch(() => { throw new ImportError('That website could not be found.') })
     if (!addresses.length || !addresses.every(a => allow(a.address))) throw new ImportError('That address points to a private network, so it was not opened.')
-    const response = await request(url, addresses[0]!, signal).catch((cause: unknown) => { throw new ImportError(signal.aborted ? 'That website took too long to answer.' : 'That website could not be reached.', { cause }) })
+    const response = await request(url, addresses[0]!, signal, accept).catch((cause: unknown) => { throw new ImportError(signal.aborted ? 'That website took too long to answer.' : 'That website could not be reached.', { cause }) })
     const status = response.statusCode ?? 0
     if (status >= 300 && status < 400 && response.headers.location) { response.destroy(); url = new URL(response.headers.location, url); continue }
     if (status !== 200) { response.destroy(); throw new ImportError(`That website answered with an error (${status}).`) }
@@ -47,11 +54,11 @@ export async function fetchPublic(input: string, { maxBytes = 25e6, timeoutMs = 
   throw new ImportError('That address redirects too many times.')
 }
 
-function request(url: URL, pinned: { address: string; family: number }, signal: AbortSignal): Promise<http.IncomingMessage> {
+function request(url: URL, pinned: { address: string; family: number }, signal: AbortSignal, accept: string): Promise<http.IncomingMessage> {
   return new Promise((resolve, reject) => {
     const lookup = (_h: string, options: { all?: boolean }, done: (...a: unknown[]) => void) => options.all ? done(null, [pinned]) : done(null, pinned.address, pinned.family)
     ;(url.protocol === 'https:' ? https : http).get(url, {
-      signal, lookup: lookup as never, agent: false, headers: { 'user-agent': 'Mozilla/5.0 (compatible; AudreReader)', accept: 'text/html,application/xhtml+xml,application/pdf,application/epub+zip,text/plain;q=0.9', 'accept-encoding': 'identity' },
+      signal, lookup: lookup as never, agent: false, headers: { 'user-agent': 'Mozilla/5.0 (compatible; AudreReader)', accept, 'accept-encoding': 'identity' },
     }, resolve).on('error', reject)
   })
 }

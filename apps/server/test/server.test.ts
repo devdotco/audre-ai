@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
@@ -121,4 +123,16 @@ test('API keys move into the system key store when there is one', async () => {
   expect(files()).not.toContain('secrets.json'); expect(readFileSync(join(first.dataDir, 'secrets.sealed'), 'utf8')).toBe(vault.seal('{"custom-x":"sk-secret"}')); expect((await second.call('GET', '/status')).json.keychain).toBe(true)
   await second.call('DELETE', '/providers/custom-x'); expect(readFileSync(join(first.dataDir, 'secrets.sealed'), 'utf8')).toBe(vault.seal('{}')); await opened.splice(0)[0]!()
   const broken = start({ dataDir: first.dataDir, vault: { ...vault, open: () => { throw new Error('locked') } } }); expect((await broken.call('GET', '/health')).status).toBe(200)
+})
+
+test('a book server on the home network works once followed, and only for that server', async () => {
+  const { call } = start(), site = createServer((q, r) => q.url === '/opds' ? r.writeHead(200, { 'content-type': 'application/atom+xml' }).end('<feed xmlns="http://www.w3.org/2005/Atom"><title>Shelf</title><entry><title>Tides</title><link rel="http://opds-spec.org/acquisition" type="text/plain" href="/get/1"/></entry></feed>') : r.writeHead(200, { 'content-type': 'text/plain' }).end('The tide came in. It went out.')).listen(0, '127.0.0.1')
+  await new Promise(done => site.once('listening', done)); opened.push(async () => { site.close() })
+  const base = `http://127.0.0.1:${(site.address() as AddressInfo).port}`, feed = `${base}/opds`, url = `${base}/get/1`
+  const read = await call('POST', '/feeds/read', { url: feed }); expect(read.json).toMatchObject({ title: 'Shelf', entries: [{ title: 'Tides', kind: 'book', url }] })
+  expect((await call('POST', '/documents/url', { url, feed })).status).toBe(422)
+  expect((await call('PATCH', '/settings', { feeds: [{ url: feed, title: 'Shelf' }] })).status).toBe(200)
+  expect((await call('POST', '/documents/url', { url })).status).toBe(422); expect((await call('POST', '/documents/url', { url: 'http://127.0.0.1:1/get/1', feed })).status).toBe(422)
+  const got = await call('POST', '/documents/url', { url, feed }); expect(got.status).toBe(201); expect(got.json.document.sourceUrl).toBe(url)
+  expect((await call('POST', '/feeds/read', { url })).json.error.message).toContain('no feed'); expect((await call('POST', '/feeds/read', { url: 'file:///etc/passwd' })).status).toBeGreaterThanOrEqual(400)
 })

@@ -9,6 +9,8 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Scripts inside books | Books become plain text blocks. No book markup reaches the page. Strict CSP | Yes |
 | Path traversal | Nothing is unpacked to disk. Files are named by hash. Web files are checked against their folder | Yes |
 | Web import used to reach private networks | Every hop is resolved, checked, and connected to at the checked address. Size and time limits | Yes |
+| A feed used to reach the home network | Only the computer the person named may be private, and only while they follow it. Redirects elsewhere are refused. The hosted service allows public addresses only | Yes |
+| A feed built to keep the reader busy | Size limits, only the start of each field is read, and patterns that cannot run away | Yes |
 | Other websites calling the local server | Origin and Host checks, no CORS headers, JSON API | Yes |
 | Network exposure by accident | Loopback by default. Will not start on a network without a 12-character password | Yes |
 | Password guessing | Ten tries, then a one-minute pause for everyone | Yes |
@@ -42,7 +44,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 
 - Hosted: no outside review. Get one before opening it to the public.
 - Hosted: operators can reach what is stored. It is not end-to-end encrypted.
-- Hosted: the operator gives reset links by hand, so checking who asks is up to the operator.
+- Hosted: without a mail service, the operator gives reset links by hand, so checking who asks is up to the operator.
 
 - The parsing worker shares the process. It limits memory and time but is not a security sandbox.
 - The desktop app seals API keys with the system key store. The server and command line keep them in a file only its owner can read.

@@ -36,6 +36,13 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
     expect((await a.call('GET', `/documents/${id}`)).status).toBe(404); await until(() => !existsSync(join(files, 'a', a.id, 'd', id)))
   }, 30_000)
 
+  test('feeds are read for people who signed in, and never from a private network', async () => {
+    const { person, app } = await setup() as any, a = await person('ann@example.com')
+    for (const url of ['http://127.0.0.1:1/opds', 'http://192.168.1.1/', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/']) { const r = await a.call('POST', '/feeds/read', { url }); expect(r.status).toBe(422); expect(r.json.error.message).toContain('private network') }
+    expect((await a.call('PATCH', '/settings', { feeds: [{ url: 'https://a.test/feed', title: 'A' }] })).status).toBe(200); expect((await a.call('GET', '/settings')).json.feeds).toHaveLength(1)
+    if (app) expect((await app.request('/api/v1/feeds/read', { method: 'POST', body: '{}' })).status).toBeGreaterThanOrEqual(400)
+  })
+
   test('one person can never reach another person’s things', async () => {
     const { person, db, store } = await setup(), a = await person('ann@example.com'), b = await person('bob@example.com'), id = await a.add(), own = await b.add()
     await a.call('GET', `/documents/${id}/sentences/1/audio?${V}`)

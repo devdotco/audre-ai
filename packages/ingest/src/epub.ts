@@ -1,28 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { SaxesParser } from 'saxes'
 import type { RawAsset, RawDocument, RawSection } from '@audre/document-format'
 import { ImportError } from './error.ts'
 import { htmlToBlocks } from './html.ts'
+import { all, parseXml } from './xml.ts'
 import { readZip } from './zip.ts'
 
-interface Xml { name: string; attrs: Record<string, string>; children: Xml[]; text: string }
-
-/** Forgiving XML tree with prefixes removed. saxes never expands custom entities. */
-function parseXml(source: string): Xml {
-  const root: Xml = { name: '', attrs: {}, children: [], text: '' }, stack = [root]
-  const parser = new SaxesParser(), local = (n: string) => n.slice(n.indexOf(':') + 1).toLowerCase()
-  parser.on('error', () => {})
-  parser.on('opentag', tag => {
-    if (stack.length > 200) throw new ImportError('This book has an invalid structure.')
-    const node: Xml = { name: local(tag.name), attrs: Object.fromEntries(Object.entries(tag.attributes).map(([k, v]) => [k.toLowerCase(), String(v)])), children: [], text: '' }
-    stack.at(-1)!.children.push(node); stack.push(node)
-  })
-  parser.on('closetag', () => { if (stack.length > 1) stack.pop() })
-  parser.on('text', text => { for (const node of stack) node.text += text })
-  parser.write(source).close()
-  return root
-}
-const all = (node: Xml, name: string): Xml[] => node.children.flatMap(c => [...(c.name === name ? [c] : []), ...all(c, name)])
 const clean = (s?: string) => s?.replace(/\s+/g, ' ').trim() || undefined
 
 /** Archive-relative path. ".." cannot climb out, and nothing is read from disk. */

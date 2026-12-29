@@ -7,11 +7,12 @@ import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import { listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { ImportError, readFeed } from '@audre/ingest'
 import { ALL_VOICES } from '@audre/kokoro'
 import { SyncBooks, type DocumentSummary } from '@audre/library'
 import { pauseAfter, spokenText } from '@audre/narration'
 import { decodeWav, encodeWav } from '@audre/tts-contract'
-import { Details, NewAnnotation, NewExport, NewText, NewUrl, Note, Position, SettingsChange, VoiceQuery } from '@audre/server/openapi'
+import { Details, FeedAddress, NewAnnotation, NewExport, NewText, NewUrl, Note, Position, SettingsChange, VoiceQuery } from '@audre/server/openapi'
 import { headers } from '@audre/server/security'
 import { Accounts, CloudError, noRoom, type Account } from './accounts.ts'
 import type { Job, Jobs } from './jobs.ts'
@@ -136,6 +137,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.get('/documents', async c => c.json(await store.list(me(c))))
   api.post('/documents', big, async c => { const name = z.string().min(1).max(255).parse(c.req.query('name')); return added(c, await withFile(c, 'import', { name }, new Uint8Array(await c.req.arrayBuffer()))) })
   api.post('/documents/url', json, async c => added(c, await jobs.add(me(c), 'import', { name: 'page.html', url: (await body(c, NewUrl)).url })))
+  api.post('/feeds/read', json, async c => { const { url } = await body(c, FeedAddress); await accounts.limit(`feeds ${me(c)}`, 120, 900); return c.json(await readFeed(url).catch(e => { throw e instanceof ImportError ? new CloudError(422, 'feed', e.message) : e })) })
   api.post('/documents/text', json, async c => { const { title, text } = await body(c, NewText), name = title || text.trim().split(/\s+/).slice(0, 7).join(' ').slice(0, 80); return added(c, await withFile(c, 'import', { name: 'pasted.txt', title: name, format: 'text' }, new TextEncoder().encode(text))) })
   api.get('/documents/:id', async c => { const s = await book(c), [{ document }, annotations] = await Promise.all([load(me(c), s.id), store.annotations(me(c), s.id)]); await store.opened(me(c), s.id); return c.json({ summary: s, document, annotations }) })
   api.patch('/documents/:id', json, async c => c.json(await store.update(me(c), (await book(c)).id, await body(c, Details))))

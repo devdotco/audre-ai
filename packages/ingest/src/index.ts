@@ -2,10 +2,11 @@
 import { Worker } from 'node:worker_threads'
 import type { RawDocument } from '@audre/document-format'
 import { ImportError } from './error.ts'
-import { fetchPublic, type FetchOptions } from './fetch.ts'
+import { fetchPublic, reach, type FetchOptions } from './fetch.ts'
 import type { ParseInput } from './parse.ts'
 
-export { ImportError, fetchPublic }
+export { ImportError, fetchPublic, reach }
+export { parseFeed, readFeed, type Feed, type FeedEntry } from './feed.ts'
 export const MAX_FILE_BYTES = 250e6
 
 /** Parses in a worker with a memory cap and a deadline, so a hostile file cannot take the app down. */

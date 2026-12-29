@@ -31,8 +31,8 @@ Set by the owner on 2026-12-28: articles from the content system, full legal pag
 In this order. Each is described as available only once it is tested.
 
 - [ ] Folders
-- [ ] RSS feeds
-- [ ] OPDS catalogs
+- [x] RSS and Atom feeds
+- [x] OPDS catalogs, versions 1 and 2
 - [ ] An admin page for the hosted service
 - [ ] Marking each word as it is spoken
 - [ ] Reading scanned pages (OCR)

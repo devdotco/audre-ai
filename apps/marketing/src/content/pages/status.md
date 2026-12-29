@@ -15,6 +15,7 @@ group: resources
 | Nothing skipped or repeated | Five minutes written down by a separate program and compared |
 | The Mac app | Tested on Apple silicon, unsigned |
 | The Windows and Linux apps | Built and used by an automatic test: open, listen, quit and resume. Not tried by a person |
+| Following RSS and Atom feeds, and OPDS book catalogs | Automatic tests, in a browser, and by hand with real feeds and Project Gutenberg’s catalog. Not tried with a real Calibre server |
 | Sync between the app and an Audre server you run | Automatic tests, in browsers and with two libraries |
 | MCP server | Automatic tests, and one session with Claude Code |
 | Docker | Built and started on x64 for every change |
@@ -37,7 +38,6 @@ group: resources
 - Languages other than English
 - Folders
 - Marking single words as they are spoken
-- RSS feeds and OPDS catalogs
 - A large catalog of books. The app offers eight classics
 
 ## Service status

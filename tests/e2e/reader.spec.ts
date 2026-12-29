@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
 
 // Opening of Alice's Adventures in Wonderland (1865), public domain worldwide.
@@ -67,4 +69,16 @@ test('a free classic opens at its first chapter, not at the license', async ({ p
   await page.route('**/api/v1/documents/url', async route => { asked = route.request().postDataJSON().url; const r = await request.post('/api/v1/documents?name=classic.md', { data: Buffer.from('# License\n\nRead this first. It is long.\n\n# STORY OF THE DOOR\n\nThe lawyer was a quiet man. He said little.\n') }); await route.fulfill({ status: r.status(), body: await r.body(), contentType: 'application/json' }) })
   await page.goto('/'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByText('Or start with a free classic').click(); await page.getByRole('button', { name: /^Get The Strange Case/ }).click()
   await expect(page.locator('.current')).toHaveText(/STORY OF THE DOOR/); expect(asked).toBe('https://www.gutenberg.org/ebooks/43.epub3.images')
+})
+
+test('follow a book catalog, open a shelf, get a book, stop following', async ({ page }) => {
+  const feed = (title: string, inside: string) => `<feed xmlns="http://www.w3.org/2005/Atom"><title>${title}</title>${inside}</feed>`
+  const site = createServer((q, r) => q.url === '/get/1' ? r.writeHead(200, { 'content-type': 'text/plain' }).end('The tide came in. It went out.') : r.writeHead(200, { 'content-type': 'application/atom+xml' }).end(q.url === '/new' ? feed('New books', '<entry><title>Tides</title><author><name>Ann Lee</name></author><link rel="http://opds-spec.org/acquisition" type="text/plain" href="/get/1"/></entry>') : feed('Home shelf', '<entry><title>New books</title><link type="application/atom+xml;profile=opds-catalog" href="/new"/></entry>'))).listen(0, '127.0.0.1')
+  await new Promise(done => site.once('listening', done))
+  await page.goto('/'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByRole('link', { name: /feed|catalog/i }).click()
+  await page.getByLabel('Address of the feed').fill(`http://127.0.0.1:${(site.address() as AddressInfo).port}/opds`); await page.getByRole('button', { name: 'Follow' }).click()
+  await expect(page.getByRole('heading', { name: 'Home shelf' })).toBeVisible(); await page.getByRole('button', { name: 'Open New books' }).click(); await page.getByRole('button', { name: 'Get Tides' }).click()
+  await expect(page.getByRole('status')).toContainText('in your library'); await page.getByRole('link', { name: 'Listen to Tides' }).click(); await expect(page.locator('.current')).toContainText('The tide came in.')
+  await page.goto('/#/feeds'); await page.getByRole('button', { name: 'Open Home shelf' }).click(); await page.getByRole('button', { name: 'Stop following' }).click(); await expect(page.getByRole('button', { name: 'Open Home shelf' })).toHaveCount(0)
+  site.close()
 })
