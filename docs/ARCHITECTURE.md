@@ -6,7 +6,7 @@ One Node process serves the interface and does the work. The desktop app runs th
  browser or Electron window (apps/web, React)
         │  /api/v1, same origin only
  apps/server (Hono): access rules, validation, errors
-        ├── packages/ingest ── worker thread ── EPUB, PDF, DOCX, HTML, text
+        ├── packages/ingest ── its own process ── EPUB, PDF, DOCX, HTML, text
         │        └── fetchPublic: checked, pinned addresses
         ├── packages/library ── SQLite + files named by SHA-256
         └── packages/narration: queue, audio cache, exports ── FFmpeg
@@ -40,7 +40,8 @@ The first pass makes every sentence and learns exact lengths. The second streams
 The local library is for one person, in SQLite. `apps/cloud` is the hosted service. It answers the same `/api/v1` addresses, so both use one interface, and it shares the importer, narration and voice.
 
 ```
- browser ── web (accounts, API) ── PostgreSQL ── worker (files, speech, audiobooks)
+ browser ── web (accounts, API) ── PostgreSQL ── worker (speech, audiobooks)
+              └──────── reader (opens files, no network) ────────┘
                      └────────── private files ──────────┘
 ```
 

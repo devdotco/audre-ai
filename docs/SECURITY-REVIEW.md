@@ -57,7 +57,7 @@ browser ──https──> Cloudflare ──https──> Caddy ──> web ─�
 |---|---|---|
 | Internet to `web` | Everything a visitor sends | `apps/cloud/src/index.ts`, `accounts.ts` |
 | `web` to `worker` | Jobs, through the database | `jobs.ts`, `worker.ts` |
-| A file to the parser | EPUB, PDF, DOCX, HTML, pictures and more | `packages/ingest`. It runs in a worker thread with limits, which is not a sandbox |
+| A file to the parser | EPUB, PDF, DOCX, HTML, pictures and more | `packages/ingest`. Each file gets a process that may only read our own code. On the hosted service that runs in the `reader` container, without a network, keys, a database or anyone's files. The answer is checked in `wire.ts` |
 | `web` and `worker` to addresses people choose | Web pages, feeds, messages, voice and AI services | `packages/ingest`, `packages/providers`, `hooks.ts`, `services.ts` |
 | `web` to `billing` | An account number and a plan | `apps/billing/src/index.ts`. Only `billing` holds the Stripe key |
 | A book to an AI service | Chosen passages, as quoted data | `packages/providers/src/ask.ts` |
@@ -78,11 +78,11 @@ browser ──https──> Cloudflare ──https──> Caddy ──> web ─�
 
 ## Where we would look first
 
-- **The parsers.** They take the most hostile input and share a process with work for other people. Time and memory are limited. The worker can reach the database and all files. Pictures inside scanned PDFs have had the least testing.
+- **The parsers.** They take the most hostile input. Can a file get out of the `reader` container, reach the next person's file inside it, or hand back an answer that harms `web` or `worker`? Backups people restore are still opened in the worker. Pictures inside scanned PDFs have had the least testing.
 - **Requests to addresses people choose.** Check name changes between lookup and connection, IPv6 forms, redirects and slow answers.
 - **Queries that skip `db.as(account, …)`.** Accounts, sessions, links and the queue are used across accounts on purpose.
 - **Two-step sign-in, passkeys and resets together.** Look for an order of steps that gets around one of them. We found and closed several.
-- **The database user.** Row level security binds it, but it owns the tables, so code running as the application could switch the rules off.
+- **The database user.** Row level security catches a forgotten condition in a query. It does not stop code that already runs as the application, which can name any account.
 - **Limits under load:** speech held before it is made, plans that change in the middle of a month, many requests at once.
 - **Signed links and caches,** including Cloudflare's and the service worker's.
 
@@ -118,7 +118,7 @@ By chapter of OWASP ASVS 5.0. This is our own view, not a certification, and nob
 | Encoding, validation | Strong. Every request body has a schema, queries take parameters, books become plain text blocks |
 | Web frontend | Strong. Strict CSP, no other origins, no secrets in browser storage |
 | API | Good. Limits by address and account. No limit across all requests |
-| File handling | Good, with one known weakness: parsing is limited but not sandboxed |
+| File handling | Good. Parsing runs apart, in a container without a network. The desktop app only has a thread with limits |
 | Authentication | Good. Two-step sign-in is optional, except for admins. Passwords are not compared with leaked lists |
 | Sessions | Strong. Hashed, listed, revocable, ended by a new password. Each one records whether it began with a second step |
 | Authorization | Strong. Enforced again by the database, and tested at every address |

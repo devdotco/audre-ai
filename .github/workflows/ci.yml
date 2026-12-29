@@ -99,6 +99,11 @@ jobs:
       - run: docker compose up -d --build --wait
       - run: node infra/cloud/smoke.ts "$(docker compose exec -T web node apps/cloud/src/main.ts invite --hours 1 --gb 1)"
       - run: docker compose exec -T web node apps/cloud/src/main.ts stats
+      # The part that opens files must have no way out, and nothing to take.
+      - run: |
+          docker compose exec -T reader node -e '
+            const os = require("node:os"), fs = require("node:fs"), net = Object.keys(os.networkInterfaces()).filter(n => n !== "lo"), keys = Object.keys(process.env).filter(k => /PASSWORD|SECRET|TOKEN|DATABASE|KEY/.test(k)), files = fs.readdirSync("/data")
+            console.log({ net, keys, files }); process.exit(net.length + keys.length + files.length)'
       - run: sudo env $(env | grep -E '^(AUDRE|POSTGRES)_') sh -c 'infra/cloud/backup.sh && infra/cloud/check-backup.sh'
       # Without a key it must refuse to start, and say why.
       - run: docker compose --profile billing run --rm billing 2>&1 | grep 'Set STRIPE_SECRET_KEY'

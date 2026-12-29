@@ -9,7 +9,8 @@
 | Part | Does | Needs |
 |---|---|---|
 | `web` | The interface, `/api/v1`, accounts | PostgreSQL, file storage |
-| `worker` | Opens files, makes speech, audiobooks and backups, deletes old files | The same, plus the voice model and FFmpeg |
+| `reader` | Opens books, pages and feeds, which may be made to do harm | A socket shared with the other two. No network, keys, database or stored files |
+| `worker` | Hands files to the reader, makes speech, audiobooks and backups, deletes old files | The same as `web`, plus the voice model and FFmpeg |
 | PostgreSQL | Accounts, books, places, notes, usage and the queue | An ordinary database user. Audre refuses a superuser |
 | File storage | Book files and audio | A private folder, or a private S3 or R2 bucket |
 
@@ -66,7 +67,7 @@ Logs hold where an error happened, never its message, because a message can cont
 
 ## More speed
 
-One worker makes speech for one listener at a time. Start more on other machines with the same database and an S3 bucket. Each takes work nobody else has. Each needs its own `AUDRE_WORK_DIR`. Measure a server with `audre bench` before promising anything.
+One worker makes speech for one listener at a time. Start more on other machines with the same database and an S3 bucket. Each takes work nobody else has. Each needs its own `AUDRE_WORK_DIR` and a `reader` beside it. Measure a server with `audre bench` before promising anything.
 
 ## When something stops
 

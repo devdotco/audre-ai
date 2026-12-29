@@ -4,9 +4,10 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 
 | Threat | Defense | Tested |
 |---|---|---|
-| A hostile picture in a scanned PDF | Drawn and recognized in the same limited worker, without the internet, two minutes a page at most. Only when a person asks | Partly. Limits are shared with other files |
+| A hostile picture in a scanned PDF | Drawn and recognized in the same process apart, two minutes a page at most. Only when a person asks | Partly. Limits are shared with other files |
 | Archive bombs | Limits on entries, size and ratio, checked before unpacking. Word files are packed again from what was checked, so a false size changes nothing | Yes |
-| Malformed or endless files | Parsing in a worker that is stopped after 2 minutes, or when the whole process has grown by 1.5 GB. Memory outside JavaScript counts too | Yes |
+| Malformed or endless files | Each is opened in a process of its own, stopped after 2 minutes or when it has grown by 1.5 GB. Memory outside JavaScript counts too | Yes |
+| A file that takes over the program that opens it | That process may read only Audre's own code, has no settings or keys, and cannot write files or start programs. It can still use the network, except on the hosted service. The desktop app cannot start such a process, and only has the limits | Yes |
 | Scripts inside books | Books become plain text blocks. No book markup reaches the page. Strict CSP | Yes |
 | Path traversal | Nothing is unpacked to disk. Files are named by hash. Web files are checked against their folder | Yes |
 | Web import used to reach private networks | Every hop is resolved, checked, and connected to at the checked address. Size and time limits | Yes |
@@ -28,7 +29,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 
 | Threat | Defense | Tested |
 |---|---|---|
-| One person reaching another's books | Row level security that also binds the application's own database user, and 404 for anything not yours | Yes, every address, on PostgreSQL. Someone who already ran code as the application could switch it off, because that user owns the tables |
+| One person reaching another's books | Row level security that also binds the application's own database user, and 404 for anything not yours | Yes, every address, on PostgreSQL. It catches a forgotten condition in a query. Someone who already ran code as the application could name any account |
 | Stolen database | scrypt passwords. Session, invitation and reset links are stored only as hashes | Yes |
 | Password guessing | Limits per address and per account, kept in the database. IPv6 visitors count by network. Few passwords are checked at once, so guessing cannot use up the processor. Unknown emails answer the same way after the same work | Yes |
 | Stolen password | Optional two-step sign-in. Each code works once, even if sent twice at the same moment. Its keys are encrypted in the database. A reset link does not get around it, and a session that began without a second step cannot change it | Yes |
@@ -36,7 +37,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Surprise cost, or using more than allowed | Speech is held against a hard limit first, under a lock. Uploads reserve their space before they are written | Yes, many at once |
 | Paying twice, or after leaving | One open checkout for each person. An account cannot be deleted while Stripe would still charge for it | Yes, against a stand-in |
 | One person slowing everyone | Turns between people, and limits on waiting work, storage, notes, feeds and backups | Yes, except under heavy real load |
-| A harmful file | Opened in the worker, which has no public address, on a read-only system without privileges | The container settings run in CI. The worker can still reach the database and storage |
+| A harmful file | Opened in the `reader` container: no network, keys, database or stored files, on a read-only system without privileges. What it hands back is checked. Backups people restore are opened in the worker | Yes. CI looks inside the container |
 | Private text in logs | Error messages are left out. Only their place is logged | By design |
 | Using sign-up to flood inboxes or find out who has an account | Limits per address, per visitor and in all. The same answer every time, and the work happens after it | Yes |
 | A stolen access key buying or canceling a plan | Plans need a signed-in browser | Yes |
@@ -59,7 +60,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 - Hosted: operators can reach what is stored. It is not end-to-end encrypted.
 - Hosted: without a mail service, the operator gives reset links by hand, so checking who asks is up to the operator.
 
-- The parsing worker shares the process. It limits memory and time but is not a security sandbox.
+- In the desktop app, files are opened in a thread with limits, not a sandbox. Elsewhere, Node's permissions hold back the process, but Node does not promise they stop code that already took it over. The hosted service adds a container.
 - The desktop app seals API keys with the system key store. The server and command line keep them in a file only its owner can read.
 - The MCP server gives an assistant the text of any book it asks for. It is read only unless started with `--allow-changes`, and has no tool that deletes, changes settings or makes audio. Book text can still try to mislead an assistant.
 - The library is not encrypted. Use disk encryption.

@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 WORKDIR /app
 COPY --from=build /app .
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
-RUN mkdir /data /work && chown node:node /data /work
+RUN mkdir /data /work /reader && chown node:node /data /work /reader
 USER node
 ENV NODE_ENV=production ORT_DISABLE_TELEMETRY=1 AUDRE_DATA_DIR=/data AUDRE_HOST=0.0.0.0 AUDRE_PORT=4747
 VOLUME /data

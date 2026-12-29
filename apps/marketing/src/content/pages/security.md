@@ -38,7 +38,7 @@ The Mac app encrypts your key with the system keychain. Everywhere else it is in
 
 - **The library is not encrypted.** Someone who can use your account on the computer can read it. Turn on disk encryption.
 - **Without the desktop app, keys are not in a system keychain.** They are in a private file.
-- **The worker that opens files limits damage, but is not a full sandbox.**
+- **The desktop app opens files under limits, not in a full sandbox.** The browser version and the server use a separate process that cannot read your other files.
 - **There is no virus scan.** Audre keeps the original file as it came.
 - **Nobody outside the project has reviewed the security yet.**
 
