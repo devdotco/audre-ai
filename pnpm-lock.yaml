@@ -387,6 +387,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource/atkinson-hyperlegible':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@fontsource/opendyslexic':
+        specifier: 6.0.0
+        version: 6.0.0
       '@simplewebauthn/browser':
         specifier: 14.2.0
         version: 14.2.0
@@ -497,6 +503,9 @@ importers:
 
   packages/providers:
     dependencies:
+      '@audre/document-format':
+        specifier: workspace:*
+        version: link:../document-format
       '@audre/tts-contract':
         specifier: workspace:*
         version: link:../tts-contract
@@ -706,6 +715,12 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource/atkinson-hyperlegible@6.0.0':
+    resolution: {integrity: sha512-50jlNlsmF3ty63hiY88tL/ECFBXuPYOSxZQEOxOP6nZpGqF9F+yFCPzaetFqyApQzczAkS5p0UDPuYVTOgUWhg==}
+
+  '@fontsource/opendyslexic@6.0.0':
+    resolution: {integrity: sha512-6+Gt1/CnrnuQjbkzDKWdcvn0ja6tZ6H1LzJ38h72eUjKXMbMgAlmItY7JIFUnA9c/Q6uWGv7dcabBJQR1sg4EQ==}
 
   '@hexagon/base64@1.1.28':
     resolution: {integrity: sha512-lhqDEAvWixy3bZ+UOYbPwUbBkwBq5C1LAJ/xPC8Oi+lL54oyakv/npbA0aU2hgCsx/1NUd4IBvV03+aUBWxerw==}
@@ -2382,6 +2397,10 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource/atkinson-hyperlegible@6.0.0': {}
+
+  '@fontsource/opendyslexic@6.0.0': {}
 
   '@hexagon/base64@1.1.28': {}
 

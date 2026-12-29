@@ -1,0 +1,21 @@
+name: Something does not work
+description: A fault, or something that behaves in a way you did not expect
+labels: [bug]
+body:
+  - type: markdown
+    attributes: { value: "**This page is public.** Do not attach a book you may not share, and check pictures for private text. For a security problem, use the Security tab instead." }
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "What you did, what you expected, and what came instead. Copy any message word for word." }
+    validations: { required: true }
+  - type: dropdown
+    id: where
+    attributes: { label: Where, options: [App on my computer, Command line, Docker or my own server, app.audre.ai, The website, Somewhere else] }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version and system, description: "The version is at the end of Settings. For example: 0.1.0, macOS 27, Safari" }
+    validations: { required: true }
+  - type: input
+    id: file
+    attributes: { label: "Kind of file, if it is about one", description: "For example: a PDF of 300 pages made by Word" }

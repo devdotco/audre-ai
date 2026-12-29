@@ -1,0 +1,11 @@
+name: An idea
+description: Something Audre should do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes: { label: What you are trying to do, description: "The need matters more than the solution. How do you manage today?" }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: What would help }

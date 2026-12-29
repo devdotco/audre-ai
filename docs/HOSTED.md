@@ -78,15 +78,20 @@ One worker makes speech for one listener at a time. Start more on other machines
 
 ## Backup, upgrade and rollback
 
-1. Copy `infra/cloud/audre.cron` to `/etc/cron.d/audre`. It runs three scripts, which need `rsync`:
+1. Copy `infra/cloud/audre.cron` to `/etc/cron.d/audre`. It runs these scripts, which need `rsync`:
 
    | Script | When | What |
    |---|---|---|
    | `backup.sh` | Every night | Copies the database, payment records and book files to `/var/backups/audre/<date>`, and keeps 30 days. Speech is left out, because it can be made again |
+   | `offsite.sh` | After each backup | Sends it, encrypted, to another machine. Does nothing until you set that up, below |
    | `check-backup.sh` | Every week | Restores the newest copy into a database of its own, and compares every book's file with its checksum |
    | `watch.sh` | Every 10 minutes | Emails the admins when the service, the disk, the queue or the backups need a look, and again when all is well |
 
-   **These copies are on the same server.** Send the folder somewhere else too, or losing the server loses both.
+   **These copies are on the same server.** Losing the server loses both, so set up a second place:
+   - Install `restic`, and make a repository on another machine. Its [rest-server](https://github.com/restic/rest-server) with `--append-only` is a good choice, because a stolen server can then add copies but not delete any.
+   - Put `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and, for a certificate of your own, `RESTIC_CACERT` in `/etc/audre-offsite.env`, readable only by root. Run `restic init` with them once. **Keep the password somewhere else too.** Without it the copies cannot be opened.
+   - On the other machine, run this every day: `restic forget --group-by host --keep-within 28d --prune`. Each night has its own folder name, so without `--group-by host` nothing would ever be deleted. Check that nothing copies that machine and keeps it for longer than you promise.
+   - `offsite.sh check` fetches the newest copy back and tests it. The weekly job runs it.
 2. Upgrade with `docker compose build web`, then `docker compose up -d --wait`. The database updates itself, one server at a time.
 3. An older version refuses a newer database. To go back, stop `web` and `worker`, restore `database.dump` with `pg_restore --clean`, and copy `files` back into the volume, owned by user 1000.
 4. **Restoring an old backup brings back accounts and books people have since deleted.** Keep backups for a short, published time, and repeat the deletions after a restore.

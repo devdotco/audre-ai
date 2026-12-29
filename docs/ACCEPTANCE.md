@@ -73,13 +73,15 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Accounts kept apart | Passed: every address tried from another account, and queries without a filter |
 | No double counting | Passed for usage. **No money has been involved.** Plans have only met a stand-in for Stripe |
 | Deletion | Passed: rows and files of a deleted book and account are gone, another account's stay |
-| Backups | On the live server on 2026-12-29: database, payment records and book files copied, restored into a separate database, and compared by checksum. A file cut short on purpose was caught, and an alert and its all-clear were emailed. **The copies are on the same server** |
+| Backups | On the live server on 2026-12-29: database, payment records and book files copied, restored into a separate database, and compared by checksum. A file cut short on purpose was caught, and an alert and its all-clear were emailed. A second, encrypted copy goes to another machine each night. It was fetched back and restored the same day, and the server was refused when it tried to delete it |
 | Recovery | Passed: a worker stopped in mid-book, a lost worker, repeated failure |
 | Sent to the cloud only knowingly | Passed: asked when joining, and shown when adding |
 | Signed access to files | Signed links tested against a stand-in for S3. **No real R2 or S3 was used** |
 | Accessibility | Automated WCAG 2.2 AA checks pass on the sign-in and account screens |
 | Passkeys | A device written for the tests: another site, an old answer, a copied key, no fingerprint, another account and a locked one are all refused. Chromium's simulated device in a browser. **No real phone or security key yet** |
 | Voices with a person's own key | A stand-in service: the key is sealed and never returned, the limit holds, failures are not repeated, a slow one does not delay others. **No real paid service has been tried** |
+| Questions about a book | Stand-in service: consent, a sealed key, the monthly limit, another account's book, invented passage numbers, orders hidden in a book, and nothing sent from past the reader's place. Then six questions about all of *Frankenstein* (3,672 sentences) with Claude Haiku on 2026-12-29: five sound answers with fitting passages, or an honest "not in the passages", a planted order ignored, and a Spanish question answered. **One of the answers misread a passage.** Not tried with Ollama or a paid key |
+| Daily totals | PostgreSQL: right numbers, and no account, book or address in them |
 | Two-step sign-in | Passed: RFC 6238 examples, reuse, recovery codes and reset. The QR code was read by a decoder, **not by a phone** |
 | Docker | Passed in CI on x64: all three containers, joining, speech, an M4B and deletion |
 | Cost | Real-time factor through the whole service: 0.17 on an M4, 0.34 on a shared GitHub runner. The engine alone: 0.55 to 0.68 on the CX23 meant to run it, enough for one listener at a time. See [COST-MODEL.md](COST-MODEL.md) |

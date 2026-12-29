@@ -32,7 +32,7 @@ export async function writeBackup(library: Library, path: string, only?: string)
     if (failure) throw failure
     if (out.writableNeedDrain) await once(out, 'drain')
   }
-  const { remoteProviders: _, sync: __, ...settings } = library.settings()
+  const { remoteProviders: _, sync: __, assistant: ___, ...settings } = library.settings()
   await add('audre-backup.json', strToU8(JSON.stringify({ format: 'audre-backup', version: 1, createdAt: new Date().toISOString(), settings: only ? {} : settings, ...dump })))
   const blobs = new Set([...dump.documents.flatMap(d => [String(d['content_hash']), String(d['file_hash'])]), ...dump.assets.map(a => String(a['hash']))])
   for (const h of blobs) await add(`blobs/${h}`, library.readBlob(h))

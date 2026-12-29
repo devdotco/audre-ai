@@ -27,6 +27,7 @@ export function Compare({ offers }: { offers: Offer[] }) {
       ['Voices', '29, in English', ...same('The same 29')],
       ['Marks each word as it is spoken', Yes, ...same(Yes)],
       ['Your own key for an online voice', Yes, ...same('Yes. It does not use your hours')],
+      ['Questions about a book, with your own AI service', Yes, ...same('Yes. It does not use your hours')],
       ['Works offline', Yes, ...same('Books you save on a device')],
     ]],
     ['Books', [

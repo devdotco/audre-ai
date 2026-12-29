@@ -100,7 +100,7 @@ Anything marked as a preview or test may change or disappear, and is offered as 
 
 ## Other companies' services
 
-The Services may link to or work with services we do not run, such as a speech provider you connect, a store of free books or an AI assistant. Your agreement for those is with them, and we are not responsible for them.
+The Services may link to or work with services we do not run, such as a speech provider you connect, a store of free books or an AI assistant. Your agreement for those is with them, and we are not responsible for them. Answers from an AI service can be wrong, so check them against the text before you rely on them.
 
 ## Our name and website
 

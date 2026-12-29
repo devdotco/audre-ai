@@ -7,4 +7,4 @@
 5. New dependencies must pass `pnpm licenses:check`. Explain any new license in `docs/LICENSE-AUDIT.md`.
 6. Contributions are accepted under AGPL-3.0-only. You keep the copyright in your contribution.
 
-Be kind and assume good intent. Harassment is not accepted, and maintainers may remove it.
+Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).

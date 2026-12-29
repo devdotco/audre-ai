@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { placesOf } from '../../../packages/document-format/src/words.ts'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Ask, canAsk, type Turn } from './ask.tsx'
 import { api, ApiError, message, type Annotation, type AudreDocument, type DocumentSummary, type ExportInfo, type VoiceGroup } from './api.ts'
 import { chooseHere, chosenHere, deviceLanguage, deviceVoiceName, deviceVoices, hush, languageName, say as speak, shortName, subscribeHere, toSay } from './device.ts'
 import { ModelNotice, type Shared } from './library.tsx'
@@ -12,7 +13,7 @@ import { Dialog, duration, Icon, megabytes, plural, voiceName } from './ui.tsx'
 const Pages = lazy(() => import('./pages.tsx'))
 type Block = AudreDocument['sections'][number]['blocks'][number]
 interface Flat { section: number; block: Block; text: string; before: number }
-interface Look { size: number; font: 'serif' | 'sans'; leading: number; width: number; spaced: boolean; theme: 'auto' | 'light' | 'sepia' | 'dark'; follow: boolean; words: boolean }
+interface Look { size: number; font: 'serif' | 'sans' | 'clear' | 'dyslexic'; leading: number; width: number; spaced: boolean; theme: 'auto' | 'light' | 'sepia' | 'dark'; follow: boolean; words: boolean }
 const DEFAULT_LOOK: Look = { size: 20, font: 'serif', leading: 1.65, width: 38, spaced: false, theme: 'auto', follow: true, words: true }
 const readLook = (): Look => { try { return { ...DEFAULT_LOOK, ...JSON.parse(localStorage.getItem('audre.look') ?? '{}') } } catch { return DEFAULT_LOOK } }
 export const applyTheme = (theme: Look['theme']) => { if (theme === 'auto') delete document.documentElement.dataset['theme']; else document.documentElement.dataset['theme'] = theme }
@@ -42,10 +43,13 @@ function OpenBook({ summary, document: doc, annotations: saved, start, to, statu
   return player ? <BookView {...{ player, summary, doc, flat, starts, saved, status, settings, refresh }} /> : null
 }
 
-type Panel = 'more' | 'next' | 'keys' | 'contents' | 'search' | 'notes' | 'look' | 'voice' | 'export' | 'sleep'
+interface Peek { from: number; to: number }
+type Panel = 'ask' | 'more' | 'next' | 'keys' | 'contents' | 'search' | 'notes' | 'look' | 'voice' | 'export' | 'sleep'
 function BookView({ player, summary, doc, flat, starts, saved, status, settings, refresh }: Shared & { player: Player; summary: DocumentSummary; doc: AudreDocument; flat: Flat[]; starts: number[]; saved: Annotation[] }) {
   const state = useSyncExternalStore(player.subscribe, player.snapshot), current = flat[state.sentence], section = current?.section ?? 0
   const [viewing, setViewing] = useState(section), [panel, setPanel] = useState<Panel>(), [notes, setNotes] = useState(saved), [look, setLook] = useState(readLook), [toast, setToast] = useState(''), [original, setOriginal] = useState(false)
+  // A passage someone went to look at, while their place stays where it was.
+  const [turns, setTurns] = useState<Turn[]>([]), [peek, setPeek] = useState<Peek>(), mayAsk = canAsk(status)
   const here = useSyncExternalStore(subscribeHere, chosenHere)
   const text = useRef<HTMLElement>(null), say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast(''), 3500) }, [])
   const saveLook = (c: Partial<Look>) => { const next = { ...look, ...c }; setLook(next); localStorage.setItem('audre.look', JSON.stringify(next)); applyTheme(next.theme) }
@@ -55,11 +59,12 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   useEffect(() => { setViewing(section) }, [section])
   useEffect(() => { window.scrollTo(0, 0) }, [viewing])
   useEffect(() => {
-    if (!look.follow) return
+    if (!look.follow || peek !== undefined) return
     const el = text.current?.querySelector(`[data-s="${state.sentence}"]`); if (!el) return
     const r = el.getBoundingClientRect()
     if (r.top < 90 || r.bottom > innerHeight - 170) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-  }, [state.sentence, viewing, look.follow])
+  }, [state.sentence, viewing, look.follow, peek])
+  useEffect(() => { if (peek !== undefined) text.current?.querySelector(`[data-s="${peek.from}"]`)?.scrollIntoView({ block: 'center' }) }, [peek, viewing])
 
   // Marks the word being spoken. The browser paints it over the text, so the page itself never changes.
   useEffect(() => {
@@ -111,23 +116,24 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
-      const act: Record<string, () => void> = { ' ': () => player.toggle(), k: () => player.toggle(), ArrowLeft: () => player.goTo(player.state.sentence - 1), ArrowRight: () => player.goTo(player.state.sentence + 1), j: () => player.skip(-15), l: () => player.skip(30), b: () => void mark('bookmark'), h: () => void mark('highlight'), '/': () => setPanel('search'), '?': () => setPanel('keys'), c: () => setPanel('contents') }
+      const act: Record<string, () => void> = { ' ': () => player.toggle(), k: () => player.toggle(), ArrowLeft: () => player.goTo(player.state.sentence - 1), ArrowRight: () => player.goTo(player.state.sentence + 1), j: () => player.skip(-15), l: () => player.skip(30), b: () => void mark('bookmark'), h: () => void mark('highlight'), '/': () => setPanel('search'), '?': () => setPanel('keys'), c: () => setPanel('contents'), ...(mayAsk ? { a: () => setPanel('ask') } : {}) }
       if (e.key === ' ' && /^(BUTTON|A)$/.test(t.tagName)) return
       if (act[e.key]) { e.preventDefault(); act[e.key]!() }
     }
     addEventListener('keydown', key); return () => removeEventListener('keydown', key)
-  }, [player, mark])
+  }, [player, mark, mayAsk])
 
   const lit = useMemo(() => { const s = new Set<number>(); for (const a of notes) if (a.kind === 'highlight') for (let i = a.sentence; i <= a.endSentence; i++) s.add(i); return s }, [notes])
   const total = summary.characterCount || 1, done = current ? current.before : 0, remaining = (total - done) / CHARACTERS_PER_SECOND / state.rate
-  const go = (n: number) => { player.goTo(n); setViewing(flat[n]!.section); setPanel(undefined) }
+  const show = (from: number, to: number) => { setOriginal(false); setViewing(flat[from]!.section); setPeek({ from, to }); setPanel(undefined) }, back = () => { setPeek(undefined); setViewing(section); requestAnimationFrame(() => text.current?.querySelector(`[data-s="${state.sentence}"]`)?.scrollIntoView({ block: 'center' })) }
+  const go = (n: number) => { setPeek(undefined); player.goTo(n); setViewing(flat[n]!.section); setPanel(undefined) }
   const printed = flat.some(f => f.block.page) && /\.pdf$/i.test(summary.sourceName), pageAt = (n: number) => flat[n]?.block.page ?? 1
   // The next book on the list, once this one has ended.
   const upNext = settings.queue.filter(x => x !== summary.id)[0]
   useEffect(() => { if (state.finished && upNext) void setQueue({ settings, refresh }, settings.queue.filter(x => x !== upNext && x !== summary.id)).then(() => { location.hash = `#/book/${upNext}/play` }, e => say(message(e))) }, [state.finished])
   const notesText = () => `# ${summary.title}\n${summary.author ? `\n${summary.author}\n` : ''}${notes.map(a => `\n## ${doc.sections[flat[a.sentence]!.section]!.title}\n\n> ${flat.slice(a.sentence, a.endSentence + 1).map(f => f.text).join(' ')}\n${a.note ? `\n${a.note}\n` : ''}`).join('')}`
   const page = doc.sections[viewing], selected = status.providers.find(p => p.id === settings.provider)
-  const press = (e: React.MouseEvent) => { if (!getSelection()?.isCollapsed) return; const s = (e.target as HTMLElement).closest<HTMLElement>('[data-s]')?.dataset['s']; if (s) void player.play(Number(s)) }
+  const press = (e: React.MouseEvent) => { if (!getSelection()?.isCollapsed) return; const s = (e.target as HTMLElement).closest<HTMLElement>('[data-s]')?.dataset['s']; if (s) { setPeek(undefined); void player.play(Number(s)) } }
 
   return <div className="reader">
     <header className="top" aria-label="Book"><a className="icon" href="#/" aria-label="Back to the library"><Icon name="back" /></a><div className="now"><strong>{summary.title}</strong><span>{page?.title}</span></div>
@@ -136,12 +142,12 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     {original && <main className="original" aria-label="Pages"><Suspense fallback={<p className="muted">Opening the pages…</p>}><Pages id={summary.id} title={summary.title} page={pageAt(state.sentence)} onListen={p => { const n = flat.findIndex(f => (f.block.page ?? 0) >= p); if (n >= 0) void player.play(n) }} /></Suspense></main>}
     {!original && <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} dir="auto" style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
       {viewing === 0 && doc.warnings.map(w => <p key={w} className="warning">{w}</p>)}
-      {page?.blocks.map(b => <BlockView key={b.id} block={b} id={summary.id} current={state.sentence} lit={lit} />)}
+      {page?.blocks.map(b => <BlockView key={b.id} block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} />)}
       <nav className="turn" aria-label="Chapters">{viewing > 0 && <button onClick={() => setViewing(viewing - 1)}><Icon name="back" size={16} />{doc.sections[viewing - 1]!.title}</button>}<div className="spacer" />{viewing < doc.sections.length - 1 && <button onClick={() => setViewing(viewing + 1)}>{doc.sections[viewing + 1]!.title}<Icon name="next" size={16} /></button>}</nav>
     </main>}
     <footer className="player" aria-label="Player">
       {state.error && <p className="error" role="alert">{state.error}</p>}
-      {viewing !== section && <button className="return" onClick={() => setViewing(section)}>Return to where you are</button>}
+      {(viewing !== section || peek !== undefined) && <button className="return" onClick={back}>Return to where you are</button>}
       <input className="seek" type="range" min={0} max={Math.max(0, flat.length - 1)} value={state.sentence} onChange={e => player.goTo(+e.target.value)} aria-label="Position in book" aria-valuetext={`${Math.round(done / total * 100)}%, ${doc.sections[section]?.title}`} style={{ '--at': `${flat.length > 1 ? state.sentence / (flat.length - 1) * 100 : 0}%` } as React.CSSProperties} />
       <div className="controls"><div className="left"><button className="text-button" onClick={() => setPanel('voice')}>{here ? deviceVoiceName(here) : voiceName(settings.voice)}{!here && selected && !selected.local && !status.hosted && <span className="badge">Online</span>}</button><span className="muted time">{Math.round(done / total * 100)}% · about {duration(remaining)} left</span></div>
         <div className="middle"><button className="icon" aria-label="Back 15 seconds" onClick={() => player.skip(-15)}><b>−15</b></button><button className="play" aria-label={state.playing ? 'Pause' : 'Play'} aria-busy={state.waiting} onClick={() => player.toggle()}><Icon name={state.playing ? 'pause' : 'play'} size={26} />{state.waiting && <i className="spin" />}</button><button className="icon" aria-label="Forward 30 seconds" onClick={() => player.skip(30)}><b>+30</b></button></div>
@@ -156,24 +162,25 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
       <textarea rows={1} aria-label="Note" placeholder="Add a note" defaultValue={a.note} onBlur={e => { const note = e.target.value; if (note !== a.note) api.patch(`/documents/${summary.id}/annotations/${a.id}`, { note }).then(() => setNotes(n => n.map(x => x.id === a.id ? { ...x, note } : x)), x => say(message(x))) }} /><button className="icon" aria-label="Delete" onClick={() => void api.delete(`/documents/${summary.id}/annotations/${a.id}`).then(() => setNotes(n => n.filter(x => x.id !== a.id)), x => say(message(x)))}><Icon name="trash" size={17} /></button></li>)}</ul></Dialog>}
     {panel === 'look' && <Dialog side title="Text and display" onClose={() => setPanel(undefined)}><div className="form">
       <label>Text size<input type="range" min={14} max={36} value={look.size} onChange={e => saveLook({ size: +e.target.value })} /></label><label>Line spacing<input type="range" min={1.3} max={2.4} step={0.05} value={look.leading} onChange={e => saveLook({ leading: +e.target.value })} /></label><label>Line length<input type="range" min={24} max={56} value={look.width} onChange={e => saveLook({ width: +e.target.value })} /></label>
-      <label>Typeface<select value={look.font} onChange={e => saveLook({ font: e.target.value as Look['font'] })}><option value="serif">Serif</option><option value="sans">Sans serif</option></select></label><label>Theme<select value={look.theme} onChange={e => saveLook({ theme: e.target.value as Look['theme'] })}><option value="auto">Match this device</option><option value="light">Light</option><option value="sepia">Sepia</option><option value="dark">Dark</option></select></label>
+      <label>Typeface<select value={look.font} onChange={e => saveLook({ font: e.target.value as Look['font'] })}><option value="serif">Serif</option><option value="sans">Sans serif</option><option value="clear">Atkinson Hyperlegible, made for low vision</option><option value="dyslexic">OpenDyslexic</option></select></label><label>Theme<select value={look.theme} onChange={e => saveLook({ theme: e.target.value as Look['theme'] })}><option value="auto">Match this device</option><option value="light">Light</option><option value="sepia">Sepia</option><option value="dark">Dark</option></select></label>
       <label className="check"><input type="checkbox" checked={look.spaced} onChange={e => saveLook({ spaced: e.target.checked })} />Wider letter and word spacing</label><label className="check"><input type="checkbox" checked={look.follow} onChange={e => saveLook({ follow: e.target.checked })} />Scroll along with the voice</label>{'highlights' in CSS && (here || selected?.timestamps === 'word') && <label className="check"><input type="checkbox" checked={look.words} onChange={e => saveLook({ words: e.target.checked })} />Mark each word as it is spoken</label>}</div></Dialog>}
     {panel === 'voice' && <VoicePicker language={doc.language} settings={settings} onClose={() => setPanel(undefined)} onPick={async (provider, v) => { try { await api.patch('/settings', { provider, voice: v }); await refresh() } catch (e) { say(message(e)) } }} />}
     {panel === 'sleep' && <Dialog title="Stop playing after" onClose={() => setPanel(undefined)}><div className="choices">{[10, 20, 30, 45, 60].map(m => <button key={m} onClick={() => { player.sleep(m); setPanel(undefined) }}>{m} minutes</button>)}<button onClick={() => { player.sleep('chapter'); setPanel(undefined) }}>This chapter</button>{state.sleepAt && <button onClick={() => { player.sleep(undefined); setPanel(undefined) }}>Turn off timer</button>}</div></Dialog>}
-    {panel === 'more' && <Dialog side title="More" onClose={() => setPanel(undefined)}><div className="menu">{printed && <button onClick={() => { setOriginal(!original); setPanel(undefined) }}><Icon name="pages" />{original ? 'Show the text' : 'Show the original pages'}</button>}<button onClick={() => setPanel('next')}><Icon name="list" />Up next{upNext ? ` (${settings.queue.filter(x => x !== summary.id).length})` : ''}</button><button onClick={() => saveText(`${summary.title}.txt`, plainText(doc, summary.title))}><Icon name="download" />Save the text</button><button onClick={() => setPanel('keys')}><Icon name="type" />Keyboard shortcuts</button></div><KeepHere {...{ summary, doc, starts, section, status, settings }} count={flat.length} /></Dialog>}
+    {panel === 'more' && <Dialog side title="More" onClose={() => setPanel(undefined)}><div className="menu">{printed && <button onClick={() => { setOriginal(!original); setPanel(undefined) }}><Icon name="pages" />{original ? 'Show the text' : 'Show the original pages'}</button>}{mayAsk && <button onClick={() => setPanel('ask')}><Icon name="ask" />Ask about this book</button>}<button onClick={() => setPanel('next')}><Icon name="list" />Up next{upNext ? ` (${settings.queue.filter(x => x !== summary.id).length})` : ''}</button><button onClick={() => saveText(`${summary.title}.txt`, plainText(doc, summary.title))}><Icon name="download" />Save the text</button><button onClick={() => setPanel('keys')}><Icon name="type" />Keyboard shortcuts</button></div><KeepHere {...{ summary, doc, starts, section, status, settings }} count={flat.length} /></Dialog>}
     {panel === 'next' && <UpNext settings={settings} refresh={refresh} current={summary.id} onClose={() => setPanel(undefined)} />}
-    {panel === 'keys' && <Shortcuts onClose={() => setPanel(undefined)} />}
+    {panel === 'ask' && <Ask id={summary.id} sentence={state.sentence} chapter={doc.sections[section]?.title ?? ''} {...{ settings, turns }} onTurns={setTurns} onShow={show} onClose={() => setPanel(undefined)} />}
+    {panel === 'keys' && <Shortcuts ask={mayAsk} onClose={() => setPanel(undefined)} />}
     {panel === 'export' && <ExportDialog summary={summary} doc={doc} section={section} status={status} settings={settings} onClose={() => setPanel(undefined)} />}
   </div>
 }
 
-function BlockView({ block, id, current, lit }: { block: Block; id: string; current: number; lit: Set<number> }) {
+function BlockView({ block, id, current, lit, peek }: { block: Block; id: string; current: number; lit: Set<number>; peek: Peek | undefined }) {
   if (block.kind === 'image') return <figure><img src={`/api/v1/documents/${id}/assets/${encodeURIComponent(block.asset!)}`} alt={block.text} loading="lazy" /></figure>
   const parts: React.ReactNode[] = []
   let at = 0
   for (const s of block.sentences) {
     if (s.start > at) parts.push(block.text.slice(at, s.start))
-    parts.push(<span key={s.id} data-s={s.id} className={`${s.id === current ? 'current' : ''}${lit.has(s.id) ? ' lit' : ''}`} aria-current={s.id === current || undefined}>{block.text.slice(s.start, s.end)}</span>); at = s.end
+    parts.push(<span key={s.id} data-s={s.id} className={`${s.id === current ? 'current' : ''}${lit.has(s.id) ? ' lit' : ''}${peek && s.id >= peek.from && s.id <= peek.to ? ' found' : ''}`} aria-current={s.id === current || undefined}>{block.text.slice(s.start, s.end)}</span>); at = s.end
   }
   if (at < block.text.length) parts.push(block.text.slice(at))
   switch (block.kind) {

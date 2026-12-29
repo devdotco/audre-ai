@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Private files. Every name starts with the account that owns it: a/<account>/… */
 import { createReadStream, openAsBlob } from 'node:fs'
-import { mkdir, readFile, rename, rm, stat, writeFile, copyFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, statfs, writeFile, copyFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
@@ -14,12 +14,15 @@ export interface ObjectStore {
   /** An address that works for a few minutes, or undefined when files can only come through Audre. */
   link(name: string, download: string, seconds: number): Promise<string | undefined>
   removeAll(prefix: string): Promise<void>
+  /** Bytes left and in all, where there is an end to them. */
+  room?(): Promise<{ free: number; all: number }>
 }
 const safe = (name: string) => { if (!/^a\/[0-9a-f-]{36}\/(?:[\w-]+(?:\.[\w-]+)*\/?)*$/.test(name)) throw new Error('Invalid object name.'); return name }
 
 export class FileStore implements ObjectStore {
   readonly #dir: string
   constructor(dir: string) { this.#dir = dir }
+  async room(): Promise<{ free: number; all: number }> { const s = await statfs(this.#dir); return { free: s.bavail * s.bsize, all: s.blocks * s.bsize } }
   async put(name: string, data: Uint8Array | { path: string }): Promise<void> {
     const to = join(this.#dir, safe(name)), temporary = `${to}.${randomUUID()}.tmp`; await mkdir(dirname(to), { recursive: true, mode: 0o700 })
     if ('path' in data) await copyFile(data.path, temporary); else await writeFile(temporary, data, { mode: 0o600 })

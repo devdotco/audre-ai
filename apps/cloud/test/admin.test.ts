@@ -7,8 +7,8 @@ import { PASSWORD, service } from './service.ts'
 describe.skipIf(!havePostgres)('the admin page', () => {
   const { setup } = service()
   const paths = [['GET', '/admin'], ['GET', '/admin/accounts'], ['PATCH', '/admin/accounts/x'], ['POST', '/admin/accounts/x/reset'], ['POST', '/admin/invitations']] as const
-  async function admins(mail?: Mail[]) {
-    const s = await setup({ worker: false, options: mail ? { mail: async m => { mail.push(m) } } : {} }), boss = await s.person('boss@example.com'), ann = await s.person('ann@example.com')
+  async function admins(mail?: Mail[], worker = false) {
+    const s = await setup({ worker, options: mail ? { mail: async m => { mail.push(m) } } : {} }), boss = await s.person('boss@example.com'), ann = await s.person('ann@example.com')
     await s.accounts.setAdmin('boss@example.com', true); const on = () => s.db.pool.query("UPDATE accounts SET totp = 'on' WHERE admin"); return { ...s, boss, ann, on }
   }
   test('does not exist for others, for access keys, or without two-step sign-in', async () => {
@@ -44,4 +44,12 @@ describe.skipIf(!havePostgres)('the admin page', () => {
     const reset = await boss.call('POST', `/admin/accounts/${ann.id}/reset`, {}), invited = await boss.call('POST', '/admin/invitations', { email: 'new@example.com', hours: 1, storageGigabytes: 1 }); expect([reset.json, invited.json]).toEqual([{}, {}])
     expect(sent.map(m => [m.to, m.subject, /#\/(reset|join)\/[\w-]{43}/.test(m.text)])).toEqual([['ann@example.com', 'Choose a new Audre password', true], ['new@example.com', 'Your invitation to Audre', true]])
   })
+
+  test('daily totals say how the service does, and hold nothing that belongs to anyone', async () => {
+    const { boss, ann, on, db, figures } = await admins(undefined, true); await on(); const id = await ann.add(), at = `/documents/${id}/sentences/1/audio?provider=audre-cloud&voice=audre`
+    await ann.call('POST', '/documents?name=harbor.md', new TextEncoder().encode('# One\n\nThe boats left. Nine came home.\n\n# Two\n\nThe lamp was lit.\n')); await ann.call('POST', '/documents?name=a.pdf', new TextEncoder().encode('not a pdf'))
+    for (let i = 0; i < 4; i++) expect((await ann.call('GET', at)).status).toBe(200); await figures.count(0); await figures.save()
+    const { stats } = (await boss.call('GET', '/admin')).json; expect(stats.last30).toMatchObject({ books: 1, booksAdded: 1, importsFailed: 1, speechPlayed: 4, kept: 0.75, questions: 0 }); expect(stats.last30.bytes).toBeGreaterThan(100); expect(stats.last30.usualWait).toBeGreaterThan(0); expect(stats.last30.longWait).toBeLessThanOrEqual(64); expect(stats.room.free).toBeGreaterThan(0); expect(stats).toMatchObject({ sells: false, plans: null })
+    expect(JSON.stringify((await db.pool.query('SELECT * FROM daily')).rows)).not.toMatch(/harbor|ann|@|[0-9a-f]{8}-/)
+  }, 30_000)
 })

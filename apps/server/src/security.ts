@@ -58,5 +58,5 @@ export const headers: MiddlewareHandler = async (c, next) => {
   if (c.req.path.startsWith('/api/') && !c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store')
 }
 
-export type Status = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 502 | 503
+export type Status = 400 | 401 | 402 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 502 | 503
 export const fail = (c: Context, status: Status, code: string, message: string) => c.json({ error: { code, message } }, status)

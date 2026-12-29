@@ -42,7 +42,7 @@ export default function Home() {
     <section className="band split reverse"><div className="intro"><h2>Take it with you as an audiobook</h2><p>Export a chapter or a whole book as M4B or MP3, with chapter marks, and play it in any audiobook app. On an M4 Mac, a 21-minute recording took just under 3 minutes to make.</p><p>If you stop halfway, Audre keeps what it has finished and carries on from there. M4B and MP3 need FFmpeg, which is free to install.</p><p><a href="/audiobook-maker">Making audiobooks</a></p></div><Shot name="export" /></section>
 
     <section className="private"><div className="inner"><h2>Audre goes online for three things. You start all of them.</h2>
-      <ol><li><b>Getting the voice.</b> One download, checked before it is used.</li><li><b>Fetching a web page.</b> Only when you enter its address.</li><li><b>Using an online voice.</b> Only if you connect a service yourself, with your own key and a monthly limit.</li></ol>
+      <ol><li><b>Getting the voice.</b> One download, checked before it is used.</li><li><b>Fetching a web page.</b> Only when you enter its address.</li><li><b>Using an online voice or AI service.</b> Only if you connect one yourself, with your own key and a monthly limit.</li></ol>
       <p>No tracking, no usage reports, no training on your files. The test suite runs the reader with its internet access cut off. <a href="/security">How Audre handles your files</a></p></div></section>
 
     <section className="band"><div className="intro"><h2>Where it runs</h2></div>

@@ -45,5 +45,5 @@ export function KeepHere({ summary, doc, starts, count, section, status, setting
         <div className="row"><button className="primary" onClick={start}>{have ? 'Save again' : 'Save to this device'}</button>{have && <button onClick={() => void unkeep(summary.id)}>Remove from this device</button>}</div></>}
   </section>
 }
-const KEYS = [['Space or K', 'Play or pause'], ['← →', 'Previous or next sentence'], ['J', 'Back 15 seconds'], ['L', 'Forward 30 seconds'], ['B', 'Add a bookmark'], ['H', 'Highlight'], ['/', 'Search in this book'], ['C', 'Contents'], ['?', 'This list']] as const
-export const Shortcuts = ({ onClose }: { onClose: () => void }) => <Dialog title="Keyboard shortcuts" onClose={onClose}><dl className="keys">{KEYS.map(([k, what]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{what}</dd></div>)}</dl></Dialog>
+const KEYS = [['Space or K', 'Play or pause'], ['← →', 'Previous or next sentence'], ['J', 'Back 15 seconds'], ['L', 'Forward 30 seconds'], ['B', 'Add a bookmark'], ['H', 'Highlight'], ['/', 'Search in this book'], ['C', 'Contents'], ['A', 'Ask about this book'], ['?', 'This list']] as const
+export const Shortcuts = ({ ask, onClose }: { ask: boolean; onClose: () => void }) => <Dialog title="Keyboard shortcuts" onClose={onClose}><dl className="keys">{KEYS.filter(([k]) => ask || k !== 'A').map(([k, what]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{what}</dd></div>)}</dl></Dialog>

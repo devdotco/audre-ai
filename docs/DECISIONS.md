@@ -62,3 +62,11 @@ The browser can speak with voices a phone or computer already has. They need no 
 ## A better reading replaces the old one (2026-12-29)
 
 A PDF whose text came out scrambled stayed scrambled after the reader was fixed: the app recognized the file and opened the old copy. Adding the same file again, or "Read the file again", now replaces the text. The place and notes move to the same sentence, or to the same way through the book if the words changed. Books read from scans are left alone, because a plain reading would lose those pages.
+
+## Questions go to a service the person brings (2026-12-29)
+
+Audre finds the passages itself and sends only those, so a service never gets a whole long book, and a person can stop at the page they have reached. There is no index to build or store: the words are counted when someone asks. Words alone missed questions in another language, so for a long text the service is first asked, with only the question and the title, which words to look for. Questions and answers are not kept. Audre pays for no answers, so there is nothing to sell or meter.
+
+## Totals instead of tracking (2026-12-29)
+
+The people who run a service need to know whether it is slow or full, not what anyone does. The worker and the web server add to one row a day for each number. Nothing in that table points at an account. Books and storage are counted by asking for one account at a time, so the rule that keeps accounts apart has no exception.

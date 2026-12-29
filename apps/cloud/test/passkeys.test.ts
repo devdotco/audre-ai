@@ -67,4 +67,20 @@ describe.skipIf(!havePostgres)('passkeys and voices of one’s own', () => {
     const { Services } = await import('../src/index.ts'), strict = new Services((services as any).db, (services as any).seal), base = { ...config, consentedAt: new Date().toISOString() }
     for (const [baseUrl, code] of [['http://example.com/v1', 'https_only'], ['https://app.test/api/v1', 'own_address']] as const) await expect(strict.add(a.id, { ...base, baseUrl }, 'k', 'app.test')).rejects.toMatchObject({ code })
   }, 30_000)
+
+  test('questions about a book use the person’s own service, and only their own books', async () => {
+    const asked: { key: string | undefined; body: any }[] = [], ai = createServer((q, r) => { let b = ''; q.on('data', d => { b += d }); q.on('end', () => { asked.push({ key: q.headers.authorization, body: JSON.parse(b) }); r.end(JSON.stringify({ choices: [{ message: { content: 'Nine [1].' }, finish_reason: 'stop' }] })) }) })
+    await new Promise<void>(r => ai.listen(0, '127.0.0.1', r)); closers.push(async () => { ai.closeAllConnections(); ai.close() })
+    const { person, db, figures, services } = await setup(), a = await person('ann@example.com'), b = await person('bob@example.com'), id = await a.add(), config = { name: 'Mine', baseUrl: `http://127.0.0.1:${(ai.address() as AddressInfo).port}/v1`, model: 'm', apiKey: 'sk-very-secret', monthlyCharacterLimit: 5000, consent: true }
+    expect((await a.call('POST', `/documents/${id}/questions`, { question: 'How many?' })).json.error.code).toBe('no_assistant'); expect((await a.call('PUT', '/assistant', config)).status).toBe(200)
+    const r = await a.call('POST', `/documents/${id}/questions`, { question: 'How many came home?' }); expect(r.json).toMatchObject({ answer: 'Nine [1].', passages: [{ n: 1 }] }); expect(asked.at(-1)!.key).toBe('Bearer sk-very-secret')
+    // It is not a voice, survives a change of settings, and belongs to one account.
+    expect((await a.call('PATCH', '/settings', { skipUrls: false })).json).toMatchObject({ assistant: { name: 'Mine' }, remoteProviders: [] }); expect((await a.call('GET', '/voices')).json).toHaveLength(1); for (const p of ['/settings', '/status']) expect(Buffer.from((await a.call('GET', p)).bytes).toString()).not.toContain('sk-very')
+    expect((await db.as(a.id, q => q.query('SELECT key FROM services'))).rows[0].key).not.toContain('sk-very'); expect((await db.pool.query('SELECT settings::text FROM accounts')).rows.map(x => x.settings).join()).not.toContain('127.0.0.1')
+    const n = asked.length; expect((await b.call('PUT', '/assistant', { ...config, apiKey: 'bob' })).status).toBe(200); expect((await b.call('POST', `/documents/${id}/questions`, { question: 'How many?' })).status).toBe(404); expect((await b.call('GET', '/settings')).json.assistant.name).toBe('Mine'); expect(asked.length - n).toBe(1)
+    let last = r; for (let i = 0; i < 6 && last.status === 200; i++) last = await a.call('POST', `/documents/${id}/questions`, { question: 'And now?' }); expect(last.status).toBe(402)
+    await figures.save(); expect((await db.pool.query("SELECT n::int FROM daily WHERE name = 'question'")).rows[0].n).toBeGreaterThan(1)
+    const { Services } = await import('../src/index.ts'), strict = new Services((services as any).db, (services as any).seal), base = { ...config, consentedAt: new Date().toISOString() }; for (const [baseUrl, code] of [['http://example.com/v1', 'https_only'], ['https://app.test/api/v1', 'own_address'], ['https://127.0.0.1/v1', 'cannot_connect']] as const) await expect(strict.connect(b.id, { ...base, baseUrl }, 'k', 'app.test')).rejects.toMatchObject({ code })
+    expect((await a.call('DELETE', '/assistant')).status).toBe(204); expect((await a.call('GET', '/settings')).json.assistant).toBeNull(); expect((await b.call('GET', '/settings')).json.assistant).not.toBeNull()
+  }, 30_000)
 })

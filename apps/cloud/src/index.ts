@@ -9,12 +9,14 @@ import { z } from 'zod'
 import { canReread, findIn, listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, readFeed } from '@audre/ingest'
 import { ALL_VOICES } from '@audre/kokoro'
-import { SyncBooks, type DocumentSummary } from '@audre/library'
+import { ASSISTANT, SyncBooks, type DocumentSummary } from '@audre/library'
+import { askBook } from '@audre/providers'
 import { pauseAfter, SOUND_TYPES, soundStream, spokenText, toMp3 } from '@audre/narration'
-import { decodeWav, encodeWav, wordHeader } from '@audre/tts-contract'
-import { Details, FeedAddress, NewAnnotation, NewExport, NewProvider, NewSpeech, NewText, NewUrl, Note, openapi, placedAt, Position, ROUTES, SearchQuery, SettingsChange, SpeechQuery, VoiceQuery, type Route } from '@audre/server/openapi'
+import { decodeWav, encodeWav, SpeechError, wordHeader } from '@audre/tts-contract'
+import { Details, FeedAddress, NewAnnotation, NewAssistant, NewExport, NewProvider, NewQuestion, NewSpeech, NewText, NewUrl, Note, openapi, placedAt, Position, ROUTES, SearchQuery, SettingsChange, SpeechQuery, VoiceQuery, type Route } from '@audre/server/openapi'
 import { headers } from '@audre/server/security'
 import { Admin } from './admin.ts'
+import type { Figures } from './figures.ts'
 import { Accounts, CloudError, noRoom, type Account } from './accounts.ts'
 import type { Hooks } from './hooks.ts'
 import type { Job, Jobs } from './jobs.ts'
@@ -25,7 +27,7 @@ import type { Services } from './services.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 import { exportFolder, sampleName, sayFolder, speechKey, withVoice, type HostedVoice, type Limits } from './worker.ts'
 
-export * from './accounts.ts'; export * from './admin.ts'; export * from './db.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './passkeys.ts'; export * from './services.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
+export * from './accounts.ts'; export * from './admin.ts'; export * from './db.ts'; export * from './figures.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './passkeys.ts'; export * from './services.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
 
 export interface CloudOptions {
   accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
@@ -46,7 +48,9 @@ export interface CloudOptions {
   billing?: Allowances | undefined
   /** Lets people have their own server told when an audiobook is ready. */
   hooks?: Hooks | undefined
-  /** Lets people connect an online voice with their own key. */
+  /** Daily totals for the admin page. */
+  figures?: Figures | undefined
+  /** Lets people connect an online voice or an AI service with their own key. */
   services?: Services | undefined
 }
 type Env = { Variables: { account: Account; token: string }; Bindings: { incoming?: { socket: { remoteAddress?: string } } } }
@@ -140,7 +144,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   })
 
   // To everyone else, these addresses do not exist.
-  const admin = new Admin(store.db, jobs, accounts), Amount = z.number().min(0).max(10_000)
+  const admin = new Admin(store.db, jobs, accounts, { figures: o.figures, objects: store.objects, billing: o.billing }), Amount = z.number().min(0).max(10_000)
   api.use('/admin/*', async (c, next) => { const a = c.get('account'); if (!a.admin || a.key) throw new CloudError(404, 'not_found', 'That address does not exist.'); if (!a.strong) throw new CloudError(403, 'two_step', 'Sign in with a passkey, or turn on two-step sign-in under Settings first. Admins need one of them.'); await next() })
   api.get('/admin', async c => c.json({ mail: !!o.mail, stats: await admin.stats(), log: await admin.log() }))
   api.get('/admin/accounts', async c => c.json(await admin.find(String(c.req.query('q') ?? '').slice(0, 254))))
@@ -162,7 +166,19 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     const provider = { ...input, consentedAt: new Date().toISOString() }; await s.add(me(c), provider, apiKey, host); return c.json(provider, 201)
   })
   api.delete('/providers/:id', async c => { if (!await services(c).remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That service was not found.'); return c.body(null, 204) })
-  api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours, services: !!o.services, account: me(c), admin: c.get('account').admin && !c.get('account').key }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }, ...(await own(c)).map(p => ({ ...p.provider, ready: true, charactersThisMonth: p.charactersThisMonth }))] }) })
+  api.put('/assistant', json, async c => {
+    const { apiKey, consent: _, ...input } = await body(c, NewAssistant), s = services(c); await accounts.limit(`service ${me(c)}`, 20, 900)
+    const next = { ...input, consentedAt: new Date().toISOString() }; await s.connect(me(c), next, apiKey, host); return c.json(next)
+  })
+  api.delete('/assistant', async c => { if (!await services(c).remove(me(c), ASSISTANT)) throw new CloudError(404, 'not_found', 'That service was not found.'); return c.body(null, 204) })
+  api.post('/documents/:id/questions', json, async c => {
+    const s = await book(c), q = await body(c, NewQuestion), { assistant: a } = await store.settings(me(c)); if (!o.services || !a) throw new CloudError(409, 'no_assistant', 'Connect an AI service in Settings first.')
+    await accounts.limit(`ask ${me(c)}`, 30, 600); const { document } = await load(me(c), s.id)
+    o.figures?.add('question')
+    try { return c.json(await askBook(document, q, await o.services.assistant(me(c), a), n => o.services!.reserve(me(c), { ...a, id: ASSISTANT }, n), c.req.raw.signal)) }
+    catch (e) { throw e instanceof SpeechError ? new CloudError(502, 'provider_failed', e.message) : e }
+  })
+  api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ assistantCharacters: (await o.services?.used(me(c)))?.get(ASSISTANT) ?? 0, version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours, services: !!o.services, account: me(c), admin: c.get('account').admin && !c.get('account').key }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }, ...(await own(c)).map(p => ({ ...p.provider, ready: true, charactersThisMonth: p.charactersThisMonth }))] }) })
   api.get('/voices', async c => c.json([voices(), ...(await own(c)).map(p => ({ provider: p.provider, ready: true, voices: p.voices }))]))
   api.get('/voices/sample', async c => {
     const { voice, service } = await hosted(c, VoiceQuery.parse(c.req.query())); if (service) throw new CloudError(422, 'remote', 'Samples are only made for our own voices, so listening never costs you anything.')
@@ -219,9 +235,9 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     const s = await book(c), asked = SpeechQuery.parse(c.req.query()), voice = await hosted(c, asked), n = Number(c.req.param('n')), { document, sentences } = await load(me(c), s.id), ref = sentences[n]
     if (!ref) throw new CloudError(404, 'not_found', 'That sentence was not found.')
     const text = spokenText(ref, document.language, await store.settings(me(c))); if (text === null) return c.body(null, 204)
-    const engine = voice.service ? (await o.services?.find(me(c), voice.service))?.speech.engineVersion() ?? '' : o.engine, key = speechKey(me(c), engine, text, document.language, voice); let wav = await store.speech(me(c), s.id, key); const cached = !!wav
+    const engine = voice.service ? (await o.services?.find(me(c), voice.service))?.speech.engineVersion() ?? '' : o.engine, key = speechKey(me(c), engine, text, document.language, voice); let wav = await store.speech(me(c), s.id, key); const cached = !!wav, since = Date.now(); if (cached) o.figures?.add('kept')
     if (!wav) { const job = await jobs.add(me(c), 'speech', { sentence: n, ...withVoice(voice) }, { document: s.id, same: key }); await jobs.wait(me(c), job.id, { seconds: 60, signal: c.req.raw.signal, drop: true }); wav = await store.speech(me(c), s.id, key) }
-    if (!wav) throw new CloudError(503, 'busy', 'The voice is being updated. Try again in a moment.')
+    if (!wav) throw new CloudError(503, 'busy', 'The voice is being updated. Try again in a moment.'); if (!cached) o.figures?.waited(Date.now() - since)
     const { samples, sampleRate, words } = decodeWav(wav), out = new Float32Array(samples.length + Math.round(pauseAfter(ref) * sampleRate)); out.set(samples)
     if (asked.compact) return c.body(await toMp3(out, sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/mpeg', 'X-Audre-Words': wordHeader(words), 'X-Audre-Cached': String(cached) })
     return c.body(encodeWav(out, sampleRate, words) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(cached) })

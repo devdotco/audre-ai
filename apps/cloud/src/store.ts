@@ -2,7 +2,7 @@
 /** One account's books. Every method takes the account, and runs where only its rows can be seen. */
 import { randomUUID } from 'node:crypto'
 import { buildDocument, improves, movesTo, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
-import { newer, Settings, settled, time, type Annotation, type DocumentSummary, type SyncBook } from '@audre/library'
+import { ASSISTANT, newer, Settings, settled, time, type Annotation, type DocumentSummary, type SyncBook } from '@audre/library'
 import { CloudError, noRoom } from './accounts.ts'
 import type { Database, Query } from './db.ts'
 import type { ObjectStore } from './objects.ts'
@@ -20,10 +20,10 @@ export class Store {
   folder(account: string, id: string): string { return `a/${account}/d/${id}/` }
 
   async settings(account: string): Promise<Settings> {
-    const { rows: [a] } = await this.db.as(account, q => q.query("SELECT settings, (SELECT coalesce(jsonb_agg(config ORDER BY created_at), '[]') FROM services) AS own FROM accounts WHERE id = $1", [account])), chosen = a?.settings?.provider
-    return Settings.parse({ ...a?.settings, provider: a?.own.some((s: { id: string }) => s.id === chosen) ? chosen : PROVIDER, remoteProviders: a?.own ?? [], sync: null, modelVariant: 'standard' })
+    const { rows: [a] } = await this.db.as(account, q => q.query("SELECT settings, (SELECT coalesce(jsonb_agg(config ORDER BY created_at), '[]') FROM services WHERE id <> $2) AS own, (SELECT config FROM services WHERE id = $2) AS assistant FROM accounts WHERE id = $1", [account, ASSISTANT])), chosen = a?.settings?.provider
+    return Settings.parse({ ...a?.settings, provider: a?.own.some((s: { id: string }) => s.id === chosen) ? chosen : PROVIDER, remoteProviders: a?.own ?? [], assistant: a?.assistant ?? null, sync: null, modelVariant: 'standard' })
   }
-  async saveSettings(account: string, change: Partial<Settings>): Promise<Settings> { const next = Settings.parse({ ...await this.settings(account), ...change }); await this.db.pool.query('UPDATE accounts SET settings = $2 WHERE id = $1', [account, JSON.stringify({ ...next, remoteProviders: [] })]); return this.settings(account) }
+  async saveSettings(account: string, change: Partial<Settings>): Promise<Settings> { const next = Settings.parse({ ...await this.settings(account), ...change }); await this.db.pool.query('UPDATE accounts SET settings = $2 WHERE id = $1', [account, JSON.stringify({ ...next, remoteProviders: [], assistant: null })]); return this.settings(account) }
 
   async storage(account: string, q?: Query): Promise<number> {
     const ask = async (c: Query) => Number((await c.query("SELECT (SELECT coalesce(sum(bytes), 0) FROM documents) + (SELECT coalesce(sum(bytes), 0) FROM jobs WHERE kind = 'export') AS n")).rows[0].n)

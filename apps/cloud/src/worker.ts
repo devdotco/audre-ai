@@ -10,12 +10,13 @@ import { buildAudiobook, combine, pauseAfter, SAMPLE, spokenText, textDocument, 
 import { cacheKey, decodeWav, encodeWav, SpeechError, type SpeechProvider } from '@audre/tts-contract'
 import { CloudError, noRoom } from './accounts.ts'
 import { NotTaken, type Hooks } from './hooks.ts'
+import type { Figures } from './figures.ts'
 import type { Job, Jobs, Kind } from './jobs.ts'
 import type { OwnVoice, Services } from './services.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 
 export interface Limits { hours: number; storageGigabytes: number }
-export interface WorkerOptions { store: Store; jobs: Jobs; ledger: Ledger; engine: SpeechProvider; hooks?: Hooks | undefined; services?: Services | undefined; limits: (account: string) => Promise<Limits>; /** How often to clean up, in milliseconds. */ sweepEvery?: number; /** Scanned pages each account may have read in a month. */ scanPages?: number }
+export interface WorkerOptions { store: Store; jobs: Jobs; ledger: Ledger; engine: SpeechProvider; hooks?: Hooks | undefined; services?: Services | undefined; figures?: Figures | undefined; limits: (account: string) => Promise<Limits>; /** How often to clean up, in milliseconds. */ sweepEvery?: number; /** Scanned pages each account may have read in a month. */ scanPages?: number }
 export interface HostedVoice { voice: string; rate: number; /** One the person connected, in place of ours. */ service?: string }
 /** What a job says about its voice. */
 export const withVoice = (voice: HostedVoice) => voice.service ? { voice, outside: true } : { voice }
@@ -34,7 +35,7 @@ export class Worker {
   constructor(options: WorkerOptions) { this.#o = options }
 
   /** Each lane takes its own kinds, so a long audiobook never holds up a listener or an import. */
-  start(): void { for (const kinds of [['speech'], ['say'], ['import', 'backup', 'restore'], ['export'], ['scan'], ['notify']] as Kind[][]) this.#lane(kinds); for (const kinds of [['speech'], ['speech'], ['say'], ['export'], ['export']] as Kind[][]) if (this.#o.services) this.#lane(kinds, undefined, true); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep() }) }
+  start(): void { for (const kinds of [['speech'], ['say'], ['import', 'backup', 'restore'], ['export'], ['scan'], ['notify']] as Kind[][]) this.#lane(kinds); for (const kinds of [['speech'], ['speech'], ['say'], ['export'], ['export']] as Kind[][]) if (this.#o.services) this.#lane(kinds, undefined, true); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep(); await this.#o.figures?.count() }) }
   #lane(kinds: Kind[], chore?: () => Promise<void>, outside = false): void {
     const run = async () => {
       while (!this.#closed) {
@@ -52,19 +53,21 @@ export class Worker {
   #listenOnce(): void { if (this.#heard) return; this.#heard = this.#o.jobs.onNew(() => this.#wake()); this.#wake = () => { for (const s of [...this.#sleepers]) s() } }
   #heard: (() => void) | undefined
   /** Unfinished work goes back in the queue and another worker, or the next start, picks it up. */
-  async close(): Promise<void> { this.#closed = true; for (const c of this.#active) c.abort(); this.#wake(); for (const s of [...this.#sleepers]) s(); await Promise.all(this.#running); this.#heard?.() }
+  async close(): Promise<void> { this.#closed = true; await this.#o.figures?.save(); for (const c of this.#active) c.abort(); this.#wake(); for (const s of [...this.#sleepers]) s(); await Promise.all(this.#running); this.#heard?.() }
 
   async #do(job: Job): Promise<void> {
     const stop = new AbortController(), { jobs } = this.#o; this.#active.add(stop)
     const beat = setInterval(() => void jobs.keep(job).then(mine => { if (!mine) stop.abort() }, () => {}), 5000)
     try {
       const { result, bytes } = await this.#work(job, stop.signal)
+      if ((job.kind === 'import' || job.kind === 'scan') && !(result as { existing?: boolean }).existing) this.#o.figures?.add('added')
       if (!await jobs.finish(job, result, bytes) && job.kind === 'export') await this.#o.store.objects.removeAll(exportFolder(this.#o.store, job))
     } catch (e) {
       if (stop.signal.aborted) { if (this.#closed) await jobs.giveBack(job); return }
       const known = e instanceof CloudError ? e : e instanceof ImportError ? new CloudError(422, e.scan ? 'scanned' : 'import_failed', e.message) : e instanceof SpeechError && ['invalid_input', 'unknown_voice'].includes(e.code) ? new CloudError(422, e.code, e.message) : e
       // Only where it happened. The message could contain someone's text.
       if (!(known instanceof CloudError || known instanceof NotTaken)) console.error(`[audre] ${job.kind} ${job.id} failed: ${(e as Error).stack?.split('\n').slice(1, 4).join(' ')}`)
+      if (known instanceof CloudError && (job.kind === 'import' || job.kind === 'scan')) this.#o.figures?.add('not added')
       await jobs.fail(job, known)
     } finally { clearInterval(beat); this.#active.delete(stop) }
   }

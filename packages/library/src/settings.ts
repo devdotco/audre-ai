@@ -15,6 +15,19 @@ export const RemoteProvider = z.object({
 })
 export type RemoteProvider = z.infer<typeof RemoteProvider>
 
+/** An AI service that answers questions about a book. One at a time, and only when asked. */
+export const Assistant = z.object({
+  name: z.string().trim().min(1).max(60),
+  baseUrl: z.url({ protocol: /^https?$/ }).max(500),
+  model: z.string().trim().min(1).max(100),
+  /** Stops when this many characters were sent in a calendar month. */
+  monthlyCharacterLimit: z.number().int().min(1).max(1e9).default(2_000_000),
+  consentedAt: z.iso.datetime(),
+})
+export type Assistant = z.infer<typeof Assistant>
+/** The name its key and use are kept under. Voice services begin with `custom-`, so they never meet. */
+export const ASSISTANT = 'assistant'
+
 export const Settings = z.object({
   provider: z.string().max(60).default('kokoro-local'),
   voice: z.string().max(100).default('af_heart'),
@@ -27,6 +40,7 @@ export const Settings = z.object({
   pronunciations: z.array(z.object({ from: z.string().trim().min(1).max(80), to: z.string().trim().min(1).max(160) })).max(500).default([]),
   audioCacheMegabytes: z.number().int().min(100).max(1_000_000).default(4000),
   remoteProviders: z.array(RemoteProvider).max(10).default([]),
+  assistant: Assistant.nullable().default(null),
   /** Websites and book catalogs the person follows. Read only when they open one. */
   feeds: z.array(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000), title: z.string().trim().min(1).max(200) })).max(200).default([]),
   /** What to play after this book, by document number. */

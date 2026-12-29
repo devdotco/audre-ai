@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 const PATHS = {
   play: 'M7 4.5v15l12-7.5z', pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7',
   list: 'M4 6h16M4 12h16M4 18h10', search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l4.5 4.5', type: 'M4 19L9.5 5 15 19M6 14.5h7M17 19v-7M17 14c1-2 4-2 4 0v5', bookmark: 'M7 4h10v16l-5-4-5 4z', pen: 'M4 20l1-4L16 5l3 3L8 19zM13.5 7.5l3 3',
-  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM9 19.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z', moon: 'M20 14A8 8 0 0110 4a8 8 0 1010 10z', download: 'M12 4v11M7 11l5 5 5-5M5 20h14', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', more: 'M6 12h.01M12 12h.01M18 12h.01', up: 'M6 14l6-6 6 6', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM9 19.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z', moon: 'M20 14A8 8 0 0110 4a8 8 0 1010 10z', download: 'M12 4v11M7 11l5 5 5-5M5 20h14', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', more: 'M6 12h.01M12 12h.01M18 12h.01', up: 'M6 14l6-6 6 6', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', ask: 'M9 9a3 3 0 114.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 17.5h.01M12 21a9 9 0 100-18 9 9 0 000 18z', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 }
 export const Icon = ({ name, size = 20 }: { name: keyof typeof PATHS; size?: number }) => {
   const solid = name === 'play' || name === 'pause'

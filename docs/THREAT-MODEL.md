@@ -19,6 +19,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Surprise spending | Consent, a monthly cap reserved before sending, cached replays, exports that never pay twice | Yes |
 | Altered model files | Pinned revision, size and SHA-256 | Yes |
 | Damaged or altered backups | Everything is checked before anything is added | Yes |
+| A book that gives orders to the AI service | Passages are sent as quoted data under rules that say so. The service gets no tools, one book and only the chosen part. Its answer is shown as plain text, and passage numbers it invents are dropped | Yes, and once with a real model. A model can still be fooled into a wrong answer |
 | The voice engine reporting usage to Microsoft. Its official builds do by default: computer model, model details, timings and errors | Switched off in code before the engine starts, and in the Docker image. Versions of Audre before 2026-12-29 did not switch it off | Yes, with a control run |
 | FFmpeg misuse | Arguments passed as a list, no shell, only generated audio as input | By design |
 
@@ -46,8 +47,8 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Forged or repeated messages | Signed with a secret for each address, sealed in the database. The time and number are signed too | Yes |
 | A copied or replayed passkey answer | Each question works once, for five minutes, at one address, and needs a fingerprint, face or PIN. Old counts are refused | Yes |
 | A passkey added by someone else | Needs the password. The owner gets a message, and a password reset removes all of them | Yes |
-| A stolen key for a voice service | Sealed in the database with the account's number, never returned, and sent only to the address it was entered for. Access keys cannot add or change one | Yes |
-| A voice service used to reach the private network | The same checks as messages, and a limit on time and size | Yes, except the size |
+| A stolen key for a voice or AI service | Sealed in the database with the account's number, never returned, and sent only to the address it was entered for. Access keys cannot add or change one | Yes |
+| A voice or AI service used to reach the private network | The same checks as messages, and a limit on time and size | Yes, except the size |
 | Files left after deletion | Deletion list, written with the row changes | Yes |
 
 ## Known gaps

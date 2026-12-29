@@ -56,6 +56,7 @@ describe('plans over time', () => {
     expect(billing.entitlement('ann').plan).toBe('cloud'); now += 2 * DAY; expect(billing.entitlement('ann').plan).toBeNull()
   })
   it('keeps a cancelled plan until its end, and shows it will not renew', async () => { await billing.handle(event(subscription({ cancel_at_period_end: true }))); expect(billing.entitlement('ann')).toMatchObject({ plan: 'cloud', renews: false }) })
+  it('counts people on each plan', async () => { expect(billing.summary().plans.map(p => p.people)).toEqual([0, 0]); await billing.handle(event(subscription())); expect(billing.summary()).toEqual({ plans: [{ name: 'Audre Cloud', people: 1 }, { name: 'Audre Pro', people: 0 }], unpaid: 0 }); await billing.handle(event(subscription({ status: 'past_due' }))); expect(billing.summary().unpaid).toBe(1); expect(JSON.stringify(billing.summary())).not.toContain('ann') })
   it('grants nothing for an unknown price', async () => { await billing.handle(event(subscription({ items: { data: [{ current_period_end: now, price: { id: 'p', lookup_key: null } }] } }))); expect(billing.entitlement('ann').plan).toBeNull() })
 })
 describe('without a webhook', () => {

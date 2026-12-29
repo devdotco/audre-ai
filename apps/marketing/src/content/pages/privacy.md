@@ -47,7 +47,8 @@ This section applies only if you create an account.
 | Two-step sign-in key, stored encrypted | Created when you turn it on | To check your codes |
 | Passkeys: a public key, the name you give it and when it was used. Never your fingerprint or face, which stay on your device | Your device, when you add one | To let you sign in without a password |
 | The key and address of a voice service you connect. The key is stored encrypted | You | To ask that service for speech |
-| Characters sent to that service each month | Your use | To stop at the limit you set |
+| The key and address of an AI service you connect for questions. The key is stored encrypted | You | To ask that service your questions |
+| Characters sent to those services each month | Your use | To stop at the limits you set |
 | Sign-ins: when, when last used, and the name you give an access key | Your use | To show you where you are signed in, and to let you end it |
 | Books and documents you add, with their titles, authors and pictures | You | To show them to you and read them aloud |
 | Your place, bookmarks, highlights, notes, tags, folders and settings | You | To keep them for you |
@@ -57,6 +58,7 @@ This section applies only if you create an account.
 | Minutes and characters of speech made, and storage used | Your use | To apply your plan's limits |
 | A list of changes our staff make to accounts, such as limits, locks and password links | Our staff | To check who did what. Your address leaves the list when you delete your account |
 | Your plan, its status and renewal date | Stripe | To give you what you paid for |
+| Daily totals for the whole service, such as books added, sentences played and waiting times. They name no account and no book | Your use | To keep the service running well |
 | Counts of sign-in attempts, stored under a scrambled form of the address they came from | Your use | To stop password guessing |
 
 We never see or store your full card number. You give it to Stripe directly.
@@ -97,6 +99,8 @@ We share personal information only with companies that help us run the service, 
 | Our hosting and storage providers | Run the servers and keep the files | Everything in your account, on our instructions |
 
 Audio in Audre Cloud is made on servers we control, with a voice model we run. Your text is not sent to a separate speech company unless you connect one yourself, with your own key. Our servers then send it the text you listen to with its voices, and its own privacy policy applies.
+
+If you connect an AI service and ask it about a book, our servers send it your question, the book's title, your last few questions and answers about that book, and passages of up to about 12,000 characters. That service's privacy policy applies, and it decides whether it keeps them. We do not keep your questions or its answers.
 
 We may also disclose information if a valid legal demand requires it, to protect someone's safety or our rights, or to a buyer if the business is sold, who must honor this policy. Where we lawfully can, we will tell you about a demand for your information before we answer it.
 

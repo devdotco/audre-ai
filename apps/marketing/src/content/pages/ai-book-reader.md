@@ -22,7 +22,7 @@ Click any sentence to hear it. If you scroll away to look something up, Audre ke
 
 Every sentence is marked as it is spoken. Very long ones are divided at a comma or semicolon, so they start sooner. With the built-in voices, the word being spoken is marked too, at the moment the voice says it. You can turn that off under **Text and display**.
 
-You can change the text size, line spacing, line length and typeface, and widen the space between letters and words. Themes follow your computer, or stay light, dark or sepia. A PDF can also be shown as it was printed. None of this touches the original file.
+You can change the text size, line spacing, line length and typeface, and widen the space between letters and words. Two typefaces made for easier reading come with Audre: Atkinson Hyperlegible, for low vision, and OpenDyslexic. Themes follow your computer, or stay light, dark or sepia. A PDF can also be shown as it was printed. None of this touches the original file.
 
 ## Finding your way back
 
@@ -35,6 +35,16 @@ Audre remembers your place in every book. The library shows how far you have rea
 - Add a note to any bookmark or highlight.
 - Search the book you are in, or every book at once, and jump to the result.
 - Save your notes, or the whole text, as a file.
+
+## Asking about a book
+
+Audre can answer questions such as "Who is Justine, and what happened to her?" It needs an AI service that you connect in Settings, with your own key. On your own computer that can be a program such as Ollama, and then nothing leaves the machine.
+
+- **You choose where it looks:** the whole book, this chapter, or only what you have read so far, so the ending stays a surprise.
+- **Every answer points to its passages.** Click a number to see them on the page. Your place does not move.
+- **You see what is sent** before you ask: your question, the title and up to 12,000 characters of the book. For a longer book, Audre picks the passages that fit.
+
+AI answers can be wrong, and an answer may miss something Audre did not pick. Check the passages.
 
 ## What it leaves out
 

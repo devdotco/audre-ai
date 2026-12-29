@@ -15,8 +15,9 @@ Audre reads your books, papers and articles aloud in a natural voice, on your ow
 - Saves books in a phone's browser for offline listening, when you run it on a server with HTTPS
 - Turns any text into speech through an API that takes OpenAI-style requests
 - Backs up your whole library to one file
+- Answers questions about a book and points to the passages, if you connect an AI service of your own
 
-Voices are synthetic. Audre reads English only for now. It can read scanned PDFs with text recognition, which makes some mistakes.
+Voices are synthetic. Audre's own speak English. In a browser it can also use the voices your device has, in their languages. It can read scanned PDFs with text recognition, which makes some mistakes.
 
 ## Run it
 
@@ -57,7 +58,7 @@ pnpm audre export <book id> --format m4b
 
 ## Privacy
 
-Audre uses the internet in three cases only: to download the voice, to fetch a web address you enter, and to reach an online voice service if you connect one yourself. The browser tests run the server with outbound network access switched off.
+Audre uses the internet in three cases only: to download the voice, to fetch a web address or feed you enter, and to reach a service you connect yourself: an online voice, an AI service for questions, or an account. The browser tests run the server with outbound network access switched off.
 
 ## Your books and your audio
 

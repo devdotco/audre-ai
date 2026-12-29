@@ -2,7 +2,8 @@
 
 1. `pnpm check` and `pnpm test:e2e`
 2. `pnpm build:desktop`, then `node tests/desktop.mjs <executable> <model folder>`
-3. Update the version, write release notes, and tag
+3. Attach the `sbom` file that CI makes for the commit, a CycloneDX list of everything included
+4. Update the version, write release notes, and tag
 
 | Build | State |
 |---|---|

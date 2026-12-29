@@ -13,6 +13,7 @@ group: cloud
 - Reads scanned pages in English, up to 600 a month.
 - Opens with a passkey: your fingerprint, face or screen lock in place of a password.
 - Can read with an online voice you already pay for, using your own key. That speech does not use your monthly hours.
+- Answers questions about a book through an AI service you connect, and points to the passages.
 - Answers the same [API](/api) as the app, and can tell your own server when an audiobook is done.
 
 The free app stays complete and works without it. [How the two fit together](/open-source)

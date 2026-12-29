@@ -17,6 +17,7 @@ echo "$ready" | grep -oE '"kind":"[a-z]+"[^}]*"oldestSeconds":[0-9]+' | sed 's/"
 done >>"$found"
 [ "$(df --output=pcent / | tail -n 1 | tr -dc 0-9)" -lt 85 ] || echo 'The disk is more than 85% full.' >>"$found"
 [ -n "$(find "$to" -mindepth 1 -maxdepth 1 -type d -name '2???-??-??' -newermt '-26 hours')" ] || echo 'There has been no backup for more than a day.' >>"$found"
+[ ! -f "${AUDRE_OFFSITE_SETTINGS:-/etc/audre-offsite.env}" ] || [ -n "$(find "$to/sent" -newermt '-26 hours' 2>/dev/null)" ] || echo 'No backup has reached the other machine for more than a day.' >>"$found"
 [ ! -s "$to/check-failed" ] || echo 'The last test of the backups failed.' >>"$found"
 cmp -s "$found" "$before" && exit 0
 # Remembered only once the message is on its way, so a failure is tried again.

@@ -7,6 +7,7 @@ import type { Limits } from './worker.ts'
 export interface Plan { id: string; name: string; cents: number; hours: number; storageGigabytes: number }
 export interface Subscription { plan: string | null; hours: number; storageGigabytes: number; status: string; endsAt: string | null; renews: boolean }
 const NOTHING: Subscription = { plan: null, hours: 0, storageGigabytes: 0, status: 'none', endsAt: null, renews: false }
+export interface PlanTotals { plans: { name: string; people: number }[]; unpaid: number }
 interface Notice { id: number; account: string; kind: 'started' | 'failed' | 'canceled' | 'ended' }
 
 /** What each account may use: the larger of what the operator gave it and what its plan includes. Talks to the billing service, if there is one. */
@@ -50,6 +51,8 @@ export class Allowances {
     if (!this.#shown || Date.now() - this.#shown.at > 60_000) this.#shown = { at: Date.now(), plans: this.plans().catch(() => []) }
     return this.#shown.plans
   }
+  /** How many people have each plan. */
+  summary = () => this.#ask<PlanTotals>('GET', '/summary', undefined, 3000)
   current = (account: string) => this.#plan(account, 0)
   /** Right after paying, Stripe knows before we do. */
   refresh = async (account: string): Promise<Subscription> => this.#keep(account, await this.#ask<Subscription>('POST', '/refresh', { account }))

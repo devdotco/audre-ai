@@ -12,11 +12,11 @@ import { z } from 'zod'
 import { canReread, findIn, listSentences, type AudreDocument, type RawDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl, MAX_FILE_BYTES, reach, readFeed } from '@audre/ingest'
 import { KokoroProvider, ModelStore, VARIANTS, type Progress, type Variant } from '@audre/kokoro'
-import { Library, type RemoteProvider, restoreBackup, writeBackup, type DocumentSummary } from '@audre/library'
+import { ASSISTANT, type Assistant, Library, type RemoteProvider, restoreBackup, writeBackup, type DocumentSummary } from '@audre/library'
 import { Exporter, exportFile, findFfmpeg, Narrator, needsFfmpeg, pauseAfter, SAMPLE, SOUND_TYPES, soundStream, textDocument, toMp3 } from '@audre/narration'
-import { MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
+import { askBook, checkAssistant, MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
 import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider, wordHeader } from '@audre/tts-contract'
-import { Details, FeedAddress, ModelChoice, NewAnnotation, NewExport, NewProvider, NewSpeech, NewSync, NewText, NewUrl, Note, openapi, placedAt, Position, SearchQuery, Session, SettingsChange, SpeechQuery, SyncInclude, VoiceQuery } from './openapi.ts'
+import { Details, FeedAddress, ModelChoice, NewAnnotation, NewAssistant, NewExport, NewProvider, NewQuestion, NewSpeech, NewSync, NewText, NewUrl, Note, openapi, placedAt, Position, SearchQuery, Session, SettingsChange, SpeechQuery, SyncInclude, VoiceQuery } from './openapi.ts'
 import { AccountSync, SyncError } from './sync.ts'
 import { access, fail, headers, type AccessOptions, type Status } from './security.ts'
 
@@ -135,7 +135,7 @@ export function createApp(options: AppOptions) {
   api.delete('/session', c => { door.signOut(c); return c.body(null, 204) })
 
   api.get('/status', async c => c.json({
-    version: VERSION, source: SOURCE_URL, ffmpeg: !!findFfmpeg(), keychain: !!options.vault, audio: library.audioUsage(),
+    version: VERSION, source: SOURCE_URL, ffmpeg: !!findFfmpeg(), keychain: !!options.vault, assistantCharacters: library.usage(ASSISTANT), audio: library.audioUsage(),
     model: { selected: kokoro.variant, ready: (await kokoro.health()).ready, installing: install && { variant: install.variant, ...install.progress }, error: installError,
       variants: await Promise.all((Object.keys(VARIANTS) as Variant[]).map(async id => ({ id, label: VARIANTS[id].label, installed: await models.installed(id) }))) },
     providers: await Promise.all(registry.list().map(async p => ({ ...p.info, ...await p.health(), ...(p.info.local ? {} : { charactersThisMonth: library.usage(p.info.id) }) }))),
@@ -175,6 +175,20 @@ export function createApp(options: AppOptions) {
     library.saveSettings({ remoteProviders: [...library.settings().remoteProviders.filter(p => p.id !== provider.id), provider] })
     if (apiKey) { secrets[provider.id] = apiKey; saveSecrets() }
     addRemote(provider); return c.json(provider, 201)
+  })
+  const assistant = (a: Pick<Assistant, 'name' | 'baseUrl' | 'model'>, key: string | undefined) => ({ ...a, apiKey: () => key })
+  api.put('/assistant', async c => {
+    const { apiKey, consent: _, ...input } = await body(c, NewAssistant)
+    // It is asked for one word first, so a wrong key or address is noticed now.
+    try { await checkAssistant(assistant(input, apiKey)) } catch (e) { return fail(c, 422, 'cannot_connect', `${e instanceof SpeechError ? e.message : 'It did not answer.'} Nothing was saved.`) }
+    const next: Assistant = { ...input, consentedAt: new Date().toISOString() }; library.saveSettings({ assistant: next })
+    if (apiKey) secrets[ASSISTANT] = apiKey; else delete secrets[ASSISTANT]; saveSecrets(); return c.json(next)
+  })
+  api.delete('/assistant', c => { if (!library.settings().assistant) throw missing('That service'); library.saveSettings({ assistant: null }); delete secrets[ASSISTANT]; saveSecrets(); return c.body(null, 204) })
+  api.post('/documents/:id/questions', async c => {
+    const { document } = load(book(c).id), q = await body(c, NewQuestion), a = library.settings().assistant
+    if (!a) return fail(c, 409, 'no_assistant', 'Connect an AI service in Settings first.')
+    return c.json(await askBook(document, q, assistant(a, secrets[ASSISTANT]), n => { if (!library.reserve(ASSISTANT, n, a.monthlyCharacterLimit)) throw new HttpError(402, 'own_limit', `${a.name} has reached the monthly limit you set (${a.monthlyCharacterLimit.toLocaleString('en-US')} characters).`) }, c.req.raw.signal))
   })
   api.delete('/providers/:id', c => {
     const id = c.req.param('id'), s = library.settings()

@@ -20,7 +20,7 @@
 
 | Promise | Where it must be made true |
 |---|---|
-| Backups are gone after 30 days | Backup job of the hosted service |
+| Backups are gone after 30 days | `backup.sh` on the server, and a daily `restic forget` on the machine that holds the second copy. That machine's other mirrors must leave it out |
 | Connection records are gone after 30 days | Server and proxy logs, and Cloudflare |
 | A library stays available 60 days after a plan ends | Nothing deletes one today. Keep it so |
 | Changes are announced 30 days ahead | Whoever changes the terms or prices |

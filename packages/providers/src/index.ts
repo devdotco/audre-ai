@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { decodeWav, SpeechError, type ProviderInfo, type SpeechProvider, type SynthesizeRequest, type SynthesizeResult } from '@audre/tts-contract'
+import { ordinary, type Post } from './post.ts'
+
+export * from './ask.ts'
 
 export interface OpenAiCompatibleOptions { id: string; name: string; baseUrl: string; model: string; voices: string[]; apiKey: () => string | undefined; usdPerMillionCharacters?: number | undefined; timeoutMs?: number
   /** How to reach it, where an ordinary fetch would be able to reach too much. */
-  post?: (url: string, body: string, headers: Record<string, string>, signal: AbortSignal) => Promise<{ status: number; body: Uint8Array }> }
-const ordinary: NonNullable<OpenAiCompatibleOptions['post']> = async (url, body, headers, signal) => { const r = await fetch(url, { method: 'POST', redirect: 'error', signal, headers, body }); return { status: r.status, body: new Uint8Array(await r.arrayBuffer()) } }
+  post?: Post }
 
 /** Any server with the `POST /audio/speech` shape. The owner supplies the address, key and voices. */
 export class OpenAiCompatibleProvider implements SpeechProvider {

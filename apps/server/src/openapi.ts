@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Describes the API in OpenAPI form. The request shapes are the ones the server checks, so they cannot drift apart. */
 import { z } from 'zod'
-import { RemoteProvider, Settings } from '@audre/library'
+import { Assistant, RemoteProvider, Settings } from '@audre/library'
 import { EXPORT_FORMATS, SOUND_TYPES, type SoundFormat } from '@audre/narration'
 
 export const Session = z.object({ password: z.string().max(1000) })
 export const ModelChoice = z.object({ variant: z.enum(['standard', 'high']) })
 export const VoiceQuery = z.object({ provider: z.string().max(60), voice: z.string().max(100), rate: z.coerce.number().min(0.5).max(2).default(1) })
 // Remote providers change only through /providers, which requires consent.
-export const SettingsChange = Settings.omit({ remoteProviders: true, modelVariant: true, sync: true }).partial().strict()
+export const SettingsChange = Settings.omit({ remoteProviders: true, assistant: true, modelVariant: true, sync: true }).partial().strict()
 export const NewProvider = RemoteProvider.omit({ consentedAt: true }).extend({ apiKey: z.string().max(500).optional(), consent: z.literal(true, 'You must agree that text will be sent to this service.') })
+export const NewAssistant = Assistant.omit({ consentedAt: true }).extend({ apiKey: z.string().max(500).optional(), consent: z.literal(true, 'You must agree that parts of your books will be sent to this service.') })
+export const NewQuestion = z.object({
+  question: z.string().trim().min(2, 'Type a question.').max(1000), scope: z.enum(['book', 'sofar', 'chapter']).default('book').describe('Where to look: everywhere, up to `sentence`, or in the chapter of `sentence`'), sentence: z.number().int().min(0).default(0),
+  earlier: z.array(z.object({ question: z.string().max(1000), answer: z.string().max(8000) })).max(4).default([]).describe('What was just asked and answered, so a follow-up makes sense. Nothing is remembered between requests'),
+})
+const Answer = z.object({ answer: z.string().describe('Numbers in square brackets point to `passages`'), passages: z.array(z.object({ n: z.number(), sentence: z.number(), endSentence: z.number(), chapter: z.string(), text: z.string() })), read: z.object({ passages: z.number(), of: z.number(), characters: z.number() }).describe('How much of the book the service was given'), cut: z.boolean().describe('The answer was too long and stops early') })
 export const NewSync = z.object({ url: z.url({ protocol: /^https?$/ }).max(500), key: z.string().trim().min(1).max(200), include: z.enum(['places', 'books']), consent: z.literal(true, 'You must agree to what will be sent.') })
 export const SyncInclude = z.object({ include: z.enum(['places', 'books']), consent: z.literal(true, 'You must agree to what will be sent.') })
 const SyncStatus = z.object({ url: z.string(), include: z.enum(['places', 'books']), busy: z.boolean(), lastAt: z.string().nullable(), error: z.string().nullable(), moving: z.string().nullable() }).nullable()
@@ -60,6 +66,8 @@ export const ROUTES: Record<string, Route> = {
   'PATCH /settings': { summary: 'Change reading settings', body: SettingsChange, gives: any },
   'POST /providers': { summary: 'Connect an online voice service. Consent is required', body: NewProvider, status: 201, gives: any },
   'DELETE /providers/:id': { summary: 'Disconnect a service and delete its key', status: 204 },
+  'PUT /assistant': { summary: 'Connect an AI service for questions about books, in the OpenAI chat format. Consent is required', body: NewAssistant, gives: any },
+  'DELETE /assistant': { summary: 'Disconnect it and delete its key', status: 204 },
   'GET /documents': { summary: 'List the library', gives: z.array(Summary) },
   'POST /documents': { summary: 'Add a file. The request body is the file itself', query: z.object({ name: z.string().min(1).max(255).describe('File name, with its extension') }), upload: FILE, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
   'POST /scans': { summary: 'Add a PDF made of pictures, by recognizing its text on this computer. It takes a while, so ask for its progress', query: z.object({ name: z.string().min(1).max(255) }), upload: FILE, status: 202, gives: Scan },
@@ -81,6 +89,7 @@ export const ROUTES: Record<string, Route> = {
   'PATCH /documents/:id/annotations/:annotation': { summary: 'Change a note', body: Note, status: 204 },
   'DELETE /documents/:id/annotations/:annotation': { summary: 'Delete a bookmark or highlight', status: 204 },
   'GET /documents/:id/sentences/:n/audio': { summary: 'Speech for one sentence, counted from zero', query: SpeechQuery, gives: WAV, also: { 204: 'The sentence has nothing to say' } },
+  'POST /documents/:id/questions': { summary: 'Ask the connected AI service about a book. It is sent the question and the passages that fit it, never the whole book unless the book is that short', body: NewQuestion, gives: Answer },
   'POST /audio/speech': { summary: 'Speech for any text, sent as it is made. Nothing is added to the library', body: NewSpeech, gives: 'audio/mpeg' },
   'GET /search': { summary: 'Find words in the text of every book', query: SearchQuery, gives: Found },
   'DELETE /documents/:id/audio': { summary: 'Delete the saved audio of one book', status: 204 },

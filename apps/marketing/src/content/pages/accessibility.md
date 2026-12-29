@@ -11,7 +11,7 @@ The app and this site aim to meet the Web Content Accessibility Guidelines (WCAG
 ## What is in place
 
 - **Everything works from the keyboard,** with shortcuts for the common actions.
-- **The text can be shaped.** You can change its size, typeface, line length and line spacing, and add space between letters and words.
+- **The text can be shaped.** You can change its size, typeface, line length and line spacing, and add space between letters and words. Two typefaces made for easier reading are included: Atkinson Hyperlegible and OpenDyslexic.
 - **Light and dark** follow your system, or stay as you choose.
 - **Less movement.** Audre respects the setting that reduces animation.
 - **The current sentence is marked** with a background, not by a change of text color alone.

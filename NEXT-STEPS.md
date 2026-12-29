@@ -43,6 +43,8 @@ In this order. Each is described as available only once it is tested.
 - [x] Speech for any text in the OpenAI shape, and signed messages to a person's own server
 - [x] Passkeys, and online voices with a person's own key, on the hosted service
 - [x] Voices the phone or computer already has, in whatever languages it has them
+- [x] Questions about a book, through an AI service the person connects
+- [x] Typefaces for easier reading, and fuller figures on the admin page
 - [ ] More languages in our own voices, after a listener who speaks each one has judged them
 - [ ] Signed installers for Mac and Windows
 - [ ] Phone apps. First settle eSpeak NG, see `docs/LICENSE-AUDIT.md`
@@ -51,7 +53,7 @@ In this order. Each is described as available only once it is tested.
 
 1. Done: a server and app.audre.ai, by invitation only
 2. Try a private R2 or S3 bucket for real
-3. Done: backups are kept 30 days, a restore is tested every week, and the server emails its admins about trouble. The copies are still on the same server
+3. Done: backups are kept 30 days, a restore is tested every week, and the server emails its admins about trouble. A second, encrypted copy goes to another machine every night
 4. A security review by someone else
 5. Set the prices, then create them in Stripe
 

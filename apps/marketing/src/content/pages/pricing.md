@@ -41,7 +41,7 @@ The voice runs on your own computer, so your listening costs us nothing. The pro
 
 ## What else might cost money
 
-**An online voice, if you connect one.** Audre can use a speech service you already pay for, with your own key. That service bills you, and Audre stops at the monthly limit you choose. Audre adds no charge.
+**An online voice, if you connect one.** Audre can use a speech service you already pay for, with your own key. That service bills you, and Audre stops at the monthly limit you choose. Audre adds no charge. The same goes for an AI service you connect to answer questions about a book.
 
 **A server, if you rent one.** You can [run Audre yourself](/self-hosted) and open it from your other devices. The software is free. At home it costs only electricity.
 

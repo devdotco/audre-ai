@@ -3,20 +3,25 @@
 import { CloudError, type Accounts } from './accounts.ts'
 import type { Database } from './db.ts'
 import type { Jobs } from './jobs.ts'
+import type { Figures } from './figures.ts'
+import type { Allowances } from './limits.ts'
+import type { ObjectStore } from './objects.ts'
 import { month } from './store.ts'
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 export interface AdminAccount { id: string; email: string; createdAt: string; lastSeen: string | null; disabled: boolean; admin: boolean; twoStep: boolean; hours: number; storageGigabytes: number; usedHours: number }
+interface More { figures?: Figures | undefined; objects?: ObjectStore; billing?: Allowances | undefined }
 export type AdminAction = 'invited' | 'locked' | 'unlocked' | 'limits' | 'reset'
 
 export class Admin {
-  readonly #db: Database; readonly #jobs: Jobs; readonly #accounts: Accounts
-  constructor(db: Database, jobs: Jobs, accounts: Accounts) { this.#db = db; this.#jobs = jobs; this.#accounts = accounts }
+  readonly #db: Database; readonly #jobs: Jobs; readonly #accounts: Accounts; readonly #more: More
+  constructor(db: Database, jobs: Jobs, accounts: Accounts, more: More = {}) { this.#db = db; this.#jobs = jobs; this.#accounts = accounts; this.#more = more }
 
   async stats() {
     const { rows: [people] } = await this.#db.pool.query("SELECT count(*)::int AS accounts, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.account_id = a.id AND s.used_at > now() - interval '7 days'))::int AS \"signedInThisWeek\" FROM accounts a")
     const speech = await this.#db.system(async q => (await q.query("SELECT coalesce(sum(ms), 0)::float / 3600000 AS hours, coalesce(sum(characters), 0)::int AS characters FROM ledger WHERE month = $1 AND state = 'used'", [month()])).rows[0]), failed = await this.#db.system(async q => (await q.query("SELECT kind, count(*)::int AS failed FROM jobs WHERE status = 'failed' GROUP BY kind")).rows)
-    return { ...people as { accounts: number; signedInThisWeek: number }, speechThisMonth: speech as { hours: number; characters: number }, waiting: await this.#jobs.waiting(), failed: failed as { kind: string; failed: number }[], filesToDelete: (await this.#db.pool.query('SELECT count(*)::int AS n FROM deletions WHERE created_at <= now()')).rows[0].n as number }
+    const { figures, objects, billing } = this.#more, [last30, room, plans] = await Promise.all([figures?.last30(), objects?.room?.().catch(() => undefined), billing?.sells ? billing.summary().catch(() => undefined) : undefined])
+    return { last30: last30 ?? null, room: room ?? null, sells: !!billing?.sells, plans: plans ?? null, ...people as { accounts: number; signedInThisWeek: number }, speechThisMonth: speech as { hours: number; characters: number }, waiting: await this.#jobs.waiting(), failed: failed as { kind: string; failed: number }[], filesToDelete: (await this.#db.pool.query('SELECT count(*)::int AS n FROM deletions WHERE created_at <= now()')).rows[0].n as number }
   }
   async find(query: string, most = 50): Promise<{ accounts: AdminAccount[]; total: number }> {
     const rows = (await this.#db.pool.query(`SELECT a.id, a.email, a.created_at, a.disabled, a.admin, a.totp IS NOT NULL AS two_step, a.hours, a.storage_gb, (SELECT max(used_at) FROM sessions s WHERE s.account_id = a.id) AS seen, count(*) OVER ()::int AS total FROM accounts a WHERE position($1 IN a.email) > 0 ORDER BY a.created_at DESC LIMIT $2`, [query.trim().toLowerCase(), most])).rows

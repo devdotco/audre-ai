@@ -79,6 +79,9 @@ const MIGRATIONS = [`
       EXECUTE format('CREATE POLICY own ON %I USING (account_id = nullif(current_setting(''audre.account'', true), '''')::uuid)', t);
     END LOOP;
   END $$;
+`, `
+  -- Totals of the whole service for each day. Nothing in them belongs to an account.
+  CREATE TABLE daily (day date NOT NULL, name text NOT NULL, n bigint NOT NULL, PRIMARY KEY (day, name));
 `]
 
 export type Query = pg.PoolClient

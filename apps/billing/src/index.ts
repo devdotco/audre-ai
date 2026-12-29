@@ -46,6 +46,12 @@ export class Billing {
     return { plan: plan!.id, hours: plan!.hours, storageGigabytes: plan!.storageGigabytes, status: row.status, endsAt: new Date(row.period_end * 1000).toISOString(), renews: !!row.renews }
   }
 
+  /** For the admin page. Totals only. */
+  summary() {
+    const all = (this.db.prepare('SELECT DISTINCT account FROM subscriptions').all() as { account: string }[]).map(r => this.entitlement(r.account)), on = all.filter(e => e.plan)
+    return { plans: PLANS.map(p => ({ name: p.name, people: on.filter(e => e.plan === p.id).length })), unpaid: on.filter(e => e.status === 'past_due').length }
+  }
+
   /** Plans whose price in Stripe is on and the same as ours. Empty until Stripe has been asked. */
   private matching = new Set<string>()
   /** Asks Stripe what the plans cost there. A plan that was turned off or differs is not offered anywhere, so nobody sees one price and pays another. */
@@ -169,6 +175,7 @@ export function createBillingApp(billing: Billing, token: string): Hono {
   app.use('/v1/*', async (c, next) => { if (!timingSafeEqual(digest(c.req.header('authorization') ?? ''), expected)) throw new BillingError(401, 'Not signed in.'); await next() })
   const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> => schema.parse(await c.req.json().catch(() => null)), Account = z.string().regex(/^[\w-]{1,100}$/)
   app.get('/v1/entitlements/:account', c => c.json(billing.entitlement(Account.parse(c.req.param('account')))))
+  app.get('/v1/summary', c => c.json(billing.summary()))
   app.get('/v1/plans', c => c.json(billing.plans()))
   app.post('/v1/refresh', async c => c.json(await billing.refresh((await body(c, z.object({ account: Account }))).account)))
   app.get('/v1/notices', c => c.json(billing.notices()))
