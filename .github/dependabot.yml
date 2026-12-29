@@ -19,3 +19,5 @@ updates:
   - package-ecosystem: docker-compose
     directory: /infra/cloud
     schedule: { interval: weekly }
+    # A new major PostgreSQL cannot read the old one's files. Move the data by hand first.
+    ignore: [{ dependency-name: postgres, update-types: [version-update:semver-major] }]
