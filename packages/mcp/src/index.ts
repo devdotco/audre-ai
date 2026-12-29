@@ -6,7 +6,7 @@
  */
 import { createInterface } from 'node:readline'
 import { z } from 'zod'
-import { listSentences, type AudreDocument } from '@audre/document-format'
+import { CHARACTERS_PER_SECOND, listSentences, type AudreDocument } from '@audre/document-format'
 
 const READ_ONLY = 'This library was opened read only. On their own computer, the person can allow changes by adding --allow-changes to the command.', VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'], MAX_CHARACTERS = 20_000
 interface Book { id: string; title: string; author: string; tags: string[]; folder: string; sentenceCount: number; position: number }
@@ -46,6 +46,12 @@ export const TOOLS: Record<string, Tool> = {
     } },
   list_notes: { description: 'List the bookmarks, highlights and notes in a book.', input: z.object({ book }),
     run: async (shelf, { book: id }) => { const { sentences } = await find(shelf, id); return (await shelf.annotations(id)).map(a => ({ kind: a.kind, sentence: a.sentence, chapter: sentences[a.sentence]?.section.title, text: sentences.slice(a.sentence, a.endSentence + 1).map(s => s.text).join(' ').slice(0, 2000), note: a.note })) } },
+  estimate_narration: { description: 'Estimate how long a book, or part of it, takes to listen to. Makes no speech and costs nothing.', input: z.object({ book, sentence: z.number().int().min(0).default(0).describe('First sentence. Use the position from list_books for what is left'), endSentence: z.number().int().min(0).optional().describe('Last sentence. The end of the book, unless given'), speed: z.number().min(0.5).max(3).default(1).describe('Playback speed') }),
+    run: async (shelf, { book: id, sentence, endSentence = Infinity, speed }) => {
+      const { sentences } = await find(shelf, id); if (sentence >= sentences.length || endSentence < sentence) throw new ToolError('That passage does not exist.')
+      const characters = sentences.slice(sentence, endSentence + 1).reduce((n, s) => n + s.text.length, 0)
+      return { characters, minutes: Math.max(1, Math.round(characters / CHARACTERS_PER_SECOND / speed / 6)) / 10, speed, note: 'An estimate. The voice, numbers and pauses change it by some minutes in an hour.' }
+    } },
   add_text: { description: 'Add text to the library as something new to listen to.', changes: true, input: z.object({ title: z.string().trim().min(1).max(200), text: z.string().min(1).max(5_000_000) }),
     run: async (shelf, { title, text }) => { const { book, existing } = await shelf.addText!(title, text); return { ...brief(book), alreadyThere: existing } } },
   add_web_page: { description: 'Fetch a public web page and add its article to the library. Audre contacts that website.', changes: true, online: true, input: z.object({ url: z.url({ protocol: /^https?$/ }).max(2000) }),

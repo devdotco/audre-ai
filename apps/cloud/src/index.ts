@@ -18,18 +18,19 @@ import { Details, FeedAddress, NewAnnotation, NewAssistant, NewExport, NewProvid
 import { headers } from '@audre/server/security'
 import { Admin } from './admin.ts'
 import type { Figures } from './figures.ts'
-import { Accounts, CloudError, noRoom, type Account } from './accounts.ts'
+import { Accounts, CloudError, type Account } from './accounts.ts'
 import { Asked, Connections, OAuthError, SCOPE } from './connections.ts'
 import type { Hooks } from './hooks.ts'
 import type { Job, Jobs } from './jobs.ts'
 import type { Allowances } from './limits.ts'
 import { messages, type Mail, type Send } from './mail.ts'
 import { NewPasskey, Passkeys, UsedPasskey } from './passkeys.ts'
+import { deviceName, newDevice, Safety, type HappeningKind } from './safety.ts'
 import type { Services } from './services.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 import { exportFolder, sampleName, sayFolder, speechKey, withVoice, type HostedVoice, type Limits } from './worker.ts'
 
-export * from './accounts.ts'; export * from './admin.ts'; export * from './connections.ts'; export * from './db.ts'; export * from './figures.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './passkeys.ts'; export * from './services.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
+export * from './accounts.ts'; export * from './admin.ts'; export * from './connections.ts'; export * from './db.ts'; export * from './figures.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './passkeys.ts'; export * from './safety.ts'; export * from './services.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
 
 export interface CloudOptions {
   accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
@@ -54,6 +55,8 @@ export interface CloudOptions {
   figures?: Figures | undefined
   /** Lets people connect an online voice or an AI service with their own key. */
   services?: Services | undefined
+  /** Says whether a password is on a public list of leaked ones. */
+  leaked?: ((password: string) => Promise<boolean>) | undefined
   /** Lets assistants ask people for access. */
   connections?: Connections | undefined
 }
@@ -77,7 +80,7 @@ export function visitor(address: string): string {
 }
 
 export function createCloud(o: CloudOptions): Hono<Env> {
-  const { accounts, store, jobs, ledger } = o, secure = o.origin.startsWith('https://'), host = new URL(o.origin).host, COOKIE = secure ? '__Host-audre' : 'audre'
+  const { accounts, store, jobs, ledger } = o, secure = o.origin.startsWith('https://'), host = new URL(o.origin).host, COOKIE = secure ? '__Host-audre' : 'audre', BROWSER = `${COOKIE}-browser`
   if (o.signUp && !(o.mail && o.legal)) throw new Error('Open sign-up needs a mail service, and terms and a privacy policy to accept.')
   const app = new Hono<Env>()
   const fail = (c: Context, e: CloudError) => c.json({ error: { code: e.code, message: e.message } }, e.status)
@@ -100,7 +103,17 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   const json = bodyLimit({ maxSize: 6e6, onError: () => { throw new CloudError(413, 'too_large', 'That is too long.') } }), big = bodyLimit({ maxSize: MAX_UPLOAD, onError: () => { throw new CloudError(413, 'too_large', `This file is larger than ${MAX_UPLOAD / 1e6} MB.`) } })
   const body = async <T extends z.ZodType>(c: Context, s: T): Promise<z.infer<T>> => s.parse(await c.req.json().catch(e => { throw e instanceof CloudError ? e : new CloudError(400, 'invalid_json', 'The request is not valid JSON.') }))
   const from = (c: Context<Env>) => visitor((o.trustProxy && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()) || c.env?.incoming?.socket.remoteAddress || 'unknown')
-  const enter = (c: Context, t: string) => setCookie(c, COOKIE, t, { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 30 * 86400, secure })
+  const safety = new Safety(store.db), device = (c: Context) => deviceName(c.req.header('user-agent')), note = (c: Context, account: string, kind: HappeningKind, detail = '') => safety.note(account, kind, device(c), detail)
+  /** Signs this browser in. It keeps a mark of its own, also after signing out, so that a sign-in from any other browser stands out. */
+  const enter = async (c: Context<Env>, t: string, { how, notice = false }: { how?: string; notice?: boolean } = {}) => {
+    setCookie(c, COOKIE, t, { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 30 * 86400, secure })
+    const had = getCookie(c, BROWSER), browser = had && /^[\w-]{32}$/.test(had) ? had : newDevice(), name = device(c); setCookie(c, BROWSER, browser, { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 400 * 86400, secure })
+    const a = await safety.arrived(t, browser, name); if (!a) return; if (how) await note(c, a.account, 'signed_in', how)
+    if (notice && !a.known && o.mail) later(async () => { await accounts.limit(`notice ${a.account}`, 10, 86400); return { to: a.email, ...messages.newBrowser(name, `${new Date().toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' })} UTC`, o.origin) } })
+  }
+  const later = (work: () => Promise<Mail | undefined>) => { void work().then(m => m && o.mail!(m)).catch((e: Error) => console.error(`[audre] a message was not sent: ${e.name}`)) }
+  /** Before a link is used up, so that the person can try another password with it. */
+  const fresh = async (c: Context<Env>, password: string) => { if (!o.leaked) return; await accounts.limit(`leaked ${from(c)}`, 30, 900); if (await o.leaked(password)) throw new CloudError(422, 'leaked_password', 'This password is on a public list of leaked passwords, which people who break into accounts try first. Choose another one.') }
   const leave = (c: Context) => setCookie(c, COOKIE, '', { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 0, secure })
   const token = (c: Context) => /^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')?.[1] ?? getCookie(c, COOKIE)
 
@@ -108,17 +121,16 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.get('/health', c => c.json({ ok: true, version: o.version }))
   api.get('/ready', async c => { await store.db.pool.query('SELECT 1'); return c.json({ ok: true, waiting: await jobs.waiting() }) })
   api.get('/session', async c => { const a = await accounts.who(token(c)); return c.json({ hosted: true, passwordRequired: true, signedIn: !!a, signUp: !!o.signUp, mail: !!o.mail, legal: o.legal ?? null, ...(a ? { email: a.email, account: a.id } : {}) }) })
-  api.post('/session', json, async c => { const { email, password, code } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200), code: z.string().max(60).optional() })); enter(c, await accounts.signIn(email, password, from(c), code)); return c.json({ signedIn: true }) })
+  api.post('/session', json, async c => { const { email, password, code } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200), code: z.string().max(60).optional() })); const t = await accounts.signIn(email, password, from(c), code).catch(async (e: unknown) => { if (e instanceof CloudError && e.code === 'wrong_code') await safety.refused(email, device(c)); throw e }); await enter(c, t, { how: code?.trim() ? 'code' : 'password', notice: true }); return c.json({ signedIn: true }) })
   /** What is for sale, for the website's pricing page. Empty unless people can both join and pay. */
   api.get('/plans', async c => c.json({ plans: o.signUp && o.billing ? await o.billing.shown() : [] }, 200, { 'Cache-Control': 'public, max-age=60' }))
   const passkeys = new Passkeys(store.db, accounts, o.origin)
   api.post('/session/passkey/question', async c => c.json(await passkeys.question(from(c))))
-  api.post('/session/passkey', json, async c => { enter(c, await passkeys.signIn(await body(c, UsedPasskey), from(c))); return c.json({ signedIn: true }) })
+  api.post('/session/passkey', json, async c => { await enter(c, await passkeys.signIn(await body(c, UsedPasskey), from(c)), { how: 'passkey', notice: true }); return c.json({ signedIn: true }) })
   api.delete('/session', async c => { const t = token(c); if (t) await accounts.signOut(t); leave(c); return c.body(null, 204) })
-  api.post('/account', json, async c => { const b = await body(c, z.object({ invite: z.string().max(100), email: Email.optional(), password: Password, terms: z.string().max(40).optional() })); if (o.legal && b.terms !== o.legal.version) throw new CloudError(422, 'terms', 'Accept the terms and privacy policy to continue.'); enter(c, await accounts.join(b.invite, b.email, b.password, from(c), b.terms)); return c.json({ signedIn: true }, 201) })
-  api.post('/account/reset', json, async c => { const b = await body(c, z.object({ link: z.string().max(100), password: Password })); const t = await accounts.reset(b.link, b.password, from(c)); if (t) enter(c, t); return c.json({ signedIn: !!t }) })
+  api.post('/account', json, async c => { const b = await body(c, z.object({ invite: z.string().max(100), email: Email.optional(), password: Password, terms: z.string().max(40).optional() })); if (o.legal && b.terms !== o.legal.version) throw new CloudError(422, 'terms', 'Accept the terms and privacy policy to continue.'); await fresh(c, b.password); const t = await accounts.join(b.invite, b.email, b.password, from(c), b.terms); await enter(c, t); await note(c, (await accounts.who(t))!.id, 'joined'); return c.json({ signedIn: true }, 201) })
+  api.post('/account/reset', json, async c => { const b = await body(c, z.object({ link: z.string().max(100), password: Password })); await fresh(c, b.password); const r = await accounts.reset(b.link, b.password, from(c)); await note(c, r.account, 'password_reset'); if (o.mail) later(async () => ({ to: r.email, ...messages.passwordChanged(o.origin) })); if (r.session) await enter(c, r.session); return c.json({ signedIn: !!r.session }) })
   // These answer the same, and as quickly, whether or not the address has an account. The work happens afterwards.
-  const later = (work: () => Promise<Mail | undefined>) => { void work().then(m => m && o.mail!(m)).catch((e: Error) => console.error(`[audre] a message was not sent: ${e.name}`)) }
   const needMail = () => { if (!o.mail) throw new CloudError(501, 'unavailable', 'This server does not send email. Ask whoever runs it for a link.') }
   api.post('/account/sign-up', json, async c => {
     const { email } = await body(c, z.object({ email: Email })); if (!o.signUp) throw new CloudError(403, 'closed', 'New accounts need an invitation.')
@@ -126,7 +138,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     later(async () => ({ to: email, ...await accounts.has(email) ? messages.haveOne(o.origin) : messages.signUp(`${o.origin}/#/start/${await accounts.invite(email, hours, storageGigabytes, 1)}`) })); return c.body(null, 204)
   })
   api.post('/account/forgot', json, async c => { const { email } = await body(c, z.object({ email: Email })); needMail(); await accounts.mayWrite(email, from(c)); later(async () => { if (!await accounts.has(email)) return undefined; await accounts.mayPost('reset'); return { to: email, ...messages.reset(`${o.origin}/#/reset/${await accounts.resetLink(email)}`) } }); return c.body(null, 204) })
-  api.post('/account/email/confirm', json, async c => { const old = await accounts.finishEmail((await body(c, z.object({ link: z.string().max(100) }))).link, from(c)); if (o.mail) later(async () => ({ to: old, ...messages.addressChanged() })); return c.body(null, 204) })
+  api.post('/account/email/confirm', json, async c => { const { account, old } = await accounts.finishEmail((await body(c, z.object({ link: z.string().max(100) }))).link, from(c)); await note(c, account, 'email_changed'); if (o.mail) later(async () => ({ to: old, ...messages.addressChanged() })); return c.body(null, 204) })
 
   let described: object | undefined
   api.get('/openapi.json', c => c.json(described ??= openapi(o.version, { title: 'Audre hosted API', description: 'The same library API as the free app, for an account on this service. May change until version 1.0.', server: `${o.origin}/api/v1`, key: 'An access key from Settings', routes: { ...Object.fromEntries(Object.entries(ROUTES).filter(([k]) => PUBLIC.has(k) && k !== 'POST /session' && k !== 'DELETE /session')), ...HOOKS } })))
@@ -157,7 +169,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   /** For changing how one gets in. Someone who only knows the password must not be able to add a way in of their own, or move the account to their address. */
   const surely = (c: Context<Env>) => { inPerson(c); const a = c.get('account'); if ((a.passkeys || a.twoStep) && !a.strong) throw new CloudError(403, 'passkey_first', 'Sign out, then sign in with your passkey to change this. If you lost it, choose “Forgot your password?” on the sign-in page.') }
   const tell = (c: Context<Env>, message: { subject: string; text: string }) => { if (o.mail) { const to = c.get('account').email; later(async () => ({ to, ...message })) } }
-  api.post('/account/password', json, async c => { inPerson(c); const b = await body(c, z.object({ current: z.string().max(200), password: Password })); await accounts.confirm(me(c), b.current); enter(c, await accounts.setPassword(me(c), b.password, c.get('account').strong)); return c.body(null, 204) })
+  api.post('/account/password', json, async c => { inPerson(c); const b = await body(c, z.object({ current: z.string().max(200), password: Password })); await accounts.confirm(me(c), b.current); await fresh(c, b.password); await enter(c, await accounts.setPassword(me(c), b.password, c.get('account').strong)); await note(c, me(c), 'password_changed'); tell(c, messages.passwordChanged(o.origin)); return c.body(null, 204) })
   api.post('/account/email', json, async c => { surely(c); const b = await body(c, z.object({ email: Email, password: z.string().max(200) })); needMail(); await accounts.confirm(me(c), b.password); await accounts.mayWrite(b.email, from(c)); await accounts.mayPost('address'); const id = me(c); later(async () => ({ to: b.email, ...messages.newAddress(`${o.origin}/#/email/${await accounts.startEmail(id, b.email)}`) })); return c.body(null, 204) })
   const shop = (c: Context<Env>) => { if (!o.billing?.sells) throw new CloudError(501, 'unavailable', 'There are no plans on this server.'); if (c.get('account').key) throw new CloudError(403, 'password_only', 'An access key cannot change a plan. Sign in with your password.'); return o.billing }
   api.get('/account/plan', async c => { if (!o.billing?.sells) return c.json(null); const b = shop(c); const [plans, current] = await Promise.all([b.plans(), b.current(me(c))]); return c.json({ plans, current }) })
@@ -165,19 +177,20 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.post('/account/plan/checkout', json, async c => { const b = shop(c), { plan } = await body(c, z.object({ plan: z.string().max(40) })); await accounts.limit(`plan ${me(c)}`, 30, 900); return c.json(await b.checkout(me(c), c.get('account').email, plan)) })
   api.post('/account/plan/portal', async c => { const b = shop(c); await accounts.limit(`plan ${me(c)}`, 30, 900); return c.json(await b.portal(me(c))) })
   api.post('/account/two-step', json, async c => { surely(c); const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password); const secret = await accounts.startTwoStep(me(c)); return c.json({ secret, link: `otpauth://totp/${encodeURIComponent(`Audre:${c.get('account').email}`)}?secret=${secret}&issuer=Audre` }) })
-  api.put('/account/two-step', json, async c => { surely(c); const recoveryCodes = await accounts.finishTwoStep(me(c), (await body(c, z.object({ code: z.string().max(60) }))).code, c.get('token')); tell(c, messages.twoStep(true, o.origin)); return c.json({ recoveryCodes }) })
-  api.delete('/account/two-step', json, async c => { inPerson(c); const b = await body(c, z.object({ password: z.string().max(200), code: z.string().max(60) })); await accounts.confirm(me(c), b.password); await accounts.stopTwoStep(me(c), b.code); tell(c, messages.twoStep(false, o.origin)); return c.body(null, 204) })
+  api.put('/account/two-step', json, async c => { surely(c); const recoveryCodes = await accounts.finishTwoStep(me(c), (await body(c, z.object({ code: z.string().max(60) }))).code, c.get('token')); await note(c, me(c), 'two_step_on'); tell(c, messages.twoStep(true, o.origin)); return c.json({ recoveryCodes }) })
+  api.delete('/account/two-step', json, async c => { inPerson(c); const b = await body(c, z.object({ password: z.string().max(200), code: z.string().max(60) })); await accounts.confirm(me(c), b.password); await accounts.stopTwoStep(me(c), b.code); await note(c, me(c), 'two_step_off'); tell(c, messages.twoStep(false, o.origin)); return c.body(null, 204) })
   api.get('/account/passkeys', async c => c.json(await passkeys.list(me(c))))
   api.post('/account/passkeys/question', json, async c => { surely(c); await accounts.confirm(me(c), (await body(c, z.object({ password: z.string().max(200) }))).password); return c.json(await passkeys.start(me(c), c.get('account').email)) })
-  api.post('/account/passkeys', json, async c => { surely(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), response: NewPasskey })); await passkeys.finish(me(c), b.name, b.response); tell(c, messages.passkeyAdded(o.origin)); return c.json(await passkeys.list(me(c)), 201) })
-  api.delete('/account/passkeys/:id', async c => { surely(c); if (!await passkeys.remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That passkey was not found.'); return c.body(null, 204) })
+  api.post('/account/passkeys', json, async c => { surely(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), response: NewPasskey })); await passkeys.finish(me(c), b.name, b.response); await note(c, me(c), 'passkey_added', b.name); tell(c, messages.passkeyAdded(o.origin)); return c.json(await passkeys.list(me(c)), 201) })
+  api.delete('/account/passkeys/:id', async c => { surely(c); if (!await passkeys.remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That passkey was not found.'); await note(c, me(c), 'passkey_removed'); return c.body(null, 204) })
   // The two halves of our own page for an assistant that asks for access: who is it, and what does the person say.
   api.get('/connect', async c => { inPerson(c); await accounts.limit(`connect ${me(c)}`, 60, 900); return c.json(await connections.check(Asked.parse(c.req.query()))) })
   api.post('/connect', json, async c => {
     inPerson(c); await accounts.limit(`connect ${me(c)}`, 60, 900); const { asked, allow } = await body(c, z.object({ asked: Asked, allow: z.boolean() }))
-    if (!allow) return c.json({ go: await connections.refuse(asked) }); const { go, host } = await connections.allow(me(c), asked); tell(c, messages.assistant(host, o.origin)); return c.json({ go })
+    if (!allow) return c.json({ go: await connections.refuse(asked) }); const { go, host } = await connections.allow(me(c), asked); await note(c, me(c), 'assistant_allowed', host); tell(c, messages.assistant(host, o.origin)); return c.json({ go })
   })
-  api.post('/account/tokens', json, async c => { inPerson(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200), reading: z.boolean().default(false) })); const checked = await accounts.confirm(me(c), b.password); return c.json({ token: await accounts.createToken(me(c), b.name, checked, b.reading) }, 201) })
+  api.post('/account/tokens', json, async c => { inPerson(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200), reading: z.boolean().default(false) })); const checked = await accounts.confirm(me(c), b.password); const key = await accounts.createToken(me(c), b.name, checked, b.reading); await note(c, me(c), 'key_created', b.name); tell(c, messages.keyCreated(o.origin)); return c.json({ token: key }, 201) })
+  api.get('/account/activity', async c => { inPerson(c); return c.json(await safety.list(me(c))) })
   api.delete('/account/sessions/:id', async c => { inPerson(c); if (!await accounts.revoke(me(c), c.req.param('id')) && !await connections.remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That session was not found.'); return c.body(null, 204) })
   api.delete('/account', json, async c => {
     inPerson(c); const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password)

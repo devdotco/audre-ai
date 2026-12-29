@@ -120,7 +120,7 @@ By chapter of OWASP ASVS 5.0. This is our own view, not a certification, and nob
 | Web frontend | Strong. Strict CSP, no other origins, no secrets in browser storage |
 | API | Good. Limits by address and account. No limit across all requests |
 | File handling | Good. Parsing runs apart, in a container without a network. The desktop app only has a thread with limits |
-| Authentication | Good. Two-step sign-in is optional, except for admins. Passwords are not compared with leaked lists |
+| Authentication | Good. Two-step sign-in is optional, except for admins. New passwords are compared with a public list of leaked ones, unless that list does not answer |
 | Sessions | Strong. Hashed, listed, revocable, ended by a new password. Each one records whether it began with a second step |
 | Authorization | Strong. Enforced again by the database, and tested at every address |
 | Self-contained tokens | Not used |
@@ -130,4 +130,4 @@ By chapter of OWASP ASVS 5.0. This is our own view, not a certification, and nob
 | Configuration | Good. Read-only containers without privileges. Settings are in one file on the server |
 | Data protection | Fair. Deletion is tested. Books are readable by the operator |
 | Secure coding, architecture | Good. Locked dependencies, license checks and a list of parts in every build |
-| Logging | Fair. Private text stays out, and admin actions are listed. There is no separate log of sign-ins for people to see |
+| Logging | Good. Private text stays out, and admin actions are listed. People see 90 days of sign-ins and changes to their account, and get an email when an unknown browser signs in |

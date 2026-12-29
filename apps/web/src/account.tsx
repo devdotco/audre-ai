@@ -8,7 +8,7 @@ import { Dialog, Mark, megabytes } from './ui.tsx'
 
 interface Legal { terms: string; privacy: string; version: string }
 export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; account?: string; email?: string; signUp?: boolean; mail?: boolean; legal?: Legal | null }
-interface AccountInfo { email: string; twoStep: { available: boolean; on: boolean }; usage: { hours: number; bytes: number }; limits: { hours: number; storageGigabytes: number }; sessions: { id: string; name: string | null; /** An assistant's key. */ reading: boolean; createdAt: string; usedAt: string; current: boolean }[] }
+interface AccountInfo { email: string; twoStep: { available: boolean; on: boolean }; usage: { hours: number; bytes: number }; limits: { hours: number; storageGigabytes: number }; sessions: { id: string; name: string | null; device?: string; /** An assistant's key. */ reading: boolean; createdAt: string; usedAt: string; current: boolean }[] }
 
 const read = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = new FormData(e.currentTarget); return (name: string) => String(d.get(name) ?? '') }
 const NewPassword = ({ label = 'Password' }: { label?: string }) => <div><label>{label}<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required aria-describedby="password-hint" /></label><small id="password-hint" className="muted">At least 12 characters.</small></div>
@@ -69,7 +69,8 @@ export function AccountSection() {
     <label>Storage: {megabytes(usage.bytes)} of {megabytes(limits.storageGigabytes * 1e9)}<progress value={usage.bytes} max={limits.storageGigabytes * 1e9 || 1} /></label></>}
     <PasskeyList />
     <h3>Where you are signed in</h3>
-    <ul className="jobs">{sessions.map(s => <li key={s.id}><div><strong>{s.name ?? 'Browser'}</strong> <span className="muted">{s.reading && 'Assistant, only reads. '}{s.current ? 'This one' : `Last used ${day(s.usedAt)}`}</span></div>{!s.current && <button aria-label={`Sign out ${s.name ?? 'browser'}, last used ${day(s.usedAt)}`} onClick={() => void act(api.delete(`/account/sessions/${s.id}`), 'Signed out there.')}>Sign out</button>}</li>)}</ul>
+    <ul className="jobs">{sessions.map(s => <li key={s.id}><div><strong>{s.name ?? (s.device || 'Browser')}</strong> <span className="muted">{s.reading && 'Assistant, only reads. '}{s.current ? 'This one' : `Last used ${day(s.usedAt)}`}</span></div>{!s.current && <button aria-label={`Sign out ${s.name ?? (s.device || 'browser')}, last used ${day(s.usedAt)}`} onClick={() => void act(api.delete(`/account/sessions/${s.id}`), 'Signed out there.')}>Sign out</button>}</li>)}</ul>
+    <Activity />
     <p className="row"><button onClick={() => void api.delete('/session').then(forget).then(() => location.reload())}>Sign out</button><button onClick={() => { setNote(undefined); setPanel('password') }}>Change password</button>{mail && <button onClick={() => { setNote(undefined); setPanel('email') }}>Change email</button>}{account.twoStep.available && <button onClick={() => { setNote(undefined); setPanel('two-step') }}>{account.twoStep.on ? 'Turn off two-step sign-in' : 'Turn on two-step sign-in'}</button>}<button onClick={() => { setNote(undefined); setSecret(''); setReading(false); setPanel('token') }}>Create an access key</button><button className="destructive" onClick={() => { setNote(undefined); setPanel('delete') }}>Delete account…</button></p>
     {panel === 'password' && <Dialog title="Change password" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); void act(api.post('/account/password', { current: f('current'), password: f('password') }), 'Password changed. You are signed out everywhere else.') }}>
       <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label><NewPassword label="New password" />{inUse}<button className="primary">Change password</button></form></Dialog>}
@@ -81,6 +82,22 @@ export function AccountSection() {
     {panel === 'delete' && <Dialog title="Delete your account" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); removeAccount(f('password')) }}><p>This deletes your books, notes, places and audio from this service for good. Back up your library first if you want to keep it.</p><label>Current password<input name="password" type="password" autoComplete="current-password" required /></label>{inUse}<button className="destructive">Delete everything</button></form></Dialog>}
   </section>
   function removeAccount(password: string) { api.remove('/account', { password }).then(forget).then(() => { location.hash = '#/'; location.reload() }, x => setNote({ text: message(x), bad: true })) }
+}
+
+interface Happening { at: string; kind: string; detail: string; device: string }
+const HOW: Record<string, string> = { password: 'with your password', code: 'with your password and a code', passkey: 'with a passkey' }
+const HAPPENED: Record<string, (detail: string) => string> = {
+  joined: () => 'Account created', signed_in: d => `Signed in ${HOW[d] ?? ''}`, code_refused: () => 'Right password, but a wrong code. Nobody got in', password_changed: () => 'Password changed', password_reset: () => 'Password reset with a link from email', email_changed: () => 'Email address changed',
+  two_step_on: () => 'Two-step sign-in turned on', two_step_off: () => 'Two-step sign-in turned off', passkey_added: d => `Passkey added: ${d}`, passkey_removed: () => 'Passkey removed', key_created: d => `Access key created: ${d}`, assistant_allowed: d => `Assistant let in: ${d}`,
+}
+/** So that people can see whether someone else has been in. Loaded only when opened. */
+function Activity() {
+  const [list, setList] = useState<Happening[]>(), [error, setError] = useState('')
+  const load = () => { setError(''); api.get<Happening[]>('/account/activity').then(setList, e => setError(message(e))) }
+  return <details className="free" onToggle={e => { if (e.currentTarget.open) load() }}><summary>Recent account activity</summary>
+    {error && <p className="error" role="alert">{error}</p>}
+    {list && (list.length ? <ul className="jobs">{list.map((h, i) => <li key={i}><div><strong>{HAPPENED[h.kind]?.(h.detail) ?? h.kind}</strong> <span className="muted">{h.device}, {new Date(h.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span></div></li>)}</ul> : <p className="muted">Nothing yet.</p>)}
+    {list && <p className="muted">The last 90 days. If something here was not you, change your password. That signs everyone out.</p>}</details>
 }
 
 interface Plan { id: string; name: string; cents: number; hours: number; storageGigabytes: number }

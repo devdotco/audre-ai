@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { createHmac } from 'node:crypto'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
 import { createApp } from '@audre/server'
-import { codeFor, Database, S3Store, Seal, stepAt } from '../src/index.ts'
 import { havePostgres } from './postgres.ts'
-import { SCAN, scan } from '../../../packages/ingest/test/fixtures.ts'
 import { BOOK, PASSWORD, service } from './service.ts'
 
 const V = 'provider=audre-cloud&voice=audre'
 describe.skipIf(!havePostgres)('work, limits and moving a library, on a real PostgreSQL', () => {
-  const { setup, folder, until, closers, boss } = service()
+  const { setup, folder, until, closers } = service()
 
   test('speech is counted once, never past the allowance, and given back when it fails', async () => {
     const { person, ledger, engineState, made, db, store } = await setup({ allow: { hours: 4 / 3600, storageGigabytes: 0.01 } }), a = await person('ann@example.com'), id = await a.add(), listen = (n: number) => a.call('GET', `/documents/${id}/sentences/${n}/audio?${V}`)

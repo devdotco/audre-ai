@@ -99,6 +99,21 @@ const MIGRATIONS = [`
   CREATE INDEX connections_account ON connections (account_id); CREATE INDEX connections_client ON connections (client);
   CREATE TABLE passes (hash text PRIMARY KEY, connection_id uuid NOT NULL REFERENCES connections ON DELETE CASCADE, refresh boolean NOT NULL, expires_at timestamptz NOT NULL, spent_at timestamptz);
   CREATE INDEX passes_connection ON passes (connection_id);
+`, `
+  -- What happened to an account, for its owner to see, and marks of the browsers that opened it. Neither holds an internet address.
+  ALTER TABLE sessions ADD COLUMN device text NOT NULL DEFAULT '';
+  CREATE TABLE activity (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, at timestamptz NOT NULL DEFAULT now(), kind text NOT NULL, device text NOT NULL, detail text NOT NULL);
+  CREATE INDEX activity_account ON activity (account_id, at DESC); CREATE INDEX activity_at ON activity (at);
+  CREATE TABLE devices (account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, mark text NOT NULL, seen_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (account_id, mark));
+  CREATE INDEX devices_seen ON devices (seen_at);
+  DO $$ DECLARE t text; BEGIN
+    FOREACH t IN ARRAY ARRAY['activity','devices'] LOOP
+      EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+      EXECUTE format('CREATE POLICY own ON %I USING (account_id = nullif(current_setting(''audre.account'', true), '''')::uuid)', t);
+      -- The worker clears old rows of every account.
+      EXECUTE format('CREATE POLICY system ON %I USING (current_setting(''audre.system'', true) = ''on'')', t);
+    END LOOP;
+  END $$;
 `]
 
 export type Query = pg.PoolClient
@@ -127,7 +142,7 @@ export class Database {
   }
   /** One transaction that can only see this account's rows. */
   as<T>(account: string, work: (q: Query) => Promise<T>): Promise<T> { return this.#within('audre.account', account, work) }
-  /** One transaction over all jobs and usage. It still cannot see books, notes or audio. */
+  /** One transaction over all jobs, usage and sign-in records. It still cannot see books, notes or audio. */
   system<T>(work: (q: Query) => Promise<T>): Promise<T> { return this.#within('audre.system', 'on', work) }
   /** Calls back whenever a job changes. Reconnects by itself; callers also check on a timer. */
   listen(heard: (id: string) => void): () => Promise<void> {

@@ -9,7 +9,7 @@ import { KokoroProvider, ModelStore } from '@audre/kokoro'
 import { findFfmpeg } from '@audre/narration'
 import { SOURCE_URL, VERSION } from '@audre/server'
 import { messages } from './mail.ts'
-import { Accounts, Admin, Allowances, createCloud, Database, Figures, FileStore, Hooks, Jobs, Ledger, S3Store, Seal, Services, smtp, Store, Worker } from './index.ts'
+import { Accounts, Admin, Allowances, createCloud, Database, Figures, FileStore, Hooks, Jobs, leakedPasswords, Ledger, S3Store, Seal, Services, smtp, Store, Worker } from './index.ts'
 
 const HELP = `Audre hosted service
 
@@ -33,6 +33,7 @@ AUDRE_THREADS is how many cores a worker uses for speech. All of them, up to fou
 AUDRE_SCAN_PAGES is how many scanned pages each account may have read in a month. 600, unless you set it.
 AUDRE_READER is the socket where a separate reader opens files. Without it, web and worker open them in a process of their own.
 AUDRE_OWN_ADDRESSES are this server's public addresses, separated by commas. Imports and messages never go there.
+AUDRE_LEAKED_PASSWORDS=off stops new passwords being compared with the public list at Have I Been Pwned.
 AUDRE_SIGNUP_HOURS and AUDRE_SIGNUP_GB are what a new account gets without a plan. Nothing, unless you set them.
 A worker empties AUDRE_WORK_DIR of its own files when it starts. Never share one between workers.`
 const env = process.env, [command, ...args] = process.argv.slice(2)
@@ -81,7 +82,7 @@ async function main(): Promise<void> {
       const address = origin(); if (!address.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(address)) throw new Error('AUDRE_ORIGIN must start with https://, because people send their passwords to it.')
       const mail = env.AUDRE_SMTP_URL ? smtp(env.AUDRE_SMTP_URL, need('AUDRE_MAIL_FROM')) : undefined, legal = env.AUDRE_TERMS_VERSION ? { terms: need('AUDRE_TERMS_URL'), privacy: need('AUDRE_PRIVACY_URL'), version: env.AUDRE_TERMS_VERSION } : undefined
       const amount = (name: string) => { const n = Number(env[name] || 0); if (!(n >= 0)) throw new Error(`${name} needs a number.`); return n }
-      const app = createCloud({ figures, hooks, services, mail, legal, billing: allowances, signUp: env.AUDRE_SIGNUP === '1' ? { hours: amount('AUDRE_SIGNUP_HOURS'), storageGigabytes: amount('AUDRE_SIGNUP_GB') } : undefined, accounts, store, jobs, ledger, limits: a => allowances.of(a.id), paying: allowances.paying, engine: engine.engineVersion(), origin: address, version: VERSION, source: SOURCE_URL, trustProxy: env.AUDRE_TRUST_PROXY === '1', webDir: resolve(env.AUDRE_WEB_DIR ?? join(import.meta.dirname, '../../web/dist')) })
+      const app = createCloud({ leaked: env.AUDRE_LEAKED_PASSWORDS === 'off' ? undefined : leakedPasswords(), figures, hooks, services, mail, legal, billing: allowances, signUp: env.AUDRE_SIGNUP === '1' ? { hours: amount('AUDRE_SIGNUP_HOURS'), storageGigabytes: amount('AUDRE_SIGNUP_GB') } : undefined, accounts, store, jobs, ledger, limits: a => allowances.of(a.id), paying: allowances.paying, engine: engine.engineVersion(), origin: address, version: VERSION, source: SOURCE_URL, trustProxy: env.AUDRE_TRUST_PROXY === '1', webDir: resolve(env.AUDRE_WEB_DIR ?? join(import.meta.dirname, '../../web/dist')) })
       const server = serve({ fetch: app.fetch, hostname: env.AUDRE_HOST ?? '127.0.0.1', port: Number(env.AUDRE_PORT ?? 4748) }, i => console.log(`Audre is ready on port ${i.port}`))
       const tell = mail && allowances.sells ? setInterval(() => void allowances.deliver(mail, address).catch((e: Error) => console.error(`[audre] payment messages wait: ${e.name}`)), Number(env.AUDRE_NOTICE_SECONDS || 60) * 1000) : undefined
       stop = async () => { clearInterval(tell); server.close(); if ('closeIdleConnections' in server) server.closeIdleConnections(); await new Promise(r => setTimeout(r, 1000)); if ('closeAllConnections' in server) server.closeAllConnections() }

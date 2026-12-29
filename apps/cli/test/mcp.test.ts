@@ -22,6 +22,7 @@ test('reads, searches and finds its place', async () => {
   expect((await call('get_contents', { book: id })).value.chapters).toEqual([{ title: 'Dawn', sentence: 0 }, { title: 'Dusk', sentence: 2 }])
   expect((await call('read_passage', { book: id, count: 2 })).value).toEqual({ text: 'The boats left. Nine came home.', next: 2 })
   expect((await call('search_books', { words: 'LAMP' })).value).toMatchObject({ found: [{ chapter: 'Dusk', sentence: 2 }], more: false })
+  expect((await call('estimate_narration', { book: id })).value).toMatchObject({ characters: 47, minutes: 0.1, speed: 1 }); expect((await call('estimate_narration', { book: id, sentence: 2, endSentence: 2, speed: 2 })).value.characters).toBe(17); expect((await call('estimate_narration', { book: id, sentence: 3 })).error).toBe(true); expect((await call('estimate_narration', { book: id, sentence: 2, endSentence: 1 })).error).toBe(true)
   expect(await call('read_passage', { book: 'nope' })).toMatchObject({ error: true }); expect(await call('read_passage', { book: id, count: 0 })).toMatchObject({ error: true })
   library.close()
 })

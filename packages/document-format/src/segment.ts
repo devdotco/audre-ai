@@ -42,7 +42,8 @@ const ending = (text: string, { start, end }: { start: number; end: number }) =>
 
 /** Above this many characters, a sentence is read in parts so that it starts sooner. */
 const LONG = 300
-const PAUSE = /(?:[;:,]*—|[;:,][”’"')\]]*(?=\s))\s*/g
+// Chinese and Japanese put no space after a pause. Arabic, Persian and Urdu have marks of their own.
+const PAUSE = /(?:[;:,]*—|[;:,،؛][”’"')\]»]*(?=\s)|[，；：、][”’」』）]*)\s*/g
 /**
  * Divides a very long sentence where a reader would take a breath. A sentence with no
  * such place stays whole. Joining the parts always gives back the input.
@@ -50,7 +51,7 @@ const PAUSE = /(?:[;:,]*—|[;:,][”’"')\]]*(?=\s))\s*/g
 function breathe(text: string): string[] {
   if (text.length <= LONG) return [text]
   // A comma is a weaker pause, and often sits inside a list or an aside.
-  const pauses = [...text.matchAll(PAUSE)].map(m => ({ at: m.index + m[0].length, weak: m[0].startsWith(',') && !m[0].includes('—') ? 70 : 0 }))
+  const pauses = [...text.matchAll(PAUSE)].map(m => ({ at: m.index + m[0].length, weak: /^[,،，、]/.test(m[0]) && !m[0].includes('—') ? 70 : 0 }))
   const parts: string[] = [], todo: [from: number, to: number][] = [[0, text.length]]
   while (todo.length) {
     const [from, to] = todo.pop()!, length = to - from, aim = from + length / Math.ceil(length / LONG)
@@ -87,7 +88,7 @@ export function splitLong(text: string, max: number): string[] {
   while (rest.length > max) {
     const window = rest.slice(0, max)
     let cut = -1
-    for (const pause of [/[;:.!?—]\s+/g, /,\s+/g, /\s+/g]) {
+    for (const pause of [/[;:.!?—؛؟]\s+|[；：。！？]\s*/g, /[,،]\s+|[，、]\s*/g, /\s+/g]) {
       for (const match of window.matchAll(pause)) {
         const end = match.index + match[0].length
         if (end > max * 0.4) cut = end
@@ -105,3 +106,6 @@ export function splitLong(text: string, max: number): string[] {
   if (rest) parts.push(rest)
   return parts
 }
+
+/** Kokoro reads about this many characters a second at normal speed. Used only for estimates. */
+export const CHARACTERS_PER_SECOND = 15.9

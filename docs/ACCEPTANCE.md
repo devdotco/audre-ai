@@ -23,7 +23,9 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Complete book | Made in full: *Alice*, 1,514 sentences, 2 h 13 min, 12 chapters, −19.0 LUFS, peak −1.6 dBFS, no silence of 2 s or more. **Nobody has listened to it,** and only parts of earlier exports were transcribed |
 | Accessibility | Automated WCAG 2.2 AA checks pass in light and dark, wide and narrow. **No screen reader test by a person** |
 | Desktop app | Passed for the unsigned Apple silicon build, including quitting while speaking. One earlier run timed out. A quit bug was fixed, and it has not recurred in 3 runs |
-| Docker | Passed in CI on x64: builds, starts healthy, and asks for the password. Not run on arm64, and no speech was made in it |
+| Docker | Passed in CI on x64 and arm64: builds, starts healthy, asks for the password, downloads the voice and makes speech |
+| Very long books | A book of 3.2 million characters, 56,190 sentences: added in 0.6 s, opened in 0.14 s, searched in 0.05 s on an M4. One chapter of 1.5 million characters opened in 0.3 s |
+| Right to left | Arabic and Hebrew paragraphs run their own way in a browser, also inside an English book. **Nobody who reads them has looked** |
 | Windows and Linux | Unit tests pass in CI, and browser tests pass on Linux. CI builds the x64 desktop app on both and uses it: open, play, resume, quit while speaking. **No person has used either** |
 | Clean install on another computer | **Not done** |
 | Voice quality | **No person has listened.** All checks so far were by machine |
@@ -71,6 +73,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Printed PDF pages | Drawn in a browser and checked for ink, not compared by eye with many real files |
 | Up next, notes and text as files | Real browser |
 | Accounts kept apart | Passed: every address tried from another account, and queries without a filter |
+| Noticing someone else | Tests and a browser: a sign-in from an unknown browser is announced by email once, 90 days of changes are listed, leaked passwords are refused |
 | No double counting | Passed for usage. **No money has been involved.** Plans have only met a stand-in for Stripe |
 | Deletion | Passed: rows and files of a deleted book and account are gone, another account's stay |
 | Backups | On the live server on 2026-12-29: database, payment records and book files copied, restored into a separate database, and compared by checksum. A file cut short on purpose was caught, and an alert and its all-clear were emailed. A second, encrypted copy goes to another machine each night. It was fetched back and restored the same day, and the server was refused when it tried to delete it |

@@ -4,6 +4,7 @@
  * lets playback continue with the screen locked. A few sentences are fetched
  * ahead; the rest of the book is never generated unless it is reached.
  */
+import { CHARACTERS_PER_SECOND } from '../../../packages/document-format/src/segment.ts'
 import { readWordHeader, wordTimes, type WordTime } from '../../../packages/tts-contract/src/wav.ts'
 
 import { deviceVoices, hush, say } from './device.ts'
@@ -13,8 +14,7 @@ export interface PlayerSource { device?: () => { voice: string; text: (n: number
 export interface PlayerState { sentence: number; playing: boolean; waiting: boolean; error: string | undefined; rate: number; sleepAt: number | 'chapter' | undefined; finished: boolean }
 
 const AHEAD = 3
-/** Kokoro reads about this many characters a second. Used only for estimates. */
-export const CHARACTERS_PER_SECOND = 15.9
+export { CHARACTERS_PER_SECOND }
 type Clip = { url: string; words: WordTime[] } | null
 
 /** One for the whole app. A phone lets the next book start by itself only through sound a person already started. */

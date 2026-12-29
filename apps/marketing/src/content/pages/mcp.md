@@ -57,6 +57,7 @@ We have tested the key with Claude Code, and signing in with the official MCP cl
 | `read_passage` | Read part of a book, up to 20,000 characters at a time | Always |
 | `search_books` | Find exact words in one book or all of them | Always |
 | `list_notes` | List bookmarks, highlights and notes | Always |
+| `estimate_narration` | Say how long a book or part of it takes to hear | Always |
 | `add_text` | Add text as something new to listen to | Only if allowed |
 | `add_web_page` | Fetch a web page and add it | Only if allowed twice |
 | `add_note` | Highlight a passage and attach a note | Only if allowed |

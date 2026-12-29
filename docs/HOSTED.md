@@ -41,6 +41,7 @@ Or put your own proxy with TLS in front of `127.0.0.1:4748`. Set `AUDRE_TRUST_PR
 | `AUDRE_TERMS_URL`, `AUDRE_PRIVACY_URL`, `AUDRE_TERMS_VERSION` | Your own terms, accepted at sign-up. The version and date are kept with the account |
 | `AUDRE_SIGNUP=1` | Anyone can join with a link sent to their address. Needs both of the above |
 | `AUDRE_SIGNUP_HOURS`, `AUDRE_SIGNUP_GB` | What a new account gets without a plan. Nothing, unless set |
+| `AUDRE_LEAKED_PASSWORDS=off` | New passwords are no longer compared with the public list of leaked ones at Have I Been Pwned. Otherwise, the first 5 of 40 characters of a hash go there. Your privacy policy should say so |
 
 Sign-up and reset requests give the same answer whether or not the address has an account. Limits: 3 messages an hour to one address, 10 from one visitor and 300 in all. Messages hold nothing a visitor typed. Turn off click tracking at your mail service, because it would send the secret links through another company.
 
@@ -144,6 +145,13 @@ Assistants that send people to a sign-in page use OAuth 2.1, as MCP of 2025-11-2
 ## Passkeys
 
 People add them under Account. They work only at the host name in `AUDRE_ORIGIN`, so moving to another name ends all of them. One counts as two steps, also for the admin page. Resetting a password by link removes them, in case someone else added one.
+
+## Noticing someone else
+
+- Each browser gets a random mark in a cookie, kept for 400 days, also after signing out. The database holds only a hash of it, different for each account.
+- With email set up, a sign-in from a browser without a known mark sends a message. So do a new password and a new access key.
+- Under Settings, people see 90 days of sign-ins and changes. A right password with a wrong code is listed too. Browsers are named by family, such as "Firefox on Windows". No internet address is kept.
+- A new password forgets every other browser.
 
 ## Voices with a person's own key
 

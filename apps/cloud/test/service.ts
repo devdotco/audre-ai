@@ -25,16 +25,16 @@ export function service() {
     closers.push(async () => { await running?.close(); await jobs.close(); await db.close() })
     const app = createCloud({ figures, hooks, services, accounts, store, jobs, ledger, limits: async () => allow, engine: 'e1', origin: 'https://app.test', version: 't', source: 's', trustProxy: true, ...options })
     const person = async (email: string) => {
-      let cookie = ''
+      const jar = new Map<string, string>(), cookie = () => [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
       const call = async (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) => {
-        const r = await app.request(`https://app.test/api/v1${path}`, { method, headers: { host: 'app.test', cookie, 'x-forwarded-for': '9.9.9.9', ...extra }, ...(body === undefined ? {} : { body: body instanceof Uint8Array ? body as Uint8Array<ArrayBuffer> : JSON.stringify(body) }) })
-        const set = r.headers.get('set-cookie'); if (set) cookie = set.split(';')[0]!
+        const r = await app.request(`https://app.test/api/v1${path}`, { method, headers: { host: 'app.test', cookie: cookie(), 'x-forwarded-for': '9.9.9.9', ...extra }, ...(body === undefined ? {} : { body: body instanceof Uint8Array ? body as Uint8Array<ArrayBuffer> : JSON.stringify(body) }) })
+        for (const set of r.headers.getSetCookie()) { const [, k, v] = /^([^=]+)=([^;]*)/.exec(set)!; if (v) jar.set(k!, v); else jar.delete(k!) }
         const bytes = new Uint8Array(await r.arrayBuffer()); let json: any; try { json = JSON.parse(Buffer.from(bytes).toString()) } catch { /* not JSON */ }
         return { status: r.status, headers: r.headers, bytes, json }
       }
       const invite = await accounts.invite(null, 1, 1), joined = await call('POST', '/account', { invite, email, password: PASSWORD }); expect(joined.status).toBe(201)
       const id = (await db.pool.query('SELECT id FROM accounts WHERE email = $1', [email])).rows[0].id as string
-      return { id, call, invite, cookie: () => cookie, add: async (text = BOOK, name = 'harbor.md') => { const r = await call('POST', `/documents?name=${name}`, new TextEncoder().encode(text)); expect(r.status, JSON.stringify(r.json)).toBe(201); return r.json.document.id as string } }
+      return { id, call, invite, cookie, forget: () => jar.clear(), add: async (text = BOOK, name = 'harbor.md') => { const r = await call('POST', `/documents?name=${name}`, new TextEncoder().encode(text)); expect(r.status, JSON.stringify(r.json)).toBe(201); return r.json.document.id as string } }
     }
     return { figures, services: { db, seal }, db, files, store, jobs, ledger, accounts, app, person, made, engineState, startWorker, allow }
   }
