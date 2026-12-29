@@ -10,7 +10,7 @@ import { readWordHeader, wordTimes, type WordTime } from '../../../packages/tts-
 import { deviceVoices, hush, say } from './device.ts'
 
 /** `device` names a voice of this phone or computer, and what it should say. An empty passage is passed over. */
-export interface PlayerSource { device?: () => { voice: string; text: (n: number, language: string) => string } | undefined; count: number; characters: (n: number) => number; url: (n: number) => string; sectionEnd: (n: number) => number }
+export interface PlayerSource { /** Over the internet, an MP3 an eighth of the size is asked for. */ small?: boolean; device?: () => { voice: string; text: (n: number, language: string) => string } | undefined; count: number; characters: (n: number) => number; url: (n: number) => string; sectionEnd: (n: number) => number }
 export interface PlayerState { sentence: number; playing: boolean; waiting: boolean; error: string | undefined; rate: number; sleepAt: number | 'chapter' | undefined; finished: boolean }
 
 const AHEAD = 3
@@ -52,7 +52,7 @@ export class Player {
     let entry = this.#clips.get(n)
     if (!entry) {
       const stop = new AbortController()
-      const clip = fetch(this.#source.url(n), { signal: stop.signal }).then(async r => {
+      const clip = fetch(this.#source.url(n), { signal: stop.signal, ...(this.#source.small ? { headers: { accept: 'audio/mpeg' } } : {}) }).then(async r => {
         if (r.status === 204) return null
         if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: { message: string } } | null)?.error?.message ?? 'This passage could not be read aloud.')
         const sound = await r.blob()

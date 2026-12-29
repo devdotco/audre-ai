@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest'
 import { listSentences, type RawBlock } from '@audre/document-format'
 import { Library } from '@audre/library'
 import { decodeWav, ProviderRegistry, type SpeechProvider, type SynthesizeRequest } from '@audre/tts-contract'
-import { Exporter, exportFile, findFfmpeg, Narrator, safeName, tidy, combine, trim } from '../src/index.ts'
+import { Exporter, exportFile, findFfmpeg, Narrator, safeName, smallSpeech, tidy, combine, trim } from '../src/index.ts'
 
 class Tone implements SpeechProvider {
   calls: string[] = []; active = 0; peak = 0; delay = 5; fail: string | undefined
@@ -137,4 +137,12 @@ test('word times follow the trimmed sound and the joined parts, or are left out'
   expect(one.words!.map(w => [w.word, +w.start.toFixed(2), +w.end.toFixed(2)])).toEqual([[0, 0.04, 0.14], [1, 0.14, 0.29]])
   const both = combine('a b c', [one, { text: 'c', samples: new Float32Array(2400), words: [{ word: 0, start: 0, end: 0.1 }] }], 24000), length = one.samples.length / 24000; expect(both.words!.at(-1)).toEqual({ word: 2, start: length, end: length + 0.1 })
   expect(combine('a b c', [one, { text: 'c', samples: new Float32Array(9) }], 24000)).not.toHaveProperty('words'); expect(combine('a b c d', [one], 24000)).not.toHaveProperty('words')
+})
+
+test('in a small MP3 the word times follow the sound, and the pause makes up for the silence MP3 adds', async () => {
+  const rate = 24_000, samples = new Float32Array(rate * 2).fill(0); for (let i = 0; i < 2400; i++) samples[rate + i] = Math.sin(i * 0.25) * 0.8
+  const { sound, words } = await smallSpeech(samples, 0.4, rate, [{ word: 0, start: 1, end: 1.1 }]), [, start] = words.split(',').map(Number)
+  // What a player hears, as plain samples.
+  const { stdout } = spawnSync(findFfmpeg()!, ['-loglevel', 'error', '-i', 'pipe:0', '-f', 's16le', '-ar', String(rate), 'pipe:1'], { input: sound, maxBuffer: 1e7 }), heard = new Int16Array(stdout.buffer, stdout.byteOffset, stdout.length / 2)
+  expect(Math.abs(heard.findIndex(s => Math.abs(s) > 8000) / rate * 1000 - start!)).toBeLessThan(5); expect(Math.abs(heard.length / rate - 2.4)).toBeLessThan(0.04); expect(sound.length).toBeLessThan(20_000)
 })

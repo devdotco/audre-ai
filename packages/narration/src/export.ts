@@ -6,7 +6,7 @@ import { delimiter, join as joinPath } from 'node:path'
 import { finished } from 'node:stream/promises'
 import { listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import type { ExportJob, Library } from '@audre/library'
-import { encodeWav } from '@audre/tts-contract'
+import { encodeWav, wordHeader, type WordTime } from '@audre/tts-contract'
 import { pauseAfter, type Narrator, type Voice } from './index.ts'
 
 export const EXPORT_FORMATS = ['m4b', 'mp3', 'm4a', 'opus', 'wav'] as const
@@ -37,6 +37,14 @@ export async function toMp3(samples: Float32Array, sampleRate: number): Promise<
   child.stdout.on('data', (d: Buffer) => out.push(d)); child.stdin.on('error', () => {}); child.stdin.end(Buffer.from(pcm.buffer))
   await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('close', code => code === 0 ? resolve() : reject(new Error('FFmpeg could not make the sound.'))) })
   return new Uint8Array(Buffer.concat(out))
+}
+
+/** MP3 always begins with this many samples of silence, and players do not skip them in a file made on the fly. */
+const MP3_LEAD = 1105
+/** A sentence and the pause after it, as a small MP3. The silence MP3 adds comes off the pause, and the word times move with the sound. */
+export async function smallSpeech(samples: Float32Array, pause: number, sampleRate: number, words: WordTime[] = []): Promise<{ sound: Uint8Array; words: string }> {
+  const lead = MP3_LEAD / sampleRate, out = new Float32Array(samples.length + Math.round(Math.max(0, pause - lead) * sampleRate)); out.set(samples)
+  return { sound: await toMp3(out, sampleRate), words: wordHeader(words.map(w => ({ word: w.word, start: w.start + lead, end: w.end + lead }))) }
 }
 
 /** Runs one export at a time. A restart resumes: finished sentences are in the audio cache. */

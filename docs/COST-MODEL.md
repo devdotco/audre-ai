@@ -45,6 +45,41 @@ Speech is made 1.5 to 1.8 times faster than it plays. That keeps one person supp
 
 The worker must use both cores. With one, as the app does on a two-core computer, the factor was 0.93, and 1.09 through the whole service. With both, it is 0.74 through the whole service.
 
+## Capacity plan
+
+A calculation from the measurements above, not a load test. Nobody has run more than one worker.
+
+It assumes that an active person hears 10 hours of new speech a month, that 15% of a day's listening falls in its busiest hour, and that a worker is kept at most 70% busy. Then one person in 20 listens at the busiest moment. Playing speech again costs nothing.
+
+| Active people | Listening at once | CX23 workers | Their price a month | The same speech bought at $0.62 to $0.99 per million characters |
+|---|---|---|---|---|
+| 100 | 5 | 5 | $39 | $34 to $55 |
+| 1,000 | 50 | 41 | $319 | $344 to $549 |
+| 10,000 | 500 | 408 | $3,178 | $3,441 to $5,495 |
+
+| Sentences made at once | CX23 workers so that nobody waits for another |
+|---|---|
+| 1 | 1 |
+| 10 | 9 |
+| 50 | 41 |
+
+What this means:
+
+- **Making speech on our own small servers costs about the same as buying it.** Our own are worth it for privacy, not for the price. Larger processors and graphics cards were not measured, and may change this.
+- Above a few hundred people, hundreds of small servers are the wrong shape. Measure one large machine first: `audre bench --threads 4 --concurrency 1,10,50`.
+- Exports share the workers but give way to listeners. A person who exports a whole book uses as much as weeks of listening.
+
+Other limits, in the order they are met:
+
+| Limit | When | What to do |
+|---|---|---|
+| Two people start new speech at the same moment | Already with two | A second worker |
+| Disk. Speech is kept for 30 days without loss, about 173 MB an hour | About 120 hours of new speech in a month, on the present server | A private bucket, `AUDRE_S3_*`. At 10 hours each, 100 people need about 170 GB |
+| Database connections. Each web or worker process may open 20, and PostgreSQL allows 100 | Five processes | Raise `max_connections` |
+| Web server. It makes the small MP3 for each sentence played, 0.14 s of one core for 8 s of sound | About 50 listeners for each core | A second web server behind the proxy |
+
+People hear an MP3 of about 21 MB an hour, so 1,000 people use about 210 GB of traffic a month.
+
 ## Not measured
 
 GPU cost, phones, battery and heat.

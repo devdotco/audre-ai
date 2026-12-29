@@ -28,7 +28,7 @@ export const Position = z.object({ sentence: z.number().int().min(0), at: z.iso.
 export const placedAt = (at: string | undefined) => new Date(Math.min(Date.now(), at ? Date.parse(at) : Infinity))
 export const NewAnnotation = z.object({ kind: z.enum(['bookmark', 'highlight']), sentence: z.number().int().min(0), endSentence: z.number().int().min(0), note: z.string().max(10_000).default('') })
 export const Note = z.object({ note: z.string().max(10_000) })
-export const SpeechQuery = VoiceQuery.extend({ compact: z.literal('1').optional().describe('A small MP3 in place of WAV. Word times are then in the X-Audre-Words header') })
+export const SpeechQuery = VoiceQuery.extend({ compact: z.literal('1').optional().describe('A small MP3 in place of WAV. A hosted account also sends one if you ask with Accept: audio/mpeg. Word times are then in the X-Audre-Words header') })
 export const NewExport = VoiceQuery.extend({ format: z.enum(EXPORT_FORMATS), sections: z.array(z.number().int().min(0)).max(10_000).optional() })
 
 /** The shape other speech services use, so programs made for them can use Audre by changing the address. */

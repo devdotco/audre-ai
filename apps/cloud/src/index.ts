@@ -11,8 +11,8 @@ import { ImportError, readFeed } from '@audre/ingest'
 import { ALL_VOICES } from '@audre/kokoro'
 import { ASSISTANT, SyncBooks, type DocumentSummary } from '@audre/library'
 import { askBook } from '@audre/providers'
-import { pauseAfter, SOUND_TYPES, soundStream, spokenText, toMp3 } from '@audre/narration'
-import { decodeWav, encodeWav, SpeechError, wordHeader } from '@audre/tts-contract'
+import { findFfmpeg, pauseAfter, SOUND_TYPES, soundStream, spokenText, smallSpeech } from '@audre/narration'
+import { decodeWav, encodeWav, SpeechError } from '@audre/tts-contract'
 import { answer, type Message } from '@audre/mcp'
 import { Details, FeedAddress, NewAnnotation, NewAssistant, NewExport, NewProvider, NewQuestion, NewSpeech, NewText, NewUrl, Note, openapi, placedAt, Position, ROUTES, SearchQuery, SettingsChange, SpeechQuery, VoiceQuery, type Route } from '@audre/server/openapi'
 import { headers } from '@audre/server/security'
@@ -295,8 +295,9 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     const engine = voice.service ? (await o.services?.find(me(c), voice.service))?.speech.engineVersion() ?? '' : o.engine, key = speechKey(me(c), engine, text, document.language, voice); let wav = await store.speech(me(c), s.id, key); const cached = !!wav, since = Date.now(); if (cached) o.figures?.add('kept')
     if (!wav) { const job = await jobs.add(me(c), 'speech', { sentence: n, ...withVoice(voice) }, { document: s.id, same: key }); await jobs.wait(me(c), job.id, { seconds: 60, signal: c.req.raw.signal, drop: true }); wav = await store.speech(me(c), s.id, key) }
     if (!wav) throw new CloudError(503, 'busy', 'The voice is being updated. Try again in a moment.'); if (!cached) o.figures?.waited(Date.now() - since)
-    const { samples, sampleRate, words } = decodeWav(wav), out = new Float32Array(samples.length + Math.round(pauseAfter(ref) * sampleRate)); out.set(samples)
-    if (asked.compact) return c.body(await toMp3(out, sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/mpeg', 'X-Audre-Words': wordHeader(words), 'X-Audre-Cached': String(cached) })
+    const { samples, sampleRate, words } = decodeWav(wav)
+    c.header('Vary', 'Accept'); if (asked.compact || c.req.header('accept')?.split(',')[0]!.trim() === 'audio/mpeg' && findFfmpeg()) { const small = await smallSpeech(samples, pauseAfter(ref), sampleRate, words); return c.body(small.sound as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/mpeg', 'X-Audre-Words': small.words, 'X-Audre-Cached': String(cached) }) }
+    const out = new Float32Array(samples.length + Math.round(pauseAfter(ref) * sampleRate)); out.set(samples)
     return c.body(encodeWav(out, sampleRate, words) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(cached) })
   })
 

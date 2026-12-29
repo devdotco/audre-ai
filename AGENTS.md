@@ -4,7 +4,7 @@ Audre.ai - Free AI Audio Reader. TypeScript run directly by Node 24. No build st
 
 ```sh
 corepack pnpm install
-corepack pnpm check                  # types, tests, build, licenses
+corepack pnpm check                  # lint, types, tests, build, licenses
 corepack pnpm test:e2e               # real voice in a real browser, offline on macOS
 corepack pnpm test:hosted            # the hosted service, with PostgreSQL
 corepack pnpm build:site && corepack pnpm test:site   # the website
@@ -41,3 +41,4 @@ corepack pnpm audre bench
 - 2026-12-29: Two security reviews by AI agents, their findings fixed and tested, and a pack for the outside reviewer in `docs/SECURITY-REVIEW.md`.
 - 2026-12-29: `main` is protected: work on a branch, open a pull request, merge when all ten checks pass. Files are opened by the `reader` container. Assistants can read a hosted library.
 - 2026-12-29: Assistants can ask to be let in on `/oauth/authorize` (`apps/cloud/src/connections.ts`). Live. Not tried on the Claude or ChatGPT websites.
+- 2026-12-29: Account activity and new-browser emails (`apps/cloud/src/safety.ts`), leaked-password check, right-to-left text, small MP3 while playing, capacity plan in `docs/COST-MODEL.md`. CI also lints, scans the history for keys, and runs Docker on ARM.
