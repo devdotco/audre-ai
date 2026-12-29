@@ -47,6 +47,8 @@ In this order. Each is described as available only once it is tested.
 - [x] Typefaces for easier reading, and fuller figures on the admin page
 - [x] Files opened apart, without a network or anything to take, and assistants that read a hosted library with a key of their own
 - [x] A page where assistants ask to be let in (OAuth). Still to try, by the owner: the Claude and ChatGPT websites
+- [x] Recent account activity, an email about new browsers, leaked passwords refused, and text from right to left
+- [x] Small MP3s while listening to the hosted service, and a capacity plan
 - [ ] More languages in our own voices, after a listener who speaks each one has judged them
 - [ ] Signed installers for Mac and Windows
 - [ ] Phone apps. First settle eSpeak NG, see `docs/LICENSE-AUDIT.md`
@@ -80,5 +82,7 @@ In this order. Each is described as available only once it is tested.
 ## Smaller things
 
 - Test with VoiceOver and NVDA
+- Open restored backups in the `reader` container too. The worker does it now
+- Keep speech in a smaller form on the server. It is WAV, and about 120 hours of it fill the present disk
 - Move the desktop app to Electron's newer asynchronous key store calls
 - Publishing the client library on npm needs the owner's approval
