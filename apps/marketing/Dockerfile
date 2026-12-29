@@ -1,6 +1,6 @@
 # The audre.ai website. Build from the top folder: docker build -f apps/marketing/Dockerfile .
 # Add --build-arg AUDRE_SITE_LIVE=1 for the public site. Without it, search engines are told to stay away.
-FROM node:24-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
 RUN corepack enable
 COPY . .
@@ -10,7 +10,7 @@ ENV AUDRE_SITE_LIVE=$AUDRE_SITE_LIVE NEXT_TELEMETRY_DISABLED=1
 RUN node apps/web/demo/build.mjs && pnpm --filter @audre/marketing build
 RUN cp -r apps/marketing/public apps/marketing/.next/standalone/apps/marketing/public && cp -r apps/marketing/.next/static apps/marketing/.next/standalone/apps/marketing/.next/static
 
-FROM node:24-slim
+FROM node:26-slim
 WORKDIR /app
 # The server rewrites its own pages when articles change, so it owns its files.
 COPY --from=build --chown=node:node /app/apps/marketing/.next/standalone ./
