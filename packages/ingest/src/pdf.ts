@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { RawBlock, RawDocument, RawSection } from '@audre/document-format'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { ImportError } from './error.ts'
 import type { Recognizer } from './ocr.ts'
 
@@ -16,7 +16,7 @@ const letters = (lines: { text: string }[]) => lines.reduce((n, l) => n + l.text
 
 export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?: (done: number, total: number) => void): Promise<RawDocument> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0, wasmUrl: join(dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')), 'wasm/') } as Parameters<typeof pdfjs.getDocument>[0])
+  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0, wasmUrl: `${dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')).replaceAll('\\', '/')}/wasm/` } as Parameters<typeof pdfjs.getDocument>[0])
   let pdf
   try { pdf = await task.promise } catch (error) {
     if ((error as Error).name === 'PasswordException') throw new ImportError('This PDF is password protected. Remove the password and try again.')
