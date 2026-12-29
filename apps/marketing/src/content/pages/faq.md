@@ -35,7 +35,7 @@ Yes, after the voice is downloaded. [How we test that](/offline-text-to-speech)
 It is clear and pleasant, and recognizably synthetic over a long book. [Listen for yourself](/voices)
 
 ### Which languages does it speak?
-English, with American and British accents.
+Audre's own voices speak English, with American and British accents. Audre can also use the voices your phone or computer already has, and many devices have them for dozens of languages. In a book, choose **Voice**, then **Voices on this device**. They sound plainer, and cannot be saved to an audiobook file. We have not tested reading in every language.
 
 ### Can it copy my voice?
 No. [Why not](/voices#copying-someones-voice)

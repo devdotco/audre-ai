@@ -55,6 +55,10 @@ Checking a passkey by hand invites quiet mistakes, so SimpleWebAuthn does it (MI
 
 Our own voice is tried again after a fault. A paid one is not, because it may have charged already. The person sees what went wrong and decides.
 
+## Voices of the device are a choice on that device (2026-12-29)
+
+The browser can speak with voices a phone or computer already has. They need no download, count against nothing, and cover languages ours do not. The choice stays in that browser, since the next device may lack the voice, and a missing voice is an error, not a quiet replacement. Voices that a browser marks as remote are not listed: they send the text to the browser's maker.
+
 ## A better reading replaces the old one (2026-12-29)
 
 A PDF whose text came out scrambled stayed scrambled after the reader was fixed: the app recognized the file and opened the old copy. Adding the same file again, or "Read the file again", now replaces the text. The place and notes move to the same sentence, or to the same way through the book if the words changed. Books read from scans are left alone, because a plain reading would lose those pages.

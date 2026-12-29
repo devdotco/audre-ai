@@ -20,4 +20,4 @@ DRM removal, paywall bypass, sharing of uploads, voice cloning, training on priv
 
 ## Not built yet
 
-The hosted service runs by invitation only. Sync works between the app and an Audre server someone runs. Not built: apps for the phone stores and more languages. None may be described as available. The order is in [NEXT-STEPS.md](../NEXT-STEPS.md).
+The hosted service runs by invitation only. Sync works between the app and an Audre server someone runs. Not built: apps for the phone stores, and other languages in Audre's own voices. Voices a device already has may speak others. None may be described as available. The order is in [NEXT-STEPS.md](../NEXT-STEPS.md).

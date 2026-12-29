@@ -10,7 +10,7 @@ Speechify's details come from [its pricing page](https://speechify.com/pricing/)
 |---|---|---|---|
 | Price | $0 | $0 | $139 a year, about $11.58 a month |
 | Voices | 29 | 10 standard | 400+ |
-| Languages | English | See its site | 60+ |
+| Languages | English, and others if your device has a voice for them | See its site | 60+ |
 | Speed | Up to 3× | Up to 1.5× | Up to 4.5× |
 | Number of files | No limit | Up to 5 | See its site |
 | Works on | Mac today, or any computer with Node.js 24 | iPhone, Android, Mac, Windows, web and browser extensions | The same |
@@ -20,7 +20,7 @@ Speechify's details come from [its pricing page](https://speechify.com/pricing/)
 ## When Speechify is the better choice
 
 - You want to listen on your phone and pick up on your laptop.
-- You need languages other than English.
+- You want good voices in languages other than English.
 - You want to photograph a printed page and have it read. Premium includes scanning with a phone. Audre reads scanned PDFs, but has no phone app.
 - You want something finished, with support. Audre is at version 0.1.0.
 

@@ -2,6 +2,7 @@
 import { placesOf } from '../../../packages/document-format/src/words.ts'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, ApiError, message, type Annotation, type AudreDocument, type DocumentSummary, type ExportInfo, type VoiceGroup } from './api.ts'
+import { chooseHere, chosenHere, deviceLanguage, deviceVoiceName, deviceVoices, hush, languageName, say as speak, shortName, subscribeHere, toSay } from './device.ts'
 import { ModelNotice, type Shared } from './library.tsx'
 import { KeepHere, plainText, saveText, setQueue, Shortcuts, UpNext } from './more.tsx'
 import { pendingPlace, savePlace } from './offline.ts'
@@ -32,6 +33,7 @@ function OpenBook({ summary, document: doc, annotations: saved, start, to, statu
   const [player, setPlayer] = useState<Player>()
   useEffect(() => {
     const p = new Player({
+      device: () => { const here = chosenHere(); return here ? { voice: here, text: (n, language) => toSay({ text: flat[n]!.text, kind: flat[n]!.block.kind }, language, voice.current) } : undefined },
       count: flat.length, characters: n => flat[n]!.text.length, sectionEnd: n => (starts.find(s => s > n) ?? flat.length) - 1,
       url: n => { const { provider, voice: v, generationRate } = voice.current; return `/api/v1/documents/${summary.id}/sentences/${n}/audio?${new URLSearchParams({ provider, voice: v, rate: String(generationRate) })}` },
     }, pendingPlace(summary.id) ?? summary.position, Number(localStorage.getItem('audre.rate')) || 1)
@@ -44,6 +46,7 @@ type Panel = 'more' | 'next' | 'keys' | 'contents' | 'search' | 'notes' | 'look'
 function BookView({ player, summary, doc, flat, starts, saved, status, settings, refresh }: Shared & { player: Player; summary: DocumentSummary; doc: AudreDocument; flat: Flat[]; starts: number[]; saved: Annotation[] }) {
   const state = useSyncExternalStore(player.subscribe, player.snapshot), current = flat[state.sentence], section = current?.section ?? 0
   const [viewing, setViewing] = useState(section), [panel, setPanel] = useState<Panel>(), [notes, setNotes] = useState(saved), [look, setLook] = useState(readLook), [toast, setToast] = useState(''), [original, setOriginal] = useState(false)
+  const here = useSyncExternalStore(subscribeHere, chosenHere)
   const text = useRef<HTMLElement>(null), say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast(''), 3500) }, [])
   const saveLook = (c: Partial<Look>) => { const next = { ...look, ...c }; setLook(next); localStorage.setItem('audre.look', JSON.stringify(next)); applyTheme(next.theme) }
 
@@ -62,14 +65,14 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   useEffect(() => {
     if (!look.words || !state.playing || state.waiting || !current || !('highlights' in CSS)) return
     const node = text.current?.querySelector(`[data-s="${state.sentence}"]`)?.firstChild; if (!(node instanceof Text)) return
-    const places = placesOf(current.text, current.block.kind, doc.language, settings); let frame = 0, last: number | undefined
+    const places = placesOf(current.text, current.block.kind, here ? deviceLanguage(here) ?? doc.language : doc.language, settings); let frame = 0, last: number | undefined
     const paint = () => {
       frame = requestAnimationFrame(paint); const word = player.word(); if (word === last) return; last = word
       const place = word === undefined ? null : places[word]; if (!place || place.end > node.length) { CSS.highlights.delete('word'); return }
       const range = new Range(); range.setStart(node, place.start); range.setEnd(node, place.end); CSS.highlights.set('word', new Highlight(range))
     }
     paint(); return () => { cancelAnimationFrame(frame); CSS.highlights.delete('word') }
-  }, [look.words, state.playing, state.waiting, state.sentence, viewing, current, doc.language, settings, player])
+  }, [look.words, state.playing, state.waiting, state.sentence, viewing, current, doc.language, settings, here, player])
 
   // Save the place soon after it changes, and once more when the page closes.
   const first = useRef(true)
@@ -80,7 +83,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     addEventListener('pagehide', leave); return () => { clearTimeout(t); removeEventListener('pagehide', leave); save(true) }
   }, [state.sentence, summary.id])
 
-  const voiceKey = `${settings.provider}|${settings.voice}|${settings.generationRate}`, lastVoice = useRef(voiceKey)
+  const voiceKey = here || `${settings.provider}|${settings.voice}|${settings.generationRate}`, lastVoice = useRef(voiceKey)
   useEffect(() => { if (lastVoice.current !== voiceKey) { lastVoice.current = voiceKey; player.refresh() } }, [voiceKey, player])
 
   useEffect(() => {
@@ -129,7 +132,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   return <div className="reader">
     <header className="top" aria-label="Book"><a className="icon" href="#/" aria-label="Back to the library"><Icon name="back" /></a><div className="now"><strong>{summary.title}</strong><span>{page?.title}</span></div>
       <button className="icon" aria-label="Contents" onClick={() => setPanel('contents')}><Icon name="list" /></button><button className="icon" aria-label="Search in this book" onClick={() => setPanel('search')}><Icon name="search" /></button><button className="icon" aria-label="Bookmarks and notes" onClick={() => setPanel('notes')}><Icon name="bookmark" /></button><button className="icon" aria-label="Text and display" onClick={() => setPanel('look')}><Icon name="type" /></button><button className="icon" aria-label="Export audio" onClick={() => setPanel('export')}><Icon name="download" /></button><button className="icon" aria-label="More" onClick={() => setPanel('more')}><Icon name="more" /></button></header>
-    {settings.provider === 'kokoro-local' && !status.model.ready && <div className="reader-notice"><ModelNotice status={status} refresh={refresh} /></div>}
+    {!here && settings.provider === 'kokoro-local' && !status.model.ready && <div className="reader-notice"><ModelNotice status={status} refresh={refresh} /></div>}
     {original && <main className="original" aria-label="Pages"><Suspense fallback={<p className="muted">Opening the pages…</p>}><Pages id={summary.id} title={summary.title} page={pageAt(state.sentence)} onListen={p => { const n = flat.findIndex(f => (f.block.page ?? 0) >= p); if (n >= 0) void player.play(n) }} /></Suspense></main>}
     {!original && <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} dir="auto" style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
       {viewing === 0 && doc.warnings.map(w => <p key={w} className="warning">{w}</p>)}
@@ -140,7 +143,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
       {state.error && <p className="error" role="alert">{state.error}</p>}
       {viewing !== section && <button className="return" onClick={() => setViewing(section)}>Return to where you are</button>}
       <input className="seek" type="range" min={0} max={Math.max(0, flat.length - 1)} value={state.sentence} onChange={e => player.goTo(+e.target.value)} aria-label="Position in book" aria-valuetext={`${Math.round(done / total * 100)}%, ${doc.sections[section]?.title}`} style={{ '--at': `${flat.length > 1 ? state.sentence / (flat.length - 1) * 100 : 0}%` } as React.CSSProperties} />
-      <div className="controls"><div className="left"><button className="text-button" onClick={() => setPanel('voice')}>{voiceName(settings.voice)}{selected && !selected.local && !status.hosted && <span className="badge">Online</span>}</button><span className="muted time">{Math.round(done / total * 100)}% · about {duration(remaining)} left</span></div>
+      <div className="controls"><div className="left"><button className="text-button" onClick={() => setPanel('voice')}>{here ? deviceVoiceName(here) : voiceName(settings.voice)}{!here && selected && !selected.local && !status.hosted && <span className="badge">Online</span>}</button><span className="muted time">{Math.round(done / total * 100)}% · about {duration(remaining)} left</span></div>
         <div className="middle"><button className="icon" aria-label="Back 15 seconds" onClick={() => player.skip(-15)}><b>−15</b></button><button className="play" aria-label={state.playing ? 'Pause' : 'Play'} aria-busy={state.waiting} onClick={() => player.toggle()}><Icon name={state.playing ? 'pause' : 'play'} size={26} />{state.waiting && <i className="spin" />}</button><button className="icon" aria-label="Forward 30 seconds" onClick={() => player.skip(30)}><b>+30</b></button></div>
         <div className="right"><button className="icon" aria-label="Add a bookmark here" onClick={() => void mark('bookmark')}><Icon name="bookmark" /></button><button className="icon" aria-label="Highlight this passage" onClick={() => void mark('highlight')}><Icon name="pen" /></button><button className={state.sleepAt ? 'icon on' : 'icon'} aria-label="Sleep timer" onClick={() => setPanel('sleep')}><Icon name="moon" /></button>
           <select aria-label="Playback speed" value={state.rate} onChange={e => { player.setRate(+e.target.value); localStorage.setItem('audre.rate', e.target.value) }}>{RATES.map(r => <option key={r} value={r}>{r}×</option>)}</select></div></div>
@@ -154,8 +157,8 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     {panel === 'look' && <Dialog side title="Text and display" onClose={() => setPanel(undefined)}><div className="form">
       <label>Text size<input type="range" min={14} max={36} value={look.size} onChange={e => saveLook({ size: +e.target.value })} /></label><label>Line spacing<input type="range" min={1.3} max={2.4} step={0.05} value={look.leading} onChange={e => saveLook({ leading: +e.target.value })} /></label><label>Line length<input type="range" min={24} max={56} value={look.width} onChange={e => saveLook({ width: +e.target.value })} /></label>
       <label>Typeface<select value={look.font} onChange={e => saveLook({ font: e.target.value as Look['font'] })}><option value="serif">Serif</option><option value="sans">Sans serif</option></select></label><label>Theme<select value={look.theme} onChange={e => saveLook({ theme: e.target.value as Look['theme'] })}><option value="auto">Match this device</option><option value="light">Light</option><option value="sepia">Sepia</option><option value="dark">Dark</option></select></label>
-      <label className="check"><input type="checkbox" checked={look.spaced} onChange={e => saveLook({ spaced: e.target.checked })} />Wider letter and word spacing</label><label className="check"><input type="checkbox" checked={look.follow} onChange={e => saveLook({ follow: e.target.checked })} />Scroll along with the voice</label>{'highlights' in CSS && selected?.timestamps === 'word' && <label className="check"><input type="checkbox" checked={look.words} onChange={e => saveLook({ words: e.target.checked })} />Mark each word as it is spoken</label>}</div></Dialog>}
-    {panel === 'voice' && <VoicePicker settings={settings} onClose={() => setPanel(undefined)} onPick={async (provider, v) => { try { await api.patch('/settings', { provider, voice: v }); await refresh() } catch (e) { say(message(e)) } }} />}
+      <label className="check"><input type="checkbox" checked={look.spaced} onChange={e => saveLook({ spaced: e.target.checked })} />Wider letter and word spacing</label><label className="check"><input type="checkbox" checked={look.follow} onChange={e => saveLook({ follow: e.target.checked })} />Scroll along with the voice</label>{'highlights' in CSS && (here || selected?.timestamps === 'word') && <label className="check"><input type="checkbox" checked={look.words} onChange={e => saveLook({ words: e.target.checked })} />Mark each word as it is spoken</label>}</div></Dialog>}
+    {panel === 'voice' && <VoicePicker language={doc.language} settings={settings} onClose={() => setPanel(undefined)} onPick={async (provider, v) => { try { await api.patch('/settings', { provider, voice: v }); await refresh() } catch (e) { say(message(e)) } }} />}
     {panel === 'sleep' && <Dialog title="Stop playing after" onClose={() => setPanel(undefined)}><div className="choices">{[10, 20, 30, 45, 60].map(m => <button key={m} onClick={() => { player.sleep(m); setPanel(undefined) }}>{m} minutes</button>)}<button onClick={() => { player.sleep('chapter'); setPanel(undefined) }}>This chapter</button>{state.sleepAt && <button onClick={() => { player.sleep(undefined); setPanel(undefined) }}>Turn off timer</button>}</div></Dialog>}
     {panel === 'more' && <Dialog side title="More" onClose={() => setPanel(undefined)}><div className="menu">{printed && <button onClick={() => { setOriginal(!original); setPanel(undefined) }}><Icon name="pages" />{original ? 'Show the text' : 'Show the original pages'}</button>}<button onClick={() => setPanel('next')}><Icon name="list" />Up next{upNext ? ` (${settings.queue.filter(x => x !== summary.id).length})` : ''}</button><button onClick={() => saveText(`${summary.title}.txt`, plainText(doc, summary.title))}><Icon name="download" />Save the text</button><button onClick={() => setPanel('keys')}><Icon name="type" />Keyboard shortcuts</button></div><KeepHere {...{ summary, doc, starts, section, status, settings }} count={flat.length} /></Dialog>}
     {panel === 'next' && <UpNext settings={settings} refresh={refresh} current={summary.id} onClose={() => setPanel(undefined)} />}
@@ -190,16 +193,30 @@ function Search({ flat, doc, onGo, onClose }: { flat: Flat[]; doc: AudreDocument
 }
 
 const HOSTED = 'audre-cloud'
-export function VoicePicker({ settings, onPick, onClose }: { settings: Shared['settings']; onPick: (provider: string, voice: string) => Promise<void>; onClose: () => void }) {
+export function VoicePicker({ settings, language = navigator.language, onPick, onClose }: { language?: string; settings: Shared['settings']; onPick: (provider: string, voice: string) => Promise<void>; onClose: () => void }) {
   const [groups, setGroups] = useState<VoiceGroup[]>(), [playing, setPlaying] = useState(''), [error, setError] = useState(''), audio = useRef<HTMLAudioElement>(null)
+  const here = useSyncExternalStore(subscribeHere, chosenHere)
   useEffect(() => { api.get<VoiceGroup[]>('/voices').then(setGroups, e => setError(message(e))); return () => audio.current?.pause() }, [])
   const sample = async (provider: string, voice: string) => {
-    audio.current?.pause(); const key = `${provider}/${voice}`; if (playing === key) { setPlaying(''); return }
+    audio.current?.pause(); hush(); const key = `${provider}/${voice}`; if (playing === key) { setPlaying(''); return }
     setPlaying(key); setError('')
     try { const r = await fetch(`/api/v1/voices/sample?${new URLSearchParams({ provider, voice })}`); if (!r.ok) throw new ApiError(r.status, '', (await r.json()).error.message); const a = audio.current = new Audio(URL.createObjectURL(await r.blob())); a.onended = () => setPlaying(''); await a.play() } catch (e) { setPlaying(''); setError(message(e)) }
   }
   return <Dialog side title="Voice" onClose={onClose}><p className="muted">All voices are synthetic.</p>{error && <p className="error" role="alert">{error}</p>}{groups?.map(g => <section key={g.provider.id} className="voices"><h3>{g.provider.name}</h3><p className="muted">{g.provider.local ? 'Text stays on this computer.' : g.provider.id === HOSTED ? 'Made by your Audre account.' : 'Text is sent to this service.'}{!g.ready && ` ${g.detail ?? ''}`}</p>
-    <ul>{g.voices.filter(v => g.provider.id !== 'system' || v.locale.startsWith('en')).map(v => { const chosen = settings.provider === g.provider.id && settings.voice === v.id; return <li key={v.id}><button className="pick" aria-pressed={chosen} disabled={!g.ready} onClick={() => void onPick(g.provider.id, v.id)}><strong>{v.name}</strong><small>{v.description ?? v.locale}{v.quality && ` · grade ${v.quality}`}</small></button>{(g.provider.local || g.provider.id === HOSTED) && <button className="icon" disabled={!g.ready} aria-label={`${playing === `${g.provider.id}/${v.id}` ? 'Stop' : 'Hear'} ${v.name}`} onClick={() => void sample(g.provider.id, v.id)}><Icon name={playing === `${g.provider.id}/${v.id}` ? 'pause' : 'play'} size={16} /></button>}</li> })}</ul></section>)}</Dialog>
+    <ul>{g.voices.filter(v => g.provider.id !== 'system' || v.locale.startsWith('en')).map(v => { const chosen = !here && settings.provider === g.provider.id && settings.voice === v.id; return <li key={v.id}><button className="pick" aria-pressed={chosen} disabled={!g.ready} onClick={() => { chooseHere(''); void onPick(g.provider.id, v.id) }}><strong>{v.name}</strong><small>{v.description ?? v.locale}{v.quality && ` · grade ${v.quality}`}</small></button>{(g.provider.local || g.provider.id === HOSTED) && <button className="icon" disabled={!g.ready} aria-label={`${playing === `${g.provider.id}/${v.id}` ? 'Stop' : 'Hear'} ${v.name}`} onClick={() => void sample(g.provider.id, v.id)}><Icon name={playing === `${g.provider.id}/${v.id}` ? 'pause' : 'play'} size={16} /></button>}</li> })}</ul></section>)}<DeviceVoices language={language} here={here} onError={setError} onSample={() => { audio.current?.pause(); setPlaying('') }} /></Dialog>
+}
+
+/** Sorted by language, starting with the book's. */
+function DeviceVoices({ language, here, onError, onSample }: { language: string; here: string; onError: (m: string) => void; onSample: () => void }) {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(), [shown, setShown] = useState(''), [playing, setPlaying] = useState(''), sounding = useRef(false); sounding.current = !!playing
+  useEffect(() => { let live = true; void deviceVoices().then(v => { if (live) setVoices(v) }); return () => { live = false; if (sounding.current) hush() } }, [])
+  if (!voices?.length) return null
+  const base = (l: string) => l.split(/[-_]/)[0]!.toLowerCase(), languages = [...new Set(voices.map(v => base(v.lang)))].map(l => [l, languageName(l)] as const).sort((a, b) => a[1].localeCompare(b[1]))
+  const chosen = voices.find(v => v.voiceURI === here), pick = shown || base(chosen?.lang ?? (languages.some(([l]) => l === base(language)) ? language : voices[0]!.lang))
+  const hear = (v: SpeechSynthesisVoice) => { onSample(); if (playing === v.voiceURI) { hush(); setPlaying(''); return } setPlaying(v.voiceURI); onError(''); speak(v, shortName(v.name), 1).then(done => { if (done) setPlaying('') }, (e: Error) => { setPlaying(''); onError(e.message) }) }
+  return <section className="voices"><h3>Voices on this device</h3><p className="muted">These came with your device. They need no download, and your text stays here. They sound plainer than Audre’s voices, may stop when the screen locks, and cannot be saved to a file. Your choice is for this device only.</p>
+    {languages.length > 1 && <label>Language<select value={pick} onChange={e => setShown(e.target.value)}>{languages.map(([l, name]) => <option key={l} value={l}>{name}</option>)}</select></label>}
+    <ul>{voices.filter(v => base(v.lang) === pick).map(v => <li key={v.voiceURI}><button className="pick" aria-pressed={v.voiceURI === here} onClick={() => { if (playing) hush(); setPlaying(''); chooseHere(v.voiceURI) }}><strong>{shortName(v.name)}</strong><small>{languageName(v.lang)}</small></button><button className="icon" aria-label={`${playing === v.voiceURI ? 'Stop' : 'Hear'} ${shortName(v.name)}, ${languageName(v.lang)}`} onClick={() => hear(v)}><Icon name={playing === v.voiceURI ? 'pause' : 'play'} size={16} /></button></li>)}</ul></section>
 }
 
 function ExportDialog({ summary, doc, section, status, settings, onClose }: { summary: DocumentSummary; doc: AudreDocument; section: number; status: Shared['status']; settings: Shared['settings']; onClose: () => void }) {
@@ -213,6 +230,7 @@ function ExportDialog({ summary, doc, section, status, settings, onClose }: { su
     <label>Read<select value={scope} onChange={e => setScope(e.target.value)}><option value="all">The whole book</option><option value="chapter">This chapter: {doc.sections[section]!.title.slice(0, 50)}</option></select></label>
     <label>Format<select value={format} onChange={e => setFormat(e.target.value)}><option value="m4b" disabled={!status.ffmpeg}>M4B audiobook with chapters</option><option value="mp3" disabled={!status.ffmpeg}>MP3 with chapters</option><option value="m4a" disabled={!status.ffmpeg}>M4A</option><option value="opus" disabled={!status.ffmpeg}>Opus</option><option value="wav">WAV (large)</option></select></label>
     {!status.ffmpeg && <p className="muted">Install FFmpeg to export M4B or MP3, then reopen Audre.</p>}
+    {chosenHere() && <p className="muted">Voices of your device cannot be saved to a file, so this uses {voiceName(settings.voice)}.</p>}
     <p className="muted">About {duration(seconds)} of audio{format === 'wav' ? `, ${megabytes(seconds * 48000)}` : ''}.{ours && ` What is not made yet counts toward this month’s speech. You have ${left ? duration(left) : 'nothing'} left.`}{provider && !provider.local && !ours && <> Up to {characters.toLocaleString()} characters will be sent to {provider.name}{provider.usdPerMillionCharacters !== undefined && `, about $${(characters / 1e6 * provider.usdPerMillionCharacters).toFixed(2)}`}.</>} Export only what you have the right to copy.</p>
     {ours && seconds > left && <p className="error">That is more than you have left this month. Parts you have already heard do not count again.</p>}
     {error && <p className="error" role="alert">{error}</p>}

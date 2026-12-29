@@ -22,7 +22,8 @@ They are best at steady narration: novels, essays, reports, articles. They do no
 
 ## Other voices you can use
 
-- **Your Mac's own voices.** On a Mac, Audre can also use the voices built into the system.
+- **The voices your device already has.** Phones and computers come with voices, often in dozens of languages. Audre can read with them in your browser. They need no download and your text stays on the device. They sound plainer, may stop when the screen locks, and cannot be saved to a file.
+- **Your Mac's voices in audiobooks.** On a Mac, the app can also save an audiobook in one of the system's English voices.
 - **An online service.** You can connect any service that supports the OpenAI speech format, with your own key. Audre asks for your consent first, sends only the text you listen to, and stops at a monthly limit you set. It never switches to an online voice by itself.
 
 ## Copying someone's voice

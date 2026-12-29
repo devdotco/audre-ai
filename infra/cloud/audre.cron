@@ -1,0 +1,5 @@
+# Copy to /etc/cron.d/audre, and change the folder if yours is another. Times are the server's.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+17 3 * * * root /opt/audre-ai/infra/cloud/backup.sh 2>&1 | logger -t audre-backup
+40 4 * * 0 root /opt/audre-ai/infra/cloud/check-backup.sh >/var/backups/audre/check.new 2>&1 && { logger -t audre-check </var/backups/audre/check.new; rm -f /var/backups/audre/check-failed /var/backups/audre/check.new; } || mv /var/backups/audre/check.new /var/backups/audre/check-failed
+*/10 * * * * root /opt/audre-ai/infra/cloud/watch.sh 2>&1 | logger -t audre-watch

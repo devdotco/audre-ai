@@ -113,3 +113,27 @@ test('a book can be read again from its file', async ({ page }) => {
   await page.goto('/#/'); await page.getByRole('button', { name: /^Edit .*(Read twice|again)/i }).first().click(); await page.getByRole('button', { name: 'Read the file again' }).click(); await expect(page.getByText('This is already the best reading Audre has.')).toBeVisible()
   await page.screenshot({ path: '.data/look-reread.png' })
 })
+/** Stands in for the voices of a phone, and writes down what they are asked to say. */
+const phone = () => {
+  const voices = [['Ana', 'es-ES', true], ['Tom', 'en-GB', true], ['Far away', 'en-US', false]].map(([name, lang, localService]) => ({ name, lang, localService, voiceURI: `v-${name}`, default: false })), said: string[] = []; let live: any
+  const synth = Object.assign(new EventTarget(), {
+    getVoices: () => voices, resume() {}, pause() {}, cancel() { const u = live; live = undefined; if (u) setTimeout(() => u.onerror?.({ error: 'canceled' })) },
+    speak(u: any) { live = u; said.push(`${u.voice.name}@${u.rate}: ${u.text}`); setTimeout(() => { if (live === u) u.onboundary?.({ name: 'word', charIndex: u.text.indexOf(' ') + 1 }) }, 50); setTimeout(() => { if (live === u) { live = undefined; u.onend?.({}) } }, 700) },
+  })
+  Object.defineProperty(window, 'speechSynthesis', { value: synth }); Object.assign(window, { SpeechSynthesisUtterance: class { constructor(public text: string) {} }, said })
+}
+const said = (page: Page) => page.evaluate(() => (window as any).said as string[])
+test('a voice of the device reads, moves on, and is never swapped', async ({ page }) => {
+  await page.addInitScript(phone); const audio: string[] = []; page.on('request', r => { if (r.url().includes('/audio')) audio.push(r.url()) })
+  await page.goto('/'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.locator('input[type=file][multiple]').setInputFiles({ name: 'casa.md', mimeType: 'text/markdown', buffer: Buffer.from('# La casa\n\nUna lámpara al 5% [3]. Dos barcos. Tres casas. Cuatro calles.\n\n| A | B |\n|-|-|\n| 1 | 2 |\n\nFin del libro.') }); await expect(page.locator('.current')).toBeVisible()
+  await page.getByRole('button', { name: 'Heart' }).click(); const dialog = page.getByRole('dialog'); await expect(dialog.getByText('Voices on this device')).toBeVisible(); await expect(dialog.getByText('Far away')).toHaveCount(0)
+  await dialog.getByLabel('Language').selectOption('es'); await dialog.getByRole('button', { name: /^Hear Ana/ }).click(); await expect.poll(() => said(page)).toEqual(['Ana@1: Ana']); await dialog.getByRole('button', { name: /^Ana/ }).click(); await expect(dialog.getByRole('button', { name: /^Ana/ })).toHaveAttribute('aria-pressed', 'true'); await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Play', exact: true }).click(); await expect.poll(async () => (await said(page)).length).toBeGreaterThan(3)
+  // Spanish keeps its percent sign, the reference is left out, and the word is marked.
+  expect((await said(page)).slice(1, 4)).toEqual(['Ana@1: La casa', 'Ana@1: Una lámpara al 5%.', 'Ana@1: Dos barcos.']); await expect.poll(() => page.evaluate(() => { const r = [...((CSS as any).highlights.get('word') ?? [])][0]; return r ? String(r) : '' })).not.toBe('')
+  await page.getByLabel('Playback speed').selectOption('1.5'); await expect.poll(async () => (await said(page)).at(-1)).toContain('@1.5: ')
+  await page.getByRole('button', { name: 'Pause' }).click(); const place = await at(page), count = (await said(page)).length; await page.waitForTimeout(900); expect((await said(page)).length).toBe(count); expect(await at(page)).toBe(place)
+  await page.getByRole('button', { name: 'Play', exact: true }).click(); await expect.poll(async () => (await said(page)).at(-1), { timeout: 10_000 }).toContain('Fin del libro.'); expect((await said(page)).join()).not.toContain('|'); await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible(); expect(audio).toEqual([])
+  // It is remembered here. If it goes away, Audre says so.
+  await page.reload(); await expect(page.getByRole('button', { name: 'Ana' })).toBeVisible(); await page.evaluate(() => { localStorage.setItem('audre.device', 'v-gone') }); await page.reload(); await page.getByRole('button', { name: 'Play', exact: true }).click(); await expect(page.getByText('is not on this device any more')).toBeVisible()
+})

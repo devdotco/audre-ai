@@ -12,13 +12,13 @@ Figures for other products come from their own pricing pages and documentation, 
 | Free limit | None | None stated | 10 voices, up to 1.5× speed, 5 files | 10 hours of speech a month |
 | Voice runs on | Your computer | Your device | Their service | Their service |
 | Open source | Yes, AGPL-3.0 | Yes, by its own description | No | No |
-| Languages | English | Several, depending on the voice | 60+ | 90+ |
+| Languages | English, and others if your device has a voice for them | Several, depending on the voice | 60+ | 90+ |
 | Phone apps | No | Not listed on its home page | iPhone and Android | iPhone and Android |
 | Ready to install | Not yet | Yes | Yes | Yes |
 
 ## Which one to choose
 
-**Choose Audre** if you read in English, want your files to stay on your own computer, and are comfortable with something at an early stage.
+**Choose Audre** if you mostly read in English, want your files to stay on your own computer, and are comfortable with something at an early stage.
 
 **Choose an established open project** if you want open source and an installer today. [Audre and OpenReader](/openreader-alternative)
 

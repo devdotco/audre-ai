@@ -20,7 +20,7 @@ const FAQ = [
   ['Is Audre really free?', <>Yes. The app that runs on your computer is free and complete, with no account and no listening limit. A paid cloud service will be for people who would rather not run anything themselves. It is not open yet. <a href="/pricing">See the prices</a></>],
   ['Does it work offline?', 'Yes. Audre downloads its voice once, about 107 MB. After that it needs no connection to read or to make audiobooks.'],
   ['What computer do I need?', <>It has been tested on Macs with Apple silicon. The core also passes its tests on Windows and Linux, but there is no download for them yet. Macs with Intel chips are not supported. <a href="/desktop">Details</a></>],
-  ['Which languages does it read?', 'English only for now, in American and British accents.'],
+  ['Which languages does it read?', 'Audre’s own voices speak English, in American and British accents. It can also use the voices your device already has, which may cover many other languages.'],
   ['Can I sell or share the audiobooks I make?', <>Only if you have the right to. Audre claims no rights in your files or audio, and it cannot give you rights to someone else’s book. <a href="/copyright">How copyright works here</a></>],
 ] as const
 

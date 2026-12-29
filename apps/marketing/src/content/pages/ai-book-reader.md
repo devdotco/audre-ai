@@ -47,7 +47,7 @@ Names are the hardest part for any synthetic voice. When Audre gets one wrong, w
 ## What it cannot do yet
 
 - **Scanned pages.** Audre can read them with text recognition, in English, but some words come out wrong.
-- **Other languages.** The voices speak English, with American and British accents.
+- **Other languages.** Audre's own voices speak English, with American and British accents. For others, it can use the voices your device already has, which sound plainer.
 - **Kindle files and DRM.** Audre does not open protected books, and will not help remove the protection.
 - **Syncing without a server.** Two devices stay in step only through [an Audre server](/self-hosted). Without one, back up your library to a single file and restore it elsewhere.
 

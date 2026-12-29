@@ -6,7 +6,10 @@
  */
 import { readWordHeader, wordTimes, type WordTime } from '../../../packages/tts-contract/src/wav.ts'
 
-export interface PlayerSource { count: number; characters: (n: number) => number; url: (n: number) => string; sectionEnd: (n: number) => number }
+import { deviceVoices, hush, say } from './device.ts'
+
+/** `device` names a voice of this phone or computer, and what it should say. An empty passage is passed over. */
+export interface PlayerSource { device?: () => { voice: string; text: (n: number, language: string) => string } | undefined; count: number; characters: (n: number) => number; url: (n: number) => string; sectionEnd: (n: number) => number }
 export interface PlayerState { sentence: number; playing: boolean; waiting: boolean; error: string | undefined; rate: number; sleepAt: number | 'chapter' | undefined; finished: boolean }
 
 const AHEAD = 3
@@ -28,6 +31,9 @@ export class Player {
   #loaded = -1
   #sleepTimer: ReturnType<typeof setTimeout> | undefined
   #sleepSection = -1
+  /** Speaking with a voice of this device, and the word it has reached. */
+  #aloud = false
+  #word: number | undefined
 
   constructor(source: PlayerSource, sentence: number, rate: number) {
     this.#source = source
@@ -62,7 +68,8 @@ export class Player {
   }
 
   async play(sentence = this.state.sentence, offset?: number): Promise<void> {
-    const turn = ++this.#turn
+    const turn = ++this.#turn, device = this.#source.device?.()
+    if (device) return this.#speak(turn, sentence, device)
     if (sentence === this.#loaded && offset === undefined && this.audio.src && !this.audio.ended) {
       this.#set({ playing: true, error: undefined, finished: false })
       await this.audio.play().catch(() => this.#set({ playing: false })); return
@@ -91,16 +98,34 @@ export class Player {
       this.#set({ playing: false, waiting: false, error: blocked ? 'Press play to start listening.' : error instanceof Error ? error.message : 'This passage could not be read aloud.' })
     }
   }
+  async #speak(turn: number, sentence: number, { voice: uri, text }: NonNullable<ReturnType<NonNullable<PlayerSource['device']>>>): Promise<void> {
+    this.audio.pause(); hush(); this.#drop(() => false); this.#loaded = -1; this.#aloud = true
+    this.#set({ sentence, playing: true, waiting: true, error: undefined, finished: false })
+    try {
+      const voice = (await deviceVoices()).find(v => v.voiceURI === uri); if (turn !== this.#turn) return
+      if (!voice) throw new Error('The voice you chose is not on this device any more. Choose another voice.')
+      for (let n = sentence; n < this.#source.count; n++) {
+        const words = text(n, voice.lang); if (!words) continue
+        this.#word = undefined; this.#set({ sentence: n, waiting: false })
+        const said = await say(voice, words, this.state.rate, w => { this.#word = w }); if (turn !== this.#turn) return
+        // Something else took over the voice, such as a sample.
+        if (!said) { this.#aloud = false; this.#set({ playing: false }); return }
+        if (this.state.sleepAt === 'chapter' && n >= this.#sleepSection) { this.sleep(undefined); this.#move(Math.min(n + 1, this.#source.count - 1)); return }
+      }
+      this.#aloud = false; this.#set({ playing: false, waiting: false, finished: true })
+    } catch (e) { if (turn === this.#turn) { this.#aloud = false; this.#set({ playing: false, waiting: false, error: e instanceof Error && e.message ? e.message : undefined }) } }
+  }
+  #quiet() { if (this.#aloud) { this.#aloud = false; hush() } }
   /** The word being spoken, counted within the spoken text. Undefined when this voice does not say when. */
-  word(): number | undefined { const t = this.audio.currentTime; return this.#loaded === this.state.sentence ? this.#words.findLast(w => w.start <= t)?.word : undefined }
+  word(): number | undefined { if (this.#aloud) return this.#word; const t = this.audio.currentTime; return this.#loaded === this.state.sentence ? this.#words.findLast(w => w.start <= t)?.word : undefined }
   #ended() {
     const next = this.#loaded + 1
     if (this.state.sleepAt === 'chapter' && this.#loaded >= this.#sleepSection) { this.sleep(undefined); this.#move(Math.min(next, this.#source.count - 1)); return }
     if (next >= this.#source.count) { this.#loaded = -1; this.#set({ playing: false, finished: true }); return }
     void this.play(next)
   }
-  #move(sentence: number) { this.#turn++; this.audio.pause(); this.#loaded = -1; this.#set({ sentence, playing: false, waiting: false }) }
-  pause() { this.#turn++; this.#set({ playing: false, waiting: false }); this.audio.pause() }
+  #move(sentence: number) { this.#turn++; this.#quiet(); this.audio.pause(); this.#loaded = -1; this.#set({ sentence, playing: false, waiting: false }) }
+  pause() { this.#turn++; this.#quiet(); this.#set({ playing: false, waiting: false }); this.audio.pause() }
   toggle() { if (this.state.playing) this.pause(); else void this.play(this.state.finished ? 0 : undefined) }
   goTo(sentence: number) { const n = Math.max(0, Math.min(sentence, this.#source.count - 1)); if (this.state.playing) void this.play(n); else { this.#move(n); this.#set({ finished: false, error: undefined }) } }
 
@@ -115,7 +140,7 @@ export class Player {
     n = Math.min(n, this.#source.count - 1)
     if (this.state.playing) void this.play(n, at || undefined); else this.goTo(n)
   }
-  setRate(rate: number) { this.audio.defaultPlaybackRate = this.audio.playbackRate = rate; this.#set({ rate }) }
+  setRate(rate: number) { this.audio.defaultPlaybackRate = this.audio.playbackRate = rate; this.#set({ rate }); if (this.#aloud && this.state.playing) void this.play() }
   sleep(value: number | 'chapter' | undefined) {
     clearTimeout(this.#sleepTimer)
     if (typeof value === 'number') this.#sleepTimer = setTimeout(() => { this.pause(); this.#set({ sleepAt: undefined }) }, value * 60_000)
@@ -123,6 +148,6 @@ export class Player {
     this.#set({ sleepAt: typeof value === 'number' ? Date.now() + value * 60_000 : value })
   }
   /** The voice or reading settings changed, so fetched audio is out of date. */
-  refresh() { const { playing, sentence } = this.state; this.#drop(() => false); this.#loaded = -1; if (playing) void this.play(sentence); else this.audio.removeAttribute('src') }
-  destroy() { this.#gone.abort(); this.#turn++; clearTimeout(this.#sleepTimer); this.audio.pause(); this.#drop(() => false); this.audio.removeAttribute('src'); this.#listeners.clear() }
+  refresh() { const { playing, sentence } = this.state; this.#quiet(); this.audio.pause(); this.#drop(() => false); this.#loaded = -1; if (playing) void this.play(sentence); else this.audio.removeAttribute('src') }
+  destroy() { this.#gone.abort(); this.#turn++; this.#quiet(); clearTimeout(this.#sleepTimer); this.audio.pause(); this.#drop(() => false); this.audio.removeAttribute('src'); this.#listeners.clear() }
 }

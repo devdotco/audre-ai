@@ -21,7 +21,7 @@ export function ModelNotice({ status, refresh }: Pick<Shared, 'status' | 'refres
     const { done, total } = model.installing, percent = Math.floor(done / total * 100)
     return <section className="notice" aria-label="Voice download"><div><h2>Downloading the voice</h2><p>{megabytes(done)} of {megabytes(total)}</p><progress value={done} max={total} aria-label="Download progress">{percent}%</progress></div><button onClick={() => void api.delete('/model/download').then(refresh)}>Cancel</button></section>
   }
-  return <section className="notice"><div><h2>Get the reading voice</h2><p>A one-time download of about 107 MB from Hugging Face. After that, reading aloud happens on this computer and works offline.</p>{(error || model.error) && <p className="error" role="alert">{error || model.error}</p>}</div>
+  return <section className="notice"><div><h2>Get the reading voice</h2><p>A one-time download of about 107 MB from Hugging Face. After that, reading aloud happens on this computer and works offline. Or open a book and choose a voice your device already has.</p>{(error || model.error) && <p className="error" role="alert">{error || model.error}</p>}</div>
     <button className="primary" onClick={() => void api.post('/model', { variant: 'standard' }).then(refresh, e => setError(message(e)))}>Download voice</button></section>
 }
 

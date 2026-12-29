@@ -22,7 +22,7 @@ test('the reader on the homepage plays, moves on by itself and starts from any s
 })
 test('voices, notes, search, the library and honest limits', async ({ page }) => {
   const r = await reader(page, '/ai-book-reader')
-  await r.getByRole('button', { name: 'Audre', exact: true }).click(); await expect(r.locator('.voices li')).toHaveCount(4); await r.locator('.pick', { hasText: 'Emma' }).click(); await expect(r.locator('.pick', { hasText: 'Emma' })).toHaveAttribute('aria-pressed', 'true')
+  await r.getByRole('button', { name: 'Audre', exact: true }).click(); await expect(r.locator('.voices').first().locator('li')).toHaveCount(4); await r.locator('.pick', { hasText: 'Emma' }).click(); await expect(r.locator('.pick', { hasText: 'Emma' })).toHaveAttribute('aria-pressed', 'true')
   const asked = page.waitForRequest(/af_heart-sample\.mp3/); await r.getByRole('button', { name: 'Hear Heart' }).click(); await asked; await r.getByRole('button', { name: 'Close' }).click()
   const spoken = page.waitForRequest(/bf_emma-frankenstein-0\.mp3/); await r.getByRole('button', { name: 'Play', exact: true }).click(); await spoken; await r.getByRole('button', { name: 'Pause' }).click()
   await r.getByRole('button', { name: 'Add a bookmark here' }).click(); await expect(r.getByText('Bookmark added.')).toBeVisible()

@@ -78,9 +78,17 @@ One worker makes speech for one listener at a time. Start more on other machines
 
 ## Backup, upgrade and rollback
 
-1. Back up PostgreSQL and the files together, the database first: `docker compose exec database pg_dump -U postgres -Fc audre > audre.dump`. Speech can be left out, because it is made again.
+1. Copy `infra/cloud/audre.cron` to `/etc/cron.d/audre`. It runs three scripts, which need `rsync`:
+
+   | Script | When | What |
+   |---|---|---|
+   | `backup.sh` | Every night | Copies the database, payment records and book files to `/var/backups/audre/<date>`, and keeps 30 days. Speech is left out, because it can be made again |
+   | `check-backup.sh` | Every week | Restores the newest copy into a database of its own, and compares every book's file with its checksum |
+   | `watch.sh` | Every 10 minutes | Emails the admins when the service, the disk, the queue or the backups need a look, and again when all is well |
+
+   **These copies are on the same server.** Send the folder somewhere else too, or losing the server loses both.
 2. Upgrade with `docker compose build web`, then `docker compose up -d --wait`. The database updates itself, one server at a time.
-3. An older version refuses a newer database. To go back, restore the backup.
+3. An older version refuses a newer database. To go back, stop `web` and `worker`, restore `database.dump` with `pg_restore --clean`, and copy `files` back into the volume, owned by user 1000.
 4. **Restoring an old backup brings back accounts and books people have since deleted.** Keep backups for a short, published time, and repeat the deletions after a restore.
 
 `AUDRE_SECRET` seals the two-step sign-in keys. Keep a copy away from the database backup. If it is lost or changed, people with two-step sign-in cannot get in until you run `two-step-off` for them, and keys for voice services and signing secrets have to be entered again.

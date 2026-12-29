@@ -7,6 +7,7 @@ import { serve } from '@hono/node-server'
 import { KokoroProvider, ModelStore } from '@audre/kokoro'
 import { findFfmpeg } from '@audre/narration'
 import { SOURCE_URL, VERSION } from '@audre/server'
+import { messages } from './mail.ts'
 import { Accounts, Admin, Allowances, createCloud, Database, FileStore, Hooks, Jobs, Ledger, S3Store, Seal, Services, smtp, Store, Worker } from './index.ts'
 
 const HELP = `Audre hosted service
@@ -20,6 +21,7 @@ const HELP = `Audre hosted service
   two-step-off <email>                  for someone who lost their phone and their recovery codes
   admin <email>      admin-off <email>  let someone use the admin page, or stop that
   stats                                 totals only, never names or content
+  alert                                 email the admins what is typed or piped in
 
 Needs AUDRE_DATABASE_URL and either AUDRE_FILES_DIR or AUDRE_S3_ENDPOINT, _BUCKET, _REGION, _KEY and _SECRET.
 AUDRE_SECRET, 32 characters or more, turns on two-step sign-in. Keep it: without it those accounts cannot sign in.
@@ -48,6 +50,11 @@ async function main(): Promise<void> {
       case 'two-step-off': await accounts.clearTwoStep(args[0] ?? ''); console.log('Done. A password is enough again.'); return await finish()
       case 'admin': case 'admin-off': await accounts.setAdmin(args[0] ?? '', command === 'admin'); console.log(command === 'admin' ? 'Done. They need two-step sign-in, then the page is under Settings.' : 'Done.'); return await finish()
       case 'stats': console.log(JSON.stringify(await new Admin(db, new Jobs(db), accounts).stats(), null, 2)); return await finish()
+      case 'alert': {
+        const mail = smtp(need('AUDRE_SMTP_URL'), need('AUDRE_MAIL_FROM')); let text = ''; for await (const part of process.stdin) text += part; if (!text.trim()) throw new Error('There is nothing to send.')
+        const { rows } = await db.pool.query('SELECT email FROM accounts WHERE admin AND NOT disabled'); if (!rows.length) throw new Error('There is no admin to tell.')
+        for (const { email } of rows) await mail({ to: email, ...messages.alert(text.trim().slice(0, 2000), origin()) }); console.log(`Told ${rows.length}.`); return await finish()
+      }
       case 'web': case 'worker': break
       default: throw new Error(`Unknown command "${command}".`)
     }

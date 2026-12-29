@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AccountSection, SyncSection, type Session } from './account.tsx'
 import { Developers } from './developers.tsx'
+import { chosenHere, deviceVoiceName, subscribeHere } from './device.ts'
 import { api, message, request, type Settings } from './api.ts'
 import { Header, ModelNotice, type Shared } from './library.tsx'
 import { forget, needsKeeping } from './offline.ts'
@@ -10,14 +11,14 @@ import { megabytes, voiceName } from './ui.tsx'
 
 export function SettingsView({ status, settings, refresh }: Shared) {
   const [note, setNote] = useState<{ text: string; bad?: boolean }>(), [voices, setVoices] = useState(false), [service, setService] = useState(false), restore = useRef<HTMLInputElement>(null), [signedIn, setSignedIn] = useState(false)
-  const hosted = !!status.hosted
+  const hosted = !!status.hosted, here = useSyncExternalStore(subscribeHere, chosenHere)
   useEffect(() => { api.get<Session>('/session').then(s => setSignedIn(s.passwordRequired), () => {}) }, [])
   const act = (work: Promise<unknown>, done = 'Saved.') => void work.then(async () => { await refresh(); setNote({ text: done }) }, e => setNote({ text: message(e), bad: true }))
   const save = (change: Partial<Settings>) => act(api.patch('/settings', change))
   const check = (key: 'skipCitations' | 'skipUrls' | 'readTables' | 'readCode', label: string) => <label className="check"><input type="checkbox" checked={settings[key]} onChange={e => save({ [key]: e.target.checked })} />{label}</label>
   return <div className="page"><Header /><main className="settings"><h1>Settings</h1>{status.hosted?.admin && <p><a href="#/admin">Admin page</a></p>}<ModelNotice status={status} refresh={refresh} />
     <p role="status" className={note?.bad ? 'error' : 'muted note'}>{note?.text}</p>
-    <section><h2>Voice</h2><p>Reading with <strong>{voiceName(settings.voice)}</strong>. <button className="text-button" onClick={() => setVoices(true)}>Choose a voice</button></p>
+    <section><h2>Voice</h2><p>Reading with <strong>{here ? deviceVoiceName(here) : voiceName(settings.voice)}</strong>{here && ', a voice of this device'}. <button className="text-button" onClick={() => setVoices(true)}>Choose a voice</button></p>
       <label>Speaking pace when audio is made<select value={settings.generationRate} onChange={e => save({ generationRate: +e.target.value })}>{[0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3].map(r => <option key={r} value={r}>{r}×</option>)}</select></label><small className="muted">Changing this makes new audio. To listen faster, use the speed control in the player.</small>
       {!hosted && <ul className="jobs">{status.model.variants.map(v => <li key={v.id}><div><strong>{v.label}</strong> <span className="muted">{v.installed ? status.model.selected === v.id ? 'In use' : 'Downloaded' : 'Not downloaded'}</span></div>{(!v.installed || status.model.selected !== v.id) && <button disabled={!!status.model.installing} onClick={() => act(api.post('/model', { variant: v.id }), v.installed ? 'Switching voice model.' : 'Download started.')}>{v.installed ? 'Use' : 'Download'}</button>}{v.installed && <button onClick={() => act(api.delete(`/model/${v.id}`), 'Voice model deleted.')}>Delete</button>}</li>)}</ul>}</section>
     <section><h2>What to read aloud</h2>{check('skipCitations', 'Skip reference numbers such as [12]')}{check('skipUrls', 'Skip web addresses')}{check('readTables', 'Read tables')}{check('readCode', 'Read code')}</section>
