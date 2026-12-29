@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 import { readdirSync, rmSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
 import { serve } from '@hono/node-server'
 import { KokoroProvider, ModelStore } from '@audre/kokoro'
@@ -24,6 +25,7 @@ Needs AUDRE_DATABASE_URL and either AUDRE_FILES_DIR or AUDRE_S3_ENDPOINT, _BUCKE
 AUDRE_SECRET, 32 characters or more, turns on two-step sign-in. Keep it: without it those accounts cannot sign in.
 AUDRE_SMTP_URL and AUDRE_MAIL_FROM let it send email, so people can reset passwords themselves.
 AUDRE_SIGNUP=1 lets anyone join. It needs email, and AUDRE_TERMS_URL, AUDRE_PRIVACY_URL and AUDRE_TERMS_VERSION.
+AUDRE_THREADS is how many cores a worker uses for speech. All of them, up to four, unless you set it.
 AUDRE_SIGNUP_HOURS and AUDRE_SIGNUP_GB are what a new account gets without a plan. Nothing, unless you set them.
 A worker empties AUDRE_WORK_DIR of its own files when it starts. Never share one between workers.`
 const env = process.env, [command, ...args] = process.argv.slice(2)
@@ -50,7 +52,9 @@ async function main(): Promise<void> {
     }
     const objects = env.AUDRE_S3_ENDPOINT ? new S3Store({ endpoint: env.AUDRE_S3_ENDPOINT, bucket: need('AUDRE_S3_BUCKET'), region: env.AUDRE_S3_REGION ?? 'auto', accessKeyId: need('AUDRE_S3_KEY'), secretAccessKey: need('AUDRE_S3_SECRET') }) : new FileStore(resolve(need('AUDRE_FILES_DIR')))
     const store = new Store(db, objects), jobs = new Jobs(db), ledger = new Ledger(db), allowances = new Allowances(db, env.AUDRE_BILLING_URL ? { url: env.AUDRE_BILLING_URL, token: need('AUDRE_BILLING_TOKEN') } : undefined)
-    const models = new ModelStore(resolve(env.AUDRE_MODEL_DIR ?? join(env.AUDRE_FILES_DIR ?? '.', 'model'))), engine = new KokoroProvider(models)
+    const models = new ModelStore(resolve(env.AUDRE_MODEL_DIR ?? join(env.AUDRE_FILES_DIR ?? '.', 'model'))), 
+      // The app leaves a core for its reader. A server's worker has nobody in front of it, and on two cores that would halve its speed.
+      engine = new KokoroProvider(models, { threads: Number(env.AUDRE_THREADS) || Math.min(4, availableParallelism()) })
     let stop: () => Promise<void>
     if (command === 'worker') {
       if (!(await engine.health()).ready) { console.log('Downloading the voice…'); await models.install('standard') }

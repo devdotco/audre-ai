@@ -19,13 +19,16 @@
 cd infra/cloud
 # .env: AUDRE_ORIGIN, POSTGRES_PASSWORD, AUDRE_DB_PASSWORD (letters and digits only),
 # and AUDRE_SECRET (32 or more random characters, never changed)
-docker compose up -d --build --wait
+docker compose build web
+docker compose up -d --wait
 docker compose exec web node apps/cloud/src/main.ts invite ann@example.com --hours 5 --gb 2
 ```
 
 The last command prints a link to send to that person. The link works once, for 14 days. The worker downloads the voice, about 107 MB, on its first start.
 
-Put a proxy with TLS in front of `127.0.0.1:4748`. Set `AUDRE_TRUST_PROXY=1` **only** if that proxy adds the visitor's address as the last entry of `X-Forwarded-For`. Without it, everyone shares one sign-in limit. Allow uploads of 100 MB and requests of up to 3 minutes. Behind Cloudflare, which stops waiting sooner, a large import or backup can appear to fail while it finishes. Reload the library to see it.
+On a server of its own, add `AUDRE_HOSTNAME` and `AUDRE_TRUST_PROXY=1` to `.env`, point that name at the server, open ports 80 and 443, and start with `docker compose --profile proxy up -d`. Caddy then gets and renews the certificate. It works with or without Cloudflare in front.
+
+Or put your own proxy with TLS in front of `127.0.0.1:4748`. Set `AUDRE_TRUST_PROXY=1` **only** if that proxy adds the visitor's address as the last entry of `X-Forwarded-For`. Without it, everyone shares one sign-in limit. Allow uploads of 100 MB and requests of up to 3 minutes. Behind Cloudflare, which stops waiting sooner, a large import or backup can appear to fail while it finishes. Reload the library to see it.
 
 ## Email and open sign-up
 
@@ -76,7 +79,7 @@ One worker makes speech for one listener at a time. Start more on other machines
 ## Backup, upgrade and rollback
 
 1. Back up PostgreSQL and the files together, the database first: `docker compose exec database pg_dump -U postgres -Fc audre > audre.dump`. Speech can be left out, because it is made again.
-2. Upgrade with `docker compose up -d --build --wait`. The database updates itself, one server at a time.
+2. Upgrade with `docker compose build web`, then `docker compose up -d --wait`. The database updates itself, one server at a time.
 3. An older version refuses a newer database. To go back, restore the backup.
 4. **Restoring an old backup brings back accounts and books people have since deleted.** Keep backups for a short, published time, and repeat the deletions after a restore.
 
