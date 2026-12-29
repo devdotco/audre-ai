@@ -25,7 +25,8 @@ export const NewExport = VoiceQuery.extend({ format: z.enum(EXPORT_FORMATS), sec
 const id = z.string(), Summary = z.object({ id, revision: z.string(), title: z.string(), author: z.string(), language: z.string(), sourceName: z.string(), sourceUrl: z.string().nullable(), hasCover: z.boolean(), sentenceCount: z.number(), characterCount: z.number(), createdAt: z.string(), openedAt: z.string().nullable(), position: z.number().describe('The sentence last read'), tags: z.array(z.string()), folder: z.string().describe('Empty when it is in no folder') })
 const Annotation = NewAnnotation.extend({ id, documentId: id, createdAt: z.string() })
 const Export = z.object({ id, documentId: id, status: z.enum(['queued', 'running', 'done', 'failed', 'cancelled']), done: z.number(), total: z.number(), file: z.string().nullable(), error: z.string().nullable(), format: z.enum(EXPORT_FORMATS), createdAt: z.string() })
-const Added = z.object({ document: Summary, existing: z.boolean(), warnings: z.array(z.string()) })
+const Added = z.object({ document: Summary, existing: z.boolean(), warnings: z.array(z.string()), unread: z.number().optional().describe('Pages that are pictures. POST /scans can read them') })
+const Scan = z.object({ id, name: z.string(), state: z.enum(['reading', 'done', 'failed']), done: z.number().describe('Pages read'), total: z.number(), document: Summary.optional(), warnings: z.array(z.string()).optional(), error: z.string().optional() })
 const Sentence = z.object({ id: z.number(), start: z.number(), end: z.number() }).describe('Offsets into the text of its block')
 const Book = z.object({ summary: Summary, annotations: z.array(Annotation), document: z.object({ title: z.string(), language: z.string(), warnings: z.array(z.string()), sections: z.array(z.object({ id: z.number(), title: z.string(), blocks: z.array(z.object({ id: z.number(), kind: z.string(), text: z.string(), sentences: z.array(Sentence) }).loose()) })) }).loose() })
 
@@ -49,6 +50,9 @@ export const ROUTES: Record<string, Route> = {
   'DELETE /providers/:id': { summary: 'Disconnect a service and delete its key', status: 204 },
   'GET /documents': { summary: 'List the library', gives: z.array(Summary) },
   'POST /documents': { summary: 'Add a file. The request body is the file itself', query: z.object({ name: z.string().min(1).max(255).describe('File name, with its extension') }), upload: FILE, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
+  'POST /scans': { summary: 'Add a PDF made of pictures, by recognizing its text on this computer. It takes a while, so ask for its progress', query: z.object({ name: z.string().min(1).max(255) }), upload: FILE, status: 202, gives: Scan },
+  'GET /scans/:id': { summary: 'How far that is. The document is there when the state is done', gives: Scan },
+  'DELETE /scans/:id': { summary: 'Cancel it', status: 204 },
   'POST /documents/url': { summary: 'Add a web page', body: NewUrl, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
   'POST /feeds/read': { summary: 'Read an RSS or Atom feed, or an OPDS book catalog', body: FeedAddress, gives: z.object({ title: z.string(), url: z.string(), next: z.string().nullable(), entries: z.array(z.object({ title: z.string(), author: z.string(), summary: z.string(), published: z.string().nullable(), url: z.string(), kind: z.enum(['page', 'book', 'catalog', 'other']) })) }) },
   'POST /documents/text': { summary: 'Add pasted text', body: NewText, status: 201, gives: Added, also: { 200: 'It was already in the library' } },

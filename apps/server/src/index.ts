@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -119,7 +120,7 @@ export function createApp(options: AppOptions) {
   app.onError((error, c) => {
     if (error instanceof HttpError) return fail(c, error.status, error.code, error.message)
     if (error instanceof z.ZodError) return fail(c, 422, 'invalid_request', error.issues.map(i => `${i.path.join('.') || 'request'}: ${i.message}`).join('; '))
-    if (error instanceof ImportError) return fail(c, 422, 'import_failed', error.message)
+    if (error instanceof ImportError) return fail(c, 422, error.scan ? 'scanned' : 'import_failed', error.message)
     if (error instanceof SpeechError) return fail(c, error.code === 'provider_failed' ? 502 : error.code === 'not_ready' ? 503 : 422, error.code, error.message)
     // Only the stack: messages could contain book text.
     console.error(`[audre] ${c.req.method} ${c.req.path}\n${error.stack?.split('\n').slice(1, 6).join('\n')}`)
@@ -185,9 +186,22 @@ export function createApp(options: AppOptions) {
   api.get('/documents', c => c.json(library.list()))
   api.post('/documents', async c => {
     const name = z.string().min(1).max(255).parse(c.req.query('name')), data = await upload(c, MAX_FILE_BYTES)
-    const { summary, existing } = library.add(await importFile({ data, name }), { name, file: data })
-    return c.json({ document: summary, existing, warnings: library.content(summary.id)!.warnings }, existing ? 200 : 201)
+    const document = await importFile({ data, name }), { summary, existing } = library.add(document, { name, file: data })
+    return c.json({ document: summary, existing, warnings: library.content(summary.id)!.warnings, ...(document.unread ? { unread: document.unread } : {}) }, existing ? 200 : 201)
   })
+  // One at a time: recognizing text keeps a processor core busy for a while.
+  let scan: { id: string; name: string; state: 'reading' | 'done' | 'failed'; done: number; total: number; document?: DocumentSummary; warnings?: string[]; error?: string; stop: AbortController } | undefined
+  const shown = ({ stop: _, ...s }: NonNullable<typeof scan>) => s
+  api.post('/scans', async c => {
+    if (scan?.state === 'reading') return fail(c, 409, 'busy', 'Audre is already reading a scan. Wait for it, or cancel it.')
+    const name = z.string().min(1).max(255).parse(c.req.query('name')), stop = new AbortController(), mine: NonNullable<typeof scan> = scan = { id: randomUUID(), name, state: 'reading', done: 0, total: 0, stop }
+    const data = await upload(c, MAX_FILE_BYTES).catch(e => { scan = undefined; throw e })
+    void importFile({ data, name, scans: true }, { signal: stop.signal, onPage: (done, total) => { mine.done = done; mine.total = total } }).then(d => { stop.signal.throwIfAborted(); const { summary } = library.add(d, { name, file: data }); mine.document = summary; mine.warnings = d.warnings ?? []; mine.state = 'done' })
+      .catch((e: unknown) => { mine.state = 'failed'; mine.error = e instanceof ImportError ? e.message : stop.signal.aborted ? 'Canceled.' : 'This file could not be read.' })
+    return c.json(shown(mine), 202)
+  })
+  api.get('/scans/:id', c => { if (scan?.id !== c.req.param('id')) throw missing('That scan'); return c.json(shown(scan)) })
+  api.delete('/scans/:id', c => { if (scan?.id !== c.req.param('id')) throw missing('That scan'); scan.stop.abort(); return c.body(null, 204) })
   api.post('/documents/url', async c => {
     const { url, feed } = await body(c, NewUrl), saved = feed && library.settings().feeds.some(f => f.url === feed), near = saved && URL.canParse(url) && new URL(url).host === new URL(feed).host
     const page = await importUrl(url, { maxBytes: 100e6, timeoutMs: 60_000, ...(near ? { allow: await reach(url) } : {}) })
@@ -285,5 +299,5 @@ export function createApp(options: AppOptions) {
       return file(c, send, MIME[extname(send)] ?? 'application/octet-stream', { 'Cache-Control': found && path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' })
     })
   }
-  return { app, library, close: async () => { install?.controller.abort(); await sync.stop(); await exporter.close(); await kokoro.unload(); library.close(); release() } }
+  return { app, library, close: async () => { install?.controller.abort(); scan?.stop.abort(); await sync.stop(); await exporter.close(); await kokoro.unload(); library.close(); release() } }
 }

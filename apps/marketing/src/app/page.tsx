@@ -9,7 +9,7 @@ import { SITE } from '../site.ts'
 export const metadata = meta('/', SITE.title, 'Audre reads EPUB, PDF, Word and web pages aloud in a natural voice, on your own computer. Free, open source, no account.')
 const FORMATS = [
   ['EPUB', '/epub-to-audio', 'Keeps chapters, pictures and the cover. Books locked with DRM cannot be opened.'],
-  ['PDF', '/pdf-to-audio', 'Leaves out page numbers and repeated headers, and joins words split across lines. Scanned pages cannot be read yet, and Audre tells you which they are.'],
+  ['PDF', '/pdf-to-audio', 'Leaves out page numbers and repeated headers, and joins words split across lines. Reads scanned pages in English too, with some mistakes.'],
   ['Word', '/word-to-audio', 'Turns headings into chapters you can jump between. Opens .docx files.'],
   ['Web pages', '/website-to-audio', 'Paste an address. Audre keeps the article and drops the menus around it.'],
   ['Plain text', '/text-to-speech', 'Text, Markdown and HTML files, or anything you paste in.'],

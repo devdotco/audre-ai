@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { decodeWav, type SpeechProvider } from '@audre/tts-contract'
 import { Audre } from '../../../packages/client/src/index.ts'
+import { SCAN, scan } from '../../../packages/ingest/test/fixtures.ts'
 import { createApp, type AppOptions } from '../src/index.ts'
 import { ROUTES } from '../src/openapi.ts'
 
@@ -136,3 +137,11 @@ test('a book server on the home network works once followed, and only for that s
   const got = await call('POST', '/documents/url', { url, feed }); expect(got.status).toBe(201); expect(got.json.document.sourceUrl).toBe(url)
   expect((await call('POST', '/feeds/read', { url })).json.error.message).toContain('no feed'); expect((await call('POST', '/feeds/read', { url: 'file:///etc/passwd' })).status).toBeGreaterThanOrEqual(400)
 })
+
+test('a scan is read in the background, one at a time, and can be cancelled', async () => {
+  const { call } = start(), file = scan(SCAN); expect((await call('POST', '/documents?name=a.pdf', file)).json.error.code).toBe('scanned')
+  const begun = await call('POST', '/scans?name=a.pdf', file); expect(begun.status).toBe(202); expect(begun.json).toMatchObject({ state: 'reading', name: 'a.pdf' }); expect((await call('POST', '/scans?name=b.pdf', file)).status).toBe(409)
+  const wait = async (id: string) => { for (;;) { const { json } = await call('GET', `/scans/${id}`); if (json.state !== 'reading') return json; await new Promise(r => setTimeout(r, 50)) } }
+  const done = await wait(begun.json.id); expect(done).toMatchObject({ state: 'done', done: 2, total: 2, document: { title: 'a' } }); expect((await call('GET', `/documents/${done.document.id}`)).json.document.sections).toHaveLength(2)
+  const next = await call('POST', '/scans?name=c.pdf', file); expect((await call('DELETE', `/scans/${next.json.id}`)).status).toBe(204); expect(await wait(next.json.id)).toMatchObject({ state: 'failed', error: 'Canceled.' }); expect((await call('GET', '/documents')).json).toHaveLength(1); expect((await call('GET', '/scans/x')).status).toBe(404)
+}, 30_000)

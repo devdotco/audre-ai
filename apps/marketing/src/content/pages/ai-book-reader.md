@@ -44,7 +44,7 @@ Names are the hardest part for any synthetic voice. When Audre gets one wrong, w
 
 ## What it cannot do yet
 
-- **Scanned pages.** Audre reads text, not pictures of text. It tells you which pages it had to skip.
+- **Scanned pages.** Audre can read them with text recognition, in English, but some words come out wrong.
 - **Other languages.** The voices speak English, with American and British accents.
 - **Kindle files and DRM.** Audre does not open protected books, and will not help remove the protection.
 - **Syncing between devices.** Your library lives in one place. You can back it up to a single file and restore it elsewhere.

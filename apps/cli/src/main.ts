@@ -18,7 +18,7 @@ const HELP = `Audre.ai - Free AI Audio Reader
   audre model status | install [standard|high] | remove <standard|high> --yes
   audre voices
   audre speak "Some text" --out speech.wav [--voice af_heart] [--rate 1]
-  audre add <file or web address> ...
+  audre add <file or web address> ...   --scans also reads pictures of pages, in English
   audre list [--json]
   audre export <book id> --format m4b [--out book.m4b] [--chapters 1,2] [--voice af_heart]
   audre remove <book id> --yes
@@ -31,7 +31,7 @@ Set AUDRE_DATA_DIR to use another folder.`
 
 const { values: o, positionals: [command, ...args] } = parseArgs({ allowPositionals: true, options: {
   out: { type: 'string', short: 'o' }, voice: { type: 'string' }, rate: { type: 'string', default: '1' }, format: { type: 'string', default: 'm4b' }, chapters: { type: 'string' }, variant: { type: 'string', default: 'standard' },
-  threads: { type: 'string' }, concurrency: { type: 'string', default: '1' }, 'allow-changes': { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, yes: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false } } })
+  threads: { type: 'string' }, concurrency: { type: 'string', default: '1' }, 'allow-changes': { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, scans: { type: 'boolean', default: false }, yes: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false } } })
 class Usage extends Error {}
 const need = (value: string | undefined, what: string) => { if (!value) throw new Usage(`Missing ${what}.`); return value }
 const variantOf = (v = 'standard'): Variant => { if (!(v in VARIANTS)) throw new Usage('The voice model is "standard" or "high".'); return v as Variant }
@@ -61,7 +61,7 @@ async function main(): Promise<void> {
         need(args[0], 'a file or web address')
         for (const a of args) {
           const source = /^https?:\/\//.test(a) ? await importUrl(a) : { file: new Uint8Array(readFileSync(a)), name: basename(a) }
-          const document = 'document' in source ? source.document : await importFile({ data: source.file, name: source.name })
+          const document = 'document' in source ? source.document : await importFile({ data: source.file, name: source.name, scans: !!o.scans }, { onPage: (done, total) => { process.stderr.write(`\rReading page ${done} of ${total}${done === total ? '\n' : ''}`) } })
           const { summary, existing } = library.add(document, { name: source.name, file: source.file, ...('url' in source ? { url: source.url } : {}) })
           console.log(`${summary.id.slice(0, 8)}  ${summary.title}${existing ? '  (already in the library)' : ''}`); for (const w of document.warnings ?? []) console.log(`          ${w}`)
         }

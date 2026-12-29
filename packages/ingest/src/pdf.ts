@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { RawBlock, RawDocument, RawSection } from '@audre/document-format'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { ImportError } from './error.ts'
+import type { Recognizer } from './ocr.ts'
 
 export interface Line { text: string; x: number; right: number; y: number; size: number }
 export interface Page { number: number; width: number; height: number; lines: Line[] }
 interface Paragraph { text: string; size: number; page: number }
 
 const MAX_PAGES = 5000
+/** Fewer letters than this may be only a stamp on a scanned page. */
+const FEW = 100
+const letters = (lines: { text: string }[]) => lines.reduce((n, l) => n + l.text.length, 0)
 
-export async function parsePdf(data: Uint8Array, fallbackTitle: string): Promise<RawDocument> {
+export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?: (done: number, total: number) => void): Promise<RawDocument> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0 } as Parameters<typeof pdfjs.getDocument>[0])
+  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0, wasmUrl: join(dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')), 'wasm/') } as Parameters<typeof pdfjs.getDocument>[0])
   let pdf
   try { pdf = await task.promise } catch (error) {
     if ((error as Error).name === 'PasswordException') throw new ImportError('This PDF is password protected. Remove the password and try again.')
@@ -29,6 +35,21 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string): Promise
     pages.push({ number: n, width, height, lines: toLines(items) })
     page.cleanup()
   }
+  const scanned = onPage ? pages.filter(p => letters(p.lines) < FEW) : []; let read = 0
+  if (scanned.length) {
+    let eyes: Recognizer | undefined; onPage!(0, scanned.length)
+    try {
+      eyes = await (await import('./ocr.ts')).Recognizer.open()
+      for (const [i, p] of scanned.entries()) {
+        const page = await pdf.getPage(p.number), scale = Math.min(300 / 72, Math.sqrt(9e6 / (p.width * p.height))), viewport = page.getViewport({ scale })
+        const { createCanvas } = await import('@napi-rs/canvas'), canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
+        await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport, background: 'white' }).promise.catch(() => {})
+        const lines = toLines(eyes.read(await canvas.encode('png'), scale, p.height)); page.cleanup()
+        if (letters(lines) > letters(p.lines) * 2) { p.lines = lines; read++ }
+        onPage!(i + 1, scanned.length)
+      }
+    } finally { eyes?.close() }
+  }
   const info = (await pdf.getMetadata().catch(() => null))?.info as { Title?: string; Author?: string } | undefined
   const outline: { title: string; page: number }[] = []
   for (const entry of await pdf.getOutline().catch(() => null) ?? []) {
@@ -39,7 +60,7 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string): Promise
   }
   await task.destroy()
   const title = info?.Title?.trim() && !/^untitled|\.(docx?|indd|tex)$/i.test(info.Title.trim()) ? info.Title.trim() : fallbackTitle
-  return { title, ...(info?.Author?.trim() ? { author: info.Author.trim() } : {}), ...layoutToSections(pages, outline, title) }
+  return { title, ...(info?.Author?.trim() ? { author: info.Author.trim() } : {}), ...layoutToSections(pages, outline, title, !!onPage, read) }
 }
 
 /** Joins items that share a baseline. A wide gap means a separate column. */
@@ -88,7 +109,7 @@ export function readingOrder(lines: Line[], width: number): Line[][] {
   return columns
 }
 
-export function layoutToSections(pages: Page[], outline: { title: string; page: number }[], title: string): { sections: RawSection[]; warnings: string[] } {
+export function layoutToSections(pages: Page[], outline: { title: string; page: number }[], title: string, tried = false, read = 0): { sections: RawSection[]; warnings: string[]; unread?: number } {
   const warnings: string[] = []
   // Running headers and footers: same words, ignoring digits, in the margins of several pages.
   const margin = (l: Line, p: Page) => l.y > p.height * 0.9 || l.y < p.height * 0.1
@@ -104,8 +125,9 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   if (skipped) warnings.push(`Skipped ${skipped} page numbers and repeated headers or footers.`)
 
   const empty = pages.filter(p => !p.lines.length).map(p => p.number)
-  if (empty.length === pages.length) throw new ImportError('This PDF has no text in it. It is probably a scan, and Audre cannot read scanned pages yet.')
-  if (empty.length) warnings.push(`${empty.length} page${empty.length > 1 ? 's have' : ' has'} no text and will not be read (page ${empty.slice(0, 10).join(', ')}${empty.length > 10 ? '…' : ''}). They may be scans or pictures.`)
+  if (empty.length === pages.length) throw Object.assign(new ImportError(tried ? 'Audre found no words on the pages of this PDF.' : 'This PDF has no text in it. It is probably a scan, which is a picture of each page.'), { scan: !tried })
+  if (read) warnings.push(`Read ${read} scanned page${read > 1 ? 's' : ''}. Some words may be wrong.`)
+  if (empty.length) warnings.push(`${empty.length} page${empty.length > 1 ? 's have' : ' has'} no text and will not be read (page ${empty.slice(0, 10).join(', ')}${empty.length > 10 ? '…' : ''}). ${tried ? 'They are blank or hold only pictures.' : 'They may be scans or pictures.'}`)
 
   const sizes = new Map<number, number>()
   for (const p of kept) for (const l of p.lines) { const s = Math.round(l.size * 2) / 2; sizes.set(s, (sizes.get(s) ?? 0) + l.text.length) }
@@ -164,5 +186,5 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
     if (start !== undefined || !sections.length) sections.push({ title: start ?? title, blocks: [] })
     sections.at(-1)!.blocks.push(block)
   })
-  return { sections, warnings }
+  return { sections, warnings, ...(empty.length && !tried ? { unread: empty.length } : {}) }
 }

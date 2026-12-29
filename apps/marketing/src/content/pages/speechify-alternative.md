@@ -21,7 +21,7 @@ Speechify's details come from [its pricing page](https://speechify.com/pricing/)
 
 - You want to listen on your phone and pick up on your laptop.
 - You need languages other than English.
-- You want to photograph a printed page and have it read. Premium includes scanning, and Audre has none.
+- You want to photograph a printed page and have it read. Premium includes scanning with a phone. Audre reads scanned PDFs, but has no phone app.
 - You want something finished, with support. Audre is at version 0.1.0.
 
 ## When Audre is the better choice

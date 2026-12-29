@@ -12,6 +12,7 @@ group: resources
 | Listening, resuming, notes, folders, tags and search | Browser tests with the real voice, on Mac and Linux |
 | Reading with no internet | Tests on a Mac with outgoing traffic blocked |
 | Marking each word as it is spoken | Tests with the real voice in a browser. A separate speech recognizer agreed within 0.03 seconds for a typical word, and 0.2 at worst, on a 43-word passage. Needs Safari 17.2, Chrome 105, Firefox 140 or newer |
+| Reading scanned PDFs, in English | Tests with made-up scans, and four pages of real ones from 1860 to 1915. Mostly right, with some wrong words. Handwriting is not supported |
 | Audiobook export | All of *Alice’s Adventures in Wonderland*: 2 hours 13 minutes, with 12 chapter marks and no long silences |
 | Nothing skipped or repeated | Five minutes written down by a separate program and compared |
 | The Mac app | Tested on Apple silicon, unsigned |
@@ -35,7 +36,7 @@ group: resources
 - A signed Mac download
 - Phone apps
 - The cloud service. It is built and tested, but not open to anyone
-- Reading scanned pages
+- Reading scanned pages in the cloud service. The app does it
 - Languages other than English
 - A large catalog of books. The app offers eight classics
 

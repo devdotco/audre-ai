@@ -14,7 +14,7 @@ Audre reads your books, papers and articles aloud in a natural voice, on your ow
 - Lets an AI assistant search your library through a local MCP server, read only unless you allow more
 - Backs up your whole library to one file
 
-Voices are synthetic. Audre reads English only for now, and cannot read scanned pages.
+Voices are synthetic. Audre reads English only for now. It can read scanned PDFs with text recognition, which makes some mistakes.
 
 ## Run it
 

@@ -47,6 +47,10 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 
 | Gate | State |
 |---|---|
+| Feeds and catalogs | RSS, Atom, OPDS 1 and 2 in tests and a browser. By hand: eight real feeds and a Project Gutenberg book. **No real Calibre server** |
+| Folders | App, hosted service, sync, backups, and libraries from before folders |
+| Word marking | Real voice in a real browser. Compared with Whisper on 43 words: median 0.025 s apart, 0.2 s at most. The sound is identical with and without it. Tried with both model sizes, on one voice |
+| Scanned pages | Made-up scans word for word, one page each of four real books from the Internet Archive, and one 29-page book in 62 s on an M4. **No error rate has been measured** |
 | API description | A test fails if an address is missing from it, or listed but not served |
 | Client library | Tested against the real server |
 | MCP server | Unit tests, a test as a separate program, and one session with Claude Code in read-only mode |

@@ -11,7 +11,7 @@ import { parsePdf } from './pdf.ts'
 import { readZip } from './zip.ts'
 
 export type Format = 'epub' | 'pdf' | 'docx' | 'markdown' | 'text' | 'html' | 'article'
-export interface ParseInput { data: Uint8Array; name: string; format?: Format }
+export interface ParseInput { data: Uint8Array; name: string; format?: Format; /** Also read pages that are pictures. Slow. */ scans?: boolean }
 
 /** Decided by content. The name only separates the plain text formats. */
 export function detectFormat(data: Uint8Array, name: string): Format {
@@ -63,11 +63,11 @@ function fromHtml(html: string, title: string, assets: RawAsset[] = []): RawDocu
   return { title: name, sections: sectionize(content.blocks, name), assets }
 }
 
-export async function parseDocument({ data, name, format }: ParseInput): Promise<RawDocument> {
+export async function parseDocument({ data, name, format, scans }: ParseInput, onPage?: (done: number, total: number) => void): Promise<RawDocument> {
   const title = name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Untitled'
   switch (format ?? detectFormat(data, name)) {
     case 'epub': return parseEpub(data)
-    case 'pdf': return parsePdf(data, title)
+    case 'pdf': return parsePdf(data, title, scans ? onPage ?? (() => {}) : undefined)
     case 'text': return parseText(decodeText(data), title)
     case 'markdown': return fromHtml(await marked.parse(decodeText(data).replace(/^---\n[\s\S]*?\n---\n/, '')), title)
     case 'html': return fromHtml(decodeText(data), title)

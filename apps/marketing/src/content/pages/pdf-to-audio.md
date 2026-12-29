@@ -38,7 +38,7 @@ Tables and blocks of code are skipped unless you turn them on in Settings. Mathe
 
 ## When it will not work
 
-**Scans.** If the PDF is a set of photographs of pages, there is no text to read. Audre says so instead of producing silence. If only some pages are scans, it reads the rest and lists the ones it skipped. Run the file through a text recognition (OCR) tool first, then add the result.
+**Scans.** If the PDF is a set of photographs of pages, Audre says so and offers to read the pictures. That happens on your computer and takes a few seconds a page. It knows English print, not handwriting, and gets some words wrong. A 29-page book from an old library took about a minute on an M4 Mac.
 
 **Passwords.** Protected PDFs have to be unlocked by you before they can be added.
 

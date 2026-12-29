@@ -35,7 +35,7 @@ In this order. Each is described as available only once it is tested.
 - [x] OPDS catalogs, versions 1 and 2
 - [x] An admin page for the hosted service
 - [x] Marking each word as it is spoken, at the voice's own times. Not in the website's demo, whose recordings have no times
-- [ ] Reading scanned pages (OCR)
+- [x] Reading scanned pages, in English, in the app and command line. Not in the hosted service, where it would need its own limits
 - [ ] More languages, after a listener who speaks each one has judged it
 - [ ] Signed installers for Mac and Windows
 - [ ] Phone apps. First settle eSpeak NG, see `docs/LICENSE-AUDIT.md`

@@ -5,7 +5,7 @@ import { cpSync, constants, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from '@playwright/test'
-import { epub, pdf } from '../packages/ingest/test/fixtures.ts'
+import { epub, pdf, SCAN, scan } from '../packages/ingest/test/fixtures.ts'
 
 const [executable, models] = process.argv.slice(2).map(p => resolve(p)), data = mkdtempSync(join(tmpdir(), 'audre-desktop-'))
 cpSync(models, join(data, 'models/kokoro-v1.0'), { recursive: true, mode: constants.COPYFILE_FICLONE })
@@ -22,6 +22,7 @@ try {
   const place = await page.locator('.current').getAttribute('data-s')
   await page.locator('[aria-label="Back to the library"]').click(); await add('p.pdf', pdf([[{ x: 72, y: 600, size: 11, text: 'A page from a real PDF file.' }]]))
   await page.getByText('A page from a real PDF file.').first().waitFor(); console.log('ok  PDF opens')
+  await page.locator('[aria-label="Back to the library"]').click(); await add('old.pdf', Buffer.from(scan([SCAN[0]]))); await page.getByRole('button', { name: 'Read the pictures' }).click(); await page.getByText('Read 1 scanned page').waitFor({ timeout: 30_000 }); console.log('ok  a scanned page is read'); await page.getByRole('link', { name: /Test & Book/ }).waitFor()
   assert.equal(await page.evaluate(() => typeof globalThis.require + typeof globalThis.process), 'undefinedundefined'); console.log('ok  the page has no access to Node')
   assert.equal(await page.evaluate(() => fetch('https://example.com').then(() => 'open', () => 'blocked')), 'blocked'); console.log('ok  the page cannot reach the internet')
   await app.close(); ({ app, page } = await launch())

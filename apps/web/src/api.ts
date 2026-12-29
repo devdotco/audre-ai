@@ -13,8 +13,9 @@ export interface Status {
 }
 export interface VoiceGroup { provider: ProviderInfo; ready: boolean; detail?: string; voices: VoiceInfo[] }
 export interface ExportInfo { id: string; documentId: string; status: ExportStatus; done: number; total: number; file: string | null; error: string | null; format: string; createdAt: string }
-export interface Imported { document: DocumentSummary; existing: boolean; warnings: string[] }
+export interface Imported { unread?: number; document: DocumentSummary; existing: boolean; warnings: string[] }
 
+export interface Scan { id: string; state: 'reading' | 'done' | 'failed'; done: number; total: number; document?: DocumentSummary; warnings?: string[]; error?: string }
 export class ApiError extends Error { readonly status: number; readonly code: string; constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code } }
 
 export async function request(path: string, init?: RequestInit): Promise<Response> {
@@ -34,6 +35,7 @@ const send = <T = void>(method: string, path: string, body?: unknown) => json<T>
 export const api = {
   get: json, post: <T = void>(p: string, b?: unknown) => send<T>('POST', p, b), patch: <T = void>(p: string, b: unknown) => send<T>('PATCH', p, b),
   put: <T = void>(p: string, b: unknown) => send<T>('PUT', p, b), delete: (p: string) => send('DELETE', p), remove: (p: string, b: unknown) => send('DELETE', p, b),
+  scan: (file: File) => json<Scan>(`/scans?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }),
   upload: (file: File) => json<Imported>(`/documents?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }),
 }
 export const message = (e: unknown) => e instanceof Error ? e.message : 'Something went wrong.'

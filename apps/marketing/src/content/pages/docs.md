@@ -56,7 +56,7 @@ Audio is kept so that it need not be made again. Settings shows how much there i
 
 ## When something goes wrong
 
-**"This PDF has no text in it."** It is a scan. Run it through OCR first.
+**"This PDF has no text in it."** It is a scan. Choose **Read the pictures**, and Audre recognizes the text on your computer. From the command line, use `audre add --scans`.
 
 **M4B is grayed out.** Audre has not found FFmpeg. Install it and restart.
 

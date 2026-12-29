@@ -26,7 +26,7 @@ Automatic tests find only some problems. **Nobody has yet tested Audre with Voic
 
 ## Known limits
 
-- Scanned pages cannot be read, because there is no text recognition yet.
+- Scanned pages are read by text recognition, which gets some words wrong. It knows English print, not handwriting.
 - Descriptions of pictures depend on the book. Audre does not write its own.
 - Marking each word needs Safari 17.2, Chrome 105, Firefox 140 or newer, and one of the built-in voices. Elsewhere Audre marks the sentence.
 

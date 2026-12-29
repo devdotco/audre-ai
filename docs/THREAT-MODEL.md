@@ -4,6 +4,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 
 | Threat | Defense | Tested |
 |---|---|---|
+| A hostile picture in a scanned PDF | Drawn and recognized in the same limited worker, without the internet, two minutes a page at most. Only when a person asks | Partly. Limits are shared with other files |
 | Archive bombs | Limits on entries, size and ratio, checked before unpacking | Yes |
 | Malformed or endless files | Parsing in a worker with a 1.5 GB heap cap and a 2 minute limit | Yes |
 | Scripts inside books | Books become plain text blocks. No book markup reaches the page. Strict CSP | Yes |

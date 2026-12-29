@@ -14,7 +14,7 @@ The **Add** window in Audre offers eight classics from Project Gutenberg, ready 
 
 **[Wikisource](https://wikisource.org).** Good for essays, speeches and shorter works that are hard to find as books.
 
-**[Internet Archive](https://archive.org/details/texts).** Huge, but many books are scans. Audre needs real text, so look for an EPUB and listen to a page before you settle in.
+**[Internet Archive](https://archive.org/details/texts).** Huge, but many books are scans. Audre can read those with some mistakes. An EPUB is usually better, so listen to a page before you settle in.
 
 ## If you prefer a person
 

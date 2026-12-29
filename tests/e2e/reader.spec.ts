@@ -2,6 +2,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
+import { SCAN, scan } from '../../packages/ingest/test/fixtures.ts'
 
 // Opening of Alice's Adventures in Wonderland (1865), public domain worldwide.
 const BOOK = `# Down the Rabbit-Hole
@@ -100,4 +101,10 @@ test('each word is marked as it is spoken, in order, and can be turned off', asy
   expect(await page.evaluate(() => (window as any).seen.join(' '))).toBe('Dr. Lee paid $5.20 for the nine small boats in 1999. Then she left.')
   await page.getByRole('button', { name: 'Text and display' }).click(); await page.getByLabel('Mark each word').uncheck(); await page.keyboard.press('Escape'); await page.evaluate(() => { (window as any).seen.length = 0 })
   await page.locator('[data-s="0"]').click(); await page.waitForTimeout(1500); expect(await page.evaluate(() => (window as any).seen.length)).toBe(0)
+})
+
+test('a scanned book: asked first, read with progress, then listened to', async ({ page }) => {
+  await page.goto('/'); await page.locator('input[type=file][accept*=".pdf"]').or(page.getByRole('button', { name: 'Add', exact: true })).first().click(); await page.locator('input[type=file][accept*=".pdf"]').setInputFiles({ name: 'old book.pdf', mimeType: 'application/pdf', buffer: Buffer.from(scan(SCAN)) })
+  await expect(page.locator('.imports')).toContainText('probably a scan'); await page.getByRole('button', { name: 'Read the pictures' }).click(); await expect(page.locator('.imports')).toContainText(/Reading page \d of 2|Added/); await expect(page.locator('.imports')).toContainText('Read 2 scanned pages', { timeout: 20_000 })
+  await page.getByRole('link', { name: /old book/ }).click(); await expect(page.locator('main')).toContainText('Curiouser and curiouser! cried Alice')
 })

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { bookAddress, FREE_BOOKS, firstSentence, type FreeBook } from './catalog.ts'
-import { api, message, request, type AudreDocument, type DocumentSummary, type Imported, type Settings, type Status } from './api.ts'
+import { api, ApiError, message, request, type AudreDocument, type DocumentSummary, type Imported, type Scan, type Settings, type Status } from './api.ts'
 import { CHARACTERS_PER_SECOND } from './player.ts'
 import { Dialog, duration, Icon, Mark, megabytes } from './ui.tsx'
 
@@ -24,7 +24,7 @@ export function ModelNotice({ status, refresh }: Pick<Shared, 'status' | 'refres
 export function LibraryView({ status, refresh }: Shared) {
   const hosted = !!status.hosted
   const [books, setBooks] = useState<DocumentSummary[]>(), [query, setQuery] = useState(''), [tag, setTag] = useState(''), [folder, setFolder] = useState<string>(), [naming, setNaming] = useState(false), [sort, setSort] = useState('recent'), [list, setList] = useState(() => localStorage.getItem('audre.view') === 'list')
-  const [adding, setAdding] = useState(false), [editing, setEditing] = useState<DocumentSummary>(), [error, setError] = useState(''), [dragging, setDragging] = useState(false), [queue, setQueue] = useState<{ name: string; state: 'waiting' | 'done' | 'failed'; note?: string }[]>([])
+  const [adding, setAdding] = useState(false), [editing, setEditing] = useState<DocumentSummary>(), [error, setError] = useState(''), [dragging, setDragging] = useState(false), [queue, setQueue] = useState<{ name: string; state: 'waiting' | 'done' | 'failed'; note?: string; scan?: File; replaces?: string; reading?: string }[]>([])
   const load = () => api.get<DocumentSummary[]>('/documents').then(setBooks, e => setError(message(e)))
   useEffect(() => { void load() }, [])
   const add = async (files: File[]) => {
@@ -33,10 +33,18 @@ export function LibraryView({ status, refresh }: Shared) {
     const imported: Imported[] = []
     for (const [i, f] of files.entries()) {
       const change = (c: object) => setQueue(q => q.map((x, j) => j === i ? { ...x, ...c } : x))
-      try { const r = await api.upload(f); imported.push(r); change({ state: 'done', note: r.existing ? 'Already in your library.' : r.warnings.join(' ') }) } catch (e) { change({ state: 'failed', note: message(e) }) }
+      try { const r = await api.upload(f); imported.push(r); change({ state: 'done', note: r.existing ? 'Already in your library.' : r.warnings.join(' '), ...(r.unread && !r.existing && !hosted ? { scan: f, replaces: r.document.id } : {}) }) } catch (e) { change({ state: 'failed', note: message(e), ...(e instanceof ApiError && e.code === 'scanned' && !hosted ? { scan: f } : {}) }) }
     }
     await load()
     if (files.length === 1 && imported[0] && !imported[0].warnings.length) location.hash = `#/book/${imported[0].document.id}`
+  }
+  const readScan = async (file: File, replaces?: string) => {
+    const change = (c: object) => setQueue(q => q.map(x => x.name === file.name ? { ...x, ...c } : x)); change({ state: 'waiting', note: 'Getting ready…', scan: undefined })
+    try {
+      let s = await api.scan(file)
+      while (s.state === 'reading') { change({ reading: s.id, note: s.total ? `Reading page ${Math.min(s.done + 1, s.total)} of ${s.total}` : 'Getting ready…' }); await new Promise(r => setTimeout(r, 700)); s = await api.get<Scan>(`/scans/${s.id}`) }
+      if (s.state === 'done') { if (replaces && s.document && s.document.id !== replaces) await api.delete(`/documents/${replaces}`); change({ replaces: undefined }); change({ state: 'done', reading: undefined, note: s.warnings?.join(' ') }); await load() } else change({ state: 'failed', reading: undefined, note: s.error, scan: file })
+    } catch (e) { change({ state: 'failed', reading: undefined, note: message(e), scan: file }) }
   }
   const folders = useMemo(() => { const n = new Map<string, number>(); for (const b of books ?? []) if (b.folder) n.set(b.folder, (n.get(b.folder) ?? 0) + 1); return [...n].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })) }, [books])
   const inside = folder !== undefined && folders.some(([f]) => f === folder) ? folder : undefined
@@ -51,7 +59,7 @@ export function LibraryView({ status, refresh }: Shared) {
     <main className="library">
       <ModelNotice status={status} refresh={refresh} />
       {error && <p className="error" role="alert">{error}</p>}
-      {queue.length > 0 && <section className="imports" aria-live="polite">{queue.map((q, i) => <p key={i} className={q.state}><strong>{q.name}</strong> {q.state === 'waiting' ? 'Opening…' : q.state === 'done' ? `Added. ${q.note ?? ''}` : q.note}</p>)}{queue.every(q => q.state !== 'waiting') && <button className="quiet" onClick={() => setQueue([])}>Dismiss</button>}</section>}
+      {queue.length > 0 && <section className="imports" aria-live="polite">{queue.map((q, i) => <p key={i} className={q.state}><strong>{q.name}</strong> {q.state === 'waiting' ? q.note ?? 'Opening…' : q.state === 'done' ? `Added. ${q.note ?? ''}` : q.note}{q.scan && <> <button onClick={() => void readScan(q.scan!, q.replaces)}>Read the pictures</button> <span className="muted">This happens on your computer. A page takes a few seconds, and some words may come out wrong. English only.</span></>}{q.reading && <> <button onClick={() => void api.delete(`/scans/${q.reading}`)}>Cancel</button></>}</p>)}{queue.every(q => q.state !== 'waiting') && <button className="quiet" onClick={() => setQueue([])}>Dismiss</button>}</section>}
       {books && !books.length ? <section className="empty"><h1>What would you like to hear?</h1><p>Add a book, paper or article and Audre reads it to you. {hosted ? 'What you add is sent to your Audre account.' : 'Your files stay on this computer.'}</p><button className="primary large" onClick={() => setAdding(true)}><Icon name="plus" />Add something to read</button><p className="muted">EPUB, PDF, Word, Markdown, HTML, plain text or a web address. You can also drop files here.</p></section>
         : books && <><div className="tools"><h1>Library</h1><div className="spacer" />
           <label className="search"><Icon name="search" size={17} /><input type="search" placeholder="Search" aria-label="Search the library" value={query} onChange={e => setQuery(e.target.value)} /></label>

@@ -49,7 +49,8 @@ Yes. In Settings, under **Pronunciation**, write the name the way it should soun
 No. It does not open Kindle files, or any book with DRM.
 
 ### Can it read a scanned PDF?
-Not yet. It tells you when a page has no text.
+
+Yes, if it is printed in English. Audre tells you the file is a scan and offers to read the pictures, on your computer. It takes a few seconds a page, and some words come out wrong. It does not read handwriting.
 
 ### Is there a limit on length?
 250 MB for each file, and 5,000 pages for a PDF.

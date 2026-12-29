@@ -25,6 +25,8 @@ export interface RawDocument {
   cover?: RawAsset
   /** Shown to the reader: pages without text, skipped headers and so on. */
   warnings?: string[]
+  /** Pages that are pictures and were not read. */
+  unread?: number
 }
 
 /** Offsets are UTF-16 indexes into the owning block's exact original text. */
