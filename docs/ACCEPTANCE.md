@@ -73,8 +73,8 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Printed PDF pages | Drawn in a browser and checked for ink, not compared by eye with many real files |
 | Up next, notes and text as files | Real browser |
 | Accounts kept apart | Passed: every address tried from another account, and queries without a filter |
-| Noticing someone else | Tests and a browser: a sign-in from an unknown browser is announced by email once, 90 days of changes are listed, leaked passwords are refused |
-| Mobile data | The hosted reader plays MP3 of about 21 MB an hour, where it was WAV of 173. MP3 begins 46 ms late, measured in Chromium, so word times are moved to match. **Safari not measured** |
+| Noticing someone else | Tests and a browser: a sign-in from an unknown browser is announced by email once, 90 days of changes are listed, leaked passwords are refused. On app.audre.ai on 2026-12-29, a leaked password was refused by the real list, and joining was listed. **No such email has been sent from the live server yet** |
+| Mobile data | The hosted reader plays MP3 of about 21 MB an hour, where it was WAV of 173. MP3 begins 46 ms late, measured in Chromium, so word times are moved to match. On app.audre.ai, 3 s of speech took 18 KB, where WAV took 145 KB. **Safari not measured** |
 | No double counting | Passed for usage. **No money has been involved.** Plans have only met a stand-in for Stripe |
 | Deletion | Passed: rows and files of a deleted book and account are gone, another account's stay |
 | Backups | On the live server on 2026-12-29: database, payment records and book files copied, restored into a separate database, and compared by checksum. A file cut short on purpose was caught, and an alert and its all-clear were emailed. A second, encrypted copy goes to another machine each night. It was fetched back and restored the same day, and the server was refused when it tried to delete it |
