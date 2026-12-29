@@ -18,7 +18,9 @@ docker exec $name psql -U postgres -d audre -Atc 'SELECT account_id, id, file_ha
 bad=0; all=0
 while read -r account id hash revision; do
   all=$((all + 1)); folder=$last/files/a/$account/d/$id
-  if [ -f "$folder/original" ] && [ "$(sha256sum <"$folder/original" | cut -d' ' -f1)" = "$hash" ] && grep -q "\"revision\":\"$revision\"" "$folder/text"; then :; else bad=$((bad + 1)); echo "Damaged or missing: $id"; fi
+  if [ -f "$folder/original" ] && [ "$(sha256sum <"$folder/original" | cut -d' ' -f1)" = "$hash" ] && grep -q "\"revision\":\"$revision\"" "$folder/text"; then :
+  elif [ -f "$last/books" ] && ! grep -qx "$id" "$last/books"; then all=$((all - 1)) # Deleted while the backup was made.
+  else bad=$((bad + 1)); echo "Damaged or missing: $id"; fi
 done <"$books"
 [ ! -f "$last/billing.db" ] || docker compose --profile billing run --rm --no-deps -T -v "$last/billing.db:/check.db:ro" --user 0 --cap-add DAC_READ_SEARCH billing node -e "const r=new(require('node:sqlite').DatabaseSync)('file:/check.db?immutable=1',{readOnly:true}).prepare('PRAGMA integrity_check').get();if(r.integrity_check!=='ok')process.exit(1)" </dev/null || { echo "The payment records are damaged."; bad=$((bad + 1)); }
 [ "$bad" = 0 ] || { echo "$(basename "$last"): $bad problems."; exit 1; }

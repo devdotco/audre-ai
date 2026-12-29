@@ -42,7 +42,8 @@ export function decodeWav(data: Uint8Array): { samples: Float32Array; sampleRate
     known = true
     if (id === 'fmt ' && size >= 16) { channels = view.getUint16(at + 2, true); sampleRate = view.getUint32(at + 4, true); bits = view.getUint16(at + 14, true) }
     else if (id === 'data') {
-      if (bits !== 16 || !channels) throw new SpeechError('provider_failed', 'Expected 16-bit PCM WAV audio.')
+      // A false rate would ask for gigabytes of silence between sentences.
+      if (bits !== 16 || !channels || channels > 8 || sampleRate < 8000 || sampleRate > 192_000) throw new SpeechError('provider_failed', 'Expected 16-bit PCM WAV audio.')
       // Streaming servers write a placeholder size, so the real length counts.
       const samples = new Float32Array(Math.floor(size / 2 / channels))
       for (let i = 0; i < samples.length; i++) { let sum = 0; for (let c = 0; c < channels; c++) sum += view.getInt16(at + (i * channels + c) * 2, true); samples[i] = sum / channels / 32768 }

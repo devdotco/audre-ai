@@ -4,6 +4,7 @@ import { readdirSync, rmSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
 import { serve } from '@hono/node-server'
+import { shareLookups } from '@audre/ingest'
 import { KokoroProvider, ModelStore } from '@audre/kokoro'
 import { findFfmpeg } from '@audre/narration'
 import { SOURCE_URL, VERSION } from '@audre/server'
@@ -29,6 +30,7 @@ AUDRE_SMTP_URL and AUDRE_MAIL_FROM let it send email, so people can reset passwo
 AUDRE_SIGNUP=1 lets anyone join. It needs email, and AUDRE_TERMS_URL, AUDRE_PRIVACY_URL and AUDRE_TERMS_VERSION.
 AUDRE_THREADS is how many cores a worker uses for speech. All of them, up to four, unless you set it.
 AUDRE_SCAN_PAGES is how many scanned pages each account may have read in a month. 600, unless you set it.
+AUDRE_OWN_ADDRESSES are this server's public addresses, separated by commas. Imports and messages never go there.
 AUDRE_SIGNUP_HOURS and AUDRE_SIGNUP_GB are what a new account gets without a plan. Nothing, unless you set them.
 A worker empties AUDRE_WORK_DIR of its own files when it starts. Never share one between workers.`
 const env = process.env, [command, ...args] = process.argv.slice(2)
@@ -58,6 +60,7 @@ async function main(): Promise<void> {
       case 'web': case 'worker': break
       default: throw new Error(`Unknown command "${command}".`)
     }
+    shareLookups(env.AUDRE_OWN_ADDRESSES?.split(',').map(a => a.trim()).filter(Boolean))
     const objects = env.AUDRE_S3_ENDPOINT ? new S3Store({ endpoint: env.AUDRE_S3_ENDPOINT, bucket: need('AUDRE_S3_BUCKET'), region: env.AUDRE_S3_REGION ?? 'auto', accessKeyId: need('AUDRE_S3_KEY'), secretAccessKey: need('AUDRE_S3_SECRET') }) : new FileStore(resolve(need('AUDRE_FILES_DIR')))
     const store = new Store(db, objects), jobs = new Jobs(db), ledger = new Ledger(db), figures = new Figures(db), allowances = new Allowances(db, env.AUDRE_BILLING_URL ? { url: env.AUDRE_BILLING_URL, token: need('AUDRE_BILLING_TOKEN') } : undefined)
     const hooks = env.AUDRE_SECRET ? new Hooks(db, new Seal(env.AUDRE_SECRET)) : undefined, services = env.AUDRE_SECRET ? new Services(db, new Seal(env.AUDRE_SECRET)) : undefined

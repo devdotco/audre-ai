@@ -8,7 +8,7 @@
 | Build | State |
 |---|---|
 | macOS, Apple silicon | Built and tested, unsigned |
-| Windows x64, Linux x64 | Same script. Not built or tested |
+| Windows x64, Linux x64 | Built and tested by CI on every change. No person has used either |
 | macOS Intel | Not possible: ONNX Runtime 1.31 has no Intel Mac binary |
 | Docker | Builds and starts in CI on x64. arm64 not run |
 | iOS, Android | Not started |

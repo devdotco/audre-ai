@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { lookup as dnsLookup } from 'node:dns/promises'
+import { lookup as systemLookup, Resolver } from 'node:dns/promises'
 import http from 'node:http'
 import https from 'node:https'
 import { BlockList, isIP } from 'node:net'
@@ -8,9 +8,28 @@ import { ImportError } from './error.ts'
 const blocked = new BlockList()
 for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const) blocked.addSubnet(net, bits, 'ipv4')
 
+interface Found { address: string; family: number }
+let find = (host: string): Promise<Found[]> => systemLookup(host, { all: true })
+const refused = new BlockList()
+/**
+ * For a server that many people share. Names are looked up directly and given up on after a few seconds: the system's own lookup has only four places,
+ * which files need too, and cannot be stopped. `never` are addresses to refuse as well, such as the server's own.
+ */
+export function shareLookups(never: string[] = []): void {
+  for (const a of never) refused.addAddress(a, isIP(a) === 6 ? 'ipv6' : 'ipv4')
+  find = async host => {
+    const r = new Resolver({ timeout: 2000, tries: 2 }), [four, six] = await Promise.allSettled([r.resolve4(host), r.resolve6(host)])
+    const found = [...(four.status === 'fulfilled' ? four.value : []).map(address => ({ address, family: 4 })), ...(six.status === 'fulfilled' ? six.value : []).map(address => ({ address, family: 6 }))]
+    if (!found.length) throw new Error('Not found.'); return found
+  }
+}
+/** Stops waiting when the time is up, though the lookup itself may go on. */
+const lookupBy = (host: string, signal?: AbortSignal): Promise<Found[]> => new Promise((resolve, reject) => { const late = () => reject(new Error('Too slow.')); if (signal?.aborted) { late(); return } signal?.addEventListener('abort', late, { once: true }); find(host).then(resolve, reject).finally(() => signal?.removeEventListener('abort', late)) })
+
 /** Only ordinary public addresses. IPv6 is allowed by its one global range. */
 export function isPublicAddress(address: string): boolean {
   const family = isIP(address)
+  if (family && refused.check(address, family === 6 ? 'ipv6' : 'ipv4')) return false
   if (family === 4) return !blocked.check(address, 'ipv4')
   if (family !== 6) return false
   const global = new BlockList(); global.addSubnet('2000::', 3, 'ipv6')
@@ -26,7 +45,7 @@ export interface FetchOptions { maxBytes?: number; timeoutMs?: number; allow?: (
 /** Public addresses, and those of one computer the person named, which may be on their own network. A redirect to any other private address is still refused. */
 export async function reach(url: string): Promise<(address: string) => boolean> {
   let host = ''; try { host = new URL(url).hostname.replace(/^\[|\]$/g, '') } catch { /* refused when it is fetched */ }
-  const named = new Set(isIP(host) ? [host] : host ? (await dnsLookup(host, { all: true }).catch(() => [])).map(a => a.address) : [])
+  const named = new Set(isIP(host) ? [host] : host ? (await lookupBy(host).catch(() => [])).map(a => a.address) : [])
   return a => isPublicAddress(a) || named.has(a)
 }
 
@@ -38,7 +57,7 @@ export async function fetchPublic(input: string, { maxBytes = 25e6, timeoutMs = 
   for (let hop = 0; hop <= 5; hop++) {
     if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw new ImportError('Only ordinary http and https addresses can be imported.')
     const host = url.hostname.replace(/^\[|\]$/g, '')
-    const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await dnsLookup(host, { all: true }).catch(() => { throw new ImportError('That website could not be found.') })
+    const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookupBy(host, signal).catch(() => { throw new ImportError('That website could not be found.') })
     if (!addresses.length || !addresses.every(a => allow(a.address))) throw new ImportError('That address points to a private network, so it was not opened.')
     const response = await request(url, addresses[0]!, signal, accept).catch((cause: unknown) => { throw new ImportError(signal.aborted ? 'That website took too long to answer.' : 'That website could not be reached.', { cause }) })
     const status = response.statusCode ?? 0
@@ -59,7 +78,7 @@ export interface PostOptions { timeoutMs?: number; signal?: AbortSignal | undefi
 export async function postPublic(input: string, body: string, headers: Record<string, string>, { timeoutMs = 10_000, signal: given, allow = isPublicAddress, plain = false, maxBytes = 0 }: PostOptions = {}): Promise<{ status: number; body: Uint8Array }> {
   const url = new URL(input), host = url.hostname.replace(/^\[|\]$/g, ''), late = AbortSignal.timeout(timeoutMs), signal = given ? AbortSignal.any([given, late]) : late
   if (!(url.protocol === 'https:' || (plain && url.protocol === 'http:')) || url.username || url.password) throw new ImportError('Only https addresses can be used.')
-  const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await dnsLookup(host, { all: true }).catch(() => { throw new ImportError('That address could not be found.') })
+  const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookupBy(host, signal).catch(() => { throw new ImportError('That address could not be found.') })
   if (!addresses.length || !addresses.every(a => allow(a.address))) throw new ImportError('That address points to a private network, so nothing was sent.')
   const lookup = (_h: string, options: { all?: boolean }, done: (...a: unknown[]) => void) => options.all ? done(null, [addresses[0]]) : done(null, addresses[0]!.address, addresses[0]!.family)
   try {

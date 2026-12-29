@@ -7,19 +7,22 @@ export const isLoopback = (host: string) => /^(localhost|127(\.\d{1,3}){3}|::1|\
 const digest = (s: string) => createHash('sha256').update(s).digest()
 const hostOnly = (h: string) => h.replace(/:\d+$/, '')
 
-export interface AccessOptions { password?: string | undefined; allowedHosts?: string[] }
+export interface AccessOptions { password?: string | undefined; allowedHosts?: string[]; /** Known only to the window of the desktop app. Other people who use the same computer can reach the port, but not the library. */ secret?: string | undefined }
 
 /**
  * Without a password only this machine is served, and the Host header must say
  * so: that stops other websites reaching the library through DNS rebinding.
  */
-export function access({ password, allowedHosts = [] }: AccessOptions) {
+export const SECRET_COOKIE = 'audre_window'
+export function access({ password, allowedHosts = [], secret }: AccessOptions) {
   const sessions = new Map<string, number>(), failures = { count: 0, until: 0 }
   const signedIn = (c: Context) => { const s = getCookie(c, 'audre_session'), until = s && sessions.get(s); return !!until && until > Date.now() }
   const guard: MiddlewareHandler = async (c, next) => {
     const host = hostOnly(c.req.header('host') ?? '')
     if (!(isLoopback(host) || (password && (!allowedHosts.length || allowedHosts.includes(host.toLowerCase()))))) return fail(c, 403, 'forbidden_host', 'This address is not allowed.')
-    if (!['GET', 'HEAD'].includes(c.req.method)) {
+    if (secret && !timingSafeEqual(digest(getCookie(c, SECRET_COOKIE) ?? ''), digest(secret))) return fail(c, 403, 'other_window', 'Open Audre from its own window.')
+    // Reading is refused too: the answer would stay hidden, but the work, such as a backup, would be done.
+    if (!['GET', 'HEAD'].includes(c.req.method) || c.req.path.startsWith('/api/')) {
       const origin = c.req.header('origin'), site = c.req.header('sec-fetch-site')
       let same = true
       if (origin) { try { same = new URL(origin).host === c.req.header('host') } catch { same = false } }

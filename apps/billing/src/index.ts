@@ -74,7 +74,28 @@ export class Billing {
   notices() { return this.db.prepare('SELECT id, account, kind FROM notices ORDER BY id LIMIT 100').all() as { id: number; account: string; kind: string }[] }
   told(id: number): void { this.db.prepare('DELETE FROM notices WHERE id = ?').run(id) }
 
-  async checkout(account: string, email: string, planId: string): Promise<string> {
+  /** One change at a time for each account, so that two clicks at the same moment cannot open two checkouts. */
+  private turns = new Map<string, Promise<unknown>>()
+  private inTurn<T>(account: string, work: () => Promise<T>): Promise<T> {
+    const mine = (this.turns.get(account) ?? Promise.resolve()).catch(() => {}).then(work); this.turns.set(account, mine)
+    void mine.catch(() => {}).finally(() => { if (this.turns.get(account) === mine) this.turns.delete(account) }); return mine
+  }
+  /** Asked before an account is deleted. Stripe answers, not our copy, which can be a minute old. Pages for paying that are still open are closed. True when something would go on charging. */
+  leave(account: string): Promise<boolean> {
+    return this.inTurn(account, async () => {
+      const row = this.db.prepare('SELECT customer FROM customers WHERE account = ?').get(account) as { customer: string } | undefined; if (!row) return false
+      for await (const s of this.stripe.checkout.sessions.list({ customer: row.customer, status: 'open', limit: 100 })) await this.stripe.checkout.sessions.expire(s.id)
+      for await (const s of this.stripe.subscriptions.list({ customer: row.customer, status: 'all', limit: 100 })) {
+        if (['canceled', 'incomplete_expired'].includes(s.status) || (s.status === 'active' && (s.cancel_at_period_end || s.cancel_at))) continue
+        // The first payment never went through, so nothing was bought.
+        if (s.status === 'incomplete') { await this.stripe.subscriptions.cancel(s.id); continue }
+        return true
+      }
+      return false
+    })
+  }
+  checkout(account: string, email: string, planId: string): Promise<string> { return this.inTurn(account, () => this.openCheckout(account, email, planId)) }
+  private async openCheckout(account: string, email: string, planId: string): Promise<string> {
     if (!this.config.open) throw new BillingError(503, 'Audre Cloud is not on sale yet.')
     const plan = PLANS.find(p => p.id === planId)
     if (!plan) throw new BillingError(404, 'There is no such plan.')
@@ -155,6 +176,7 @@ export class Billing {
       ON CONFLICT (id) DO UPDATE SET plan = excluded.plan, status = excluded.status, period_end = excluded.period_end, renews = excluded.renews, past_due_since = excluded.past_due_since`).run(...Object.values(next))
     const good = (x?: string) => x === 'active' || x === 'trialing', had = good(before?.status) || before?.status === 'past_due'
     const kind = good(s.status) && !had ? 'started' : s.status === 'past_due' && before?.status !== 'past_due' ? 'failed' : had && !good(s.status) && s.status !== 'past_due' ? 'ended' : good(s.status) && before?.renews && !next.renews ? 'canceled' : undefined
+    if (kind === 'started' && (this.db.prepare("SELECT count(*) AS n FROM subscriptions WHERE account = ? AND status IN ('active','trialing','past_due')").get(account) as { n: number }).n > 1) console.error('[billing] One account has two plans at once. Cancel one in Stripe and refund it.')
     if (tell && kind) this.db.prepare('INSERT INTO notices (account, kind, created) VALUES (?, ?, ?)').run(account, kind, this.now())
     return true
   }
@@ -181,6 +203,7 @@ export function createBillingApp(billing: Billing, token: string): Hono {
   app.get('/v1/notices', c => c.json(billing.notices()))
   app.delete('/v1/notices/:id', c => { billing.told(z.coerce.number().int().parse(c.req.param('id'))); return c.body(null, 204) })
   app.post('/v1/checkout', async c => { const { account, email, plan } = await body(c, z.object({ account: Account, email: z.email(), plan: z.string().max(40) })); return c.json({ url: await billing.checkout(account, email, plan) }) })
+  app.post('/v1/leave', async c => c.json({ paying: await billing.leave((await body(c, z.object({ account: Account }))).account) }))
   app.post('/v1/portal', async c => c.json({ url: await billing.portal((await body(c, z.object({ account: Account }))).account) }))
   return app
 }

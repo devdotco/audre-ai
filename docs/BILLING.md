@@ -2,7 +2,7 @@
 
 `apps/billing` is a small service for a future hosted Audre. The reader never contacts it. It uses the Stripe account of Nead, LLC, which is shared with other products.
 
-**No one has ever paid through it.** The two plans were created in the live Stripe account on 2026-12-28, with prices the owner approved. Checkout is closed. Buying, switching, failed payments and canceling have only run against a local stand-in, with the real Stripe library.
+**No one has ever paid through it.** The two plans were created in the live Stripe account on 2026-12-28, with prices the owner approved. Checkout on app.audre.ai was opened on 2026-12-29 for one test by the owner, by invitation only, and closes after it. Buying, switching, failed payments and canceling have only run against a local stand-in, with the real Stripe library.
 
 ## Safeguards
 

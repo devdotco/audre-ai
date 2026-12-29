@@ -23,7 +23,7 @@ const HELP = `Audre.ai - Free AI Audio Reader
   audre export <book id> --format m4b [--out book.m4b] [--chapters 1,2] [--voice af_heart]
   audre remove <book id> --yes
   audre backup <file.zip>          audre restore <file.zip>
-  audre mcp [--allow-changes]      for assistants on this computer
+  audre mcp [--allow-changes] [--allow-web]   for assistants on this computer
   audre bench [--variant standard] [--threads 4] [--concurrency 1,10,50] [--json]
 
 Books are kept in ${dataDirectory()}
@@ -31,8 +31,10 @@ Set AUDRE_DATA_DIR to use another folder.`
 
 const { values: o, positionals: [command, ...args] } = parseArgs({ allowPositionals: true, options: {
   out: { type: 'string', short: 'o' }, voice: { type: 'string' }, rate: { type: 'string', default: '1' }, format: { type: 'string', default: 'm4b' }, chapters: { type: 'string' }, variant: { type: 'string', default: 'standard' },
-  threads: { type: 'string' }, concurrency: { type: 'string', default: '1' }, 'allow-changes': { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, scans: { type: 'boolean', default: false }, yes: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false } } })
+  threads: { type: 'string' }, concurrency: { type: 'string', default: '1' }, 'allow-changes': { type: 'boolean', default: false }, 'allow-web': { type: 'boolean', default: false }, json: { type: 'boolean', default: false }, scans: { type: 'boolean', default: false }, yes: { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h', default: false } } })
 class Usage extends Error {}
+/** A title from a stranger's file could hold codes that take over the terminal. */
+const tame = (text: string) => text.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '')
 const need = (value: string | undefined, what: string) => { if (!value) throw new Usage(`Missing ${what}.`); return value }
 const variantOf = (v = 'standard'): Variant => { if (!(v in VARIANTS)) throw new Usage('The voice model is "standard" or "high".'); return v as Variant }
 const free = (path: string) => { if (existsSync(path) && !o.yes) throw new Usage(`${path} already exists. Add --yes to replace it.`); return path }
@@ -63,11 +65,11 @@ async function main(): Promise<void> {
           const source = /^https?:\/\//.test(a) ? await importUrl(a) : { file: new Uint8Array(readFileSync(a)), name: basename(a) }
           const document = 'document' in source ? source.document : await importFile({ data: source.file, name: source.name, scans: !!o.scans }, { onPage: (done, total) => { process.stderr.write(`\rReading page ${done} of ${total}${done === total ? '\n' : ''}`) } })
           const { summary, existing } = library.add(document, { name: source.name, file: source.file, ...('url' in source ? { url: source.url } : {}) })
-          console.log(`${summary.id.slice(0, 8)}  ${summary.title}${existing ? '  (already in the library)' : ''}`); for (const w of document.warnings ?? []) console.log(`          ${w}`)
+          console.log(`${summary.id.slice(0, 8)}  ${tame(summary.title)}${existing ? '  (already in the library)' : ''}`); for (const w of document.warnings ?? []) console.log(`          ${tame(w)}`)
         }
         break
       }
-      case 'list': if (o.json) console.log(JSON.stringify(library.list(), null, 2)); else for (const d of library.list()) console.log(`${d.id.slice(0, 8)}  ${d.title}${d.author ? `, ${d.author}` : ''}`); break
+      case 'list': if (o.json) console.log(JSON.stringify(library.list(), null, 2)); else for (const d of library.list()) console.log(`${d.id.slice(0, 8)}  ${tame(d.title)}${d.author ? `, ${tame(d.author)}` : ''}`); break
       case 'export': {
         const d = book(args[0]), format = o.format as ExportFormat
         if (!EXPORT_FORMATS.includes(format)) throw new Usage(`The format is one of ${EXPORT_FORMATS.join(', ')}.`)
@@ -80,10 +82,10 @@ async function main(): Promise<void> {
         if (job.status !== 'done') throw new Error(job.error ?? 'Export cancelled. Finished sentences are kept, so running it again continues from there.')
         const target = out ?? free(resolve(job.file!)); copyFileSync(exportFile(library, job), target); library.removeExport(id); console.log(target); break
       }
-      case 'remove': { const d = book(args[0]); if (!o.yes) throw new Usage(`This deletes "${d.title}" with its notes and audio. Add --yes to confirm.`); library.remove(d.id); console.log('Removed.'); break }
+      case 'remove': { const d = book(args[0]); if (!o.yes) throw new Usage(`This deletes "${tame(d.title)}" with its notes and audio. Add --yes to confirm.`); library.remove(d.id); console.log('Removed.'); break }
       case 'backup': { const out = free(resolve(need(args[0], 'the backup file name'))); await writeBackup(library, out); console.log(out); break }
       case 'restore': { const r = await restoreBackup(library, resolve(need(args[0], 'the backup file'))); console.log(`Added ${r.added}. ${r.skipped} already in the library.`); break }
-      case 'mcp': await serveMcp(library, { changes: o['allow-changes'], version: VERSION }); break
+      case 'mcp': await serveMcp(library, { changes: o['allow-changes'], web: o['allow-changes'] && o['allow-web'], version: VERSION }); break
       default: throw new Usage(`Unknown command "${command}". Run "audre help".`)
     }
     await kokoro.unload()

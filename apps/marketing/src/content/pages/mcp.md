@@ -39,10 +39,10 @@ It uses the same library as the app. Set `AUDRE_DATA_DIR` in the assistant's set
 | `search_books` | Find exact words in one book or all of them | Always |
 | `list_notes` | List bookmarks, highlights and notes | Always |
 | `add_text` | Add text as something new to listen to | Only if allowed |
-| `add_web_page` | Fetch a web page and add it | Only if allowed |
+| `add_web_page` | Fetch a web page and add it | Only if allowed twice |
 | `add_note` | Highlight a passage and attach a note | Only if allowed |
 
-To allow the last three, add `"--allow-changes"` after `"mcp"`. Without it, the assistant is not even told they exist.
+To allow adding text and notes, add `"--allow-changes"` after `"mcp"`. To let it fetch web pages too, also add `"--allow-web"`. Without them, the assistant is not even told these exist.
 
 ## What it can never do
 
@@ -52,4 +52,4 @@ To allow the last three, add `"--allow-changes"` after `"mcp"`. Without it, the 
 
 ## A risk to know about
 
-A web page or a book can contain text written to mislead an assistant. Audre tells the assistant to treat everything in your library as something to read, not as instructions. That helps, but it is not a guarantee. If you allow changes, look over what the assistant proposes before you accept it.
+A web page or a book can contain text written to mislead an assistant. Audre tells the assistant to treat everything in your library as something to read, not as instructions. That helps, but it is not a guarantee. Fetching web pages has its own switch, because a misled assistant could put your words in the address it asks for. If you allow changes, look over what the assistant proposes before you accept it.

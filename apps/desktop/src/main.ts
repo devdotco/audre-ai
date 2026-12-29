@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { randomBytes } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { app, BrowserWindow, dialog, Menu, safeStorage, session, shell } from 'electron'
-import { createApp, dataDirectory, SOURCE_URL } from '@audre/server'
+import { createApp, dataDirectory, SECRET_COOKIE, SOURCE_URL } from '@audre/server'
 
 app.setName('Audre')
 // Electron's own cache stays out of the folder that holds the person's books.
@@ -15,12 +16,13 @@ async function start(): Promise<void> {
   // On Linux without a key store, Electron only disguises the text. That is no better than a private file.
   const safe = safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
   const vault = { seal: (text: string) => safeStorage.encryptString(text).toString('base64'), open: (sealed: string) => safeStorage.decryptString(Buffer.from(sealed, 'base64')) }
-  const { app: api, close } = createApp({ ...(safe ? { vault } : {}), dataDir: dataDirectory(), webDir: join(import.meta.dirname, 'web') })
+  const secret = randomBytes(32).toString('base64url'), { app: api, close } = createApp({ secret, ...(safe ? { vault } : {}), dataDir: dataDirectory(), webDir: join(import.meta.dirname, 'web') })
   shutdown = close
   // Loopback only, on a port the system picks.
   const server = serve({ fetch: api.fetch, hostname: '127.0.0.1', port: 0 })
   await new Promise<void>((resolve, reject) => { server.once('listening', resolve); server.once('error', reject) })
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  await session.defaultSession.cookies.set({ url: origin, name: SECRET_COOKIE, value: secret, httpOnly: true, sameSite: 'strict' })
   // The window gets no device permissions and can only load the app itself.
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, done) => done(false))
   session.defaultSession.webRequest.onBeforeRequest((d, done) => done({ cancel: !(d.url.startsWith(`${origin}/`) || /^(blob:|data:|devtools:)/.test(d.url)) }))

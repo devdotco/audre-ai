@@ -25,8 +25,8 @@ test('reads, searches and finds its place', async () => {
   library.close()
 })
 test('changes need permission, and deleting is never offered', async () => {
-  const { library, id, call } = setup(), names = async (changes: boolean) => ((await answer(library, { id: 1, method: 'tools/list' }, { ...options, changes })) as any).result.tools.map((t: any) => t.name)
-  expect(await names(false)).toEqual(Object.keys(TOOLS).filter(n => !TOOLS[n]!.changes)); expect(await names(true)).toHaveLength(Object.keys(TOOLS).length); expect(Object.keys(TOOLS).join()).not.toMatch(/delete|remove|export|setting/)
+  const { library, id, call } = setup(), names = async (changes: boolean, web = false) => ((await answer(library, { id: 1, method: 'tools/list' }, { ...options, changes, web })) as any).result.tools.map((t: any) => t.name)
+  expect(await names(false)).toEqual(Object.keys(TOOLS).filter(n => !TOOLS[n]!.changes)); expect(await names(true, true)).toHaveLength(Object.keys(TOOLS).length); expect(await names(true)).not.toContain('add_web_page'); expect(await call('add_web_page', { url: 'https://a.example/?q=secret' }, { ...options, changes: true })).toMatchObject({ error: true, text: expect.stringContaining('--allow-web') }); expect(Object.keys(TOOLS).join()).not.toMatch(/delete|remove|export|setting/)
   expect(await call('add_note', { book: id, sentence: 0, note: 'x' })).toMatchObject({ error: true, text: expect.stringContaining('read only') }); expect(library.annotations(id)).toHaveLength(0)
   const yes = { ...options, changes: true }
   await call('add_note', { book: id, sentence: 0, note: 'x' }, yes); expect((await call('list_notes', { book: id })).value).toMatchObject([{ note: 'x', text: 'The boats left.' }])

@@ -64,6 +64,14 @@ const HOOKS: Record<string, Route> = {
 const MAX_UPLOAD = 100e6, Password = z.string().min(12, 'Use at least 12 characters.').max(200), Email = z.email('Enter a valid email address.').max(254).toLowerCase()
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' }
 
+/** Limits count one connection as one visitor. With IPv6, a home or a phone has a whole /64 of addresses to itself. */
+export function visitor(address: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address); if (mapped) return mapped[1]!
+  if (!address.includes(':')) return address
+  const [head = '', tail] = address.toLowerCase().split('%')[0]!.split('::'), left = head ? head.split(':') : [], right = tail ? tail.split(':') : []
+  return [...left, ...Array<string>(tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length)).fill('0'), ...right].slice(0, 4).map(p => p.replace(/^0+(?=.)/, '')).join(':') + '::/64'
+}
+
 export function createCloud(o: CloudOptions): Hono<Env> {
   const { accounts, store, jobs, ledger } = o, secure = o.origin.startsWith('https://'), host = new URL(o.origin).host, COOKIE = secure ? '__Host-audre' : 'audre'
   if (o.signUp && !(o.mail && o.legal)) throw new Error('Open sign-up needs a mail service, and terms and a privacy policy to accept.')
@@ -85,7 +93,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   })
   const json = bodyLimit({ maxSize: 6e6, onError: () => { throw new CloudError(413, 'too_large', 'That is too long.') } }), big = bodyLimit({ maxSize: MAX_UPLOAD, onError: () => { throw new CloudError(413, 'too_large', `This file is larger than ${MAX_UPLOAD / 1e6} MB.`) } })
   const body = async <T extends z.ZodType>(c: Context, s: T): Promise<z.infer<T>> => s.parse(await c.req.json().catch(e => { throw e instanceof CloudError ? e : new CloudError(400, 'invalid_json', 'The request is not valid JSON.') }))
-  const from = (c: Context<Env>) => (o.trustProxy && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()) || c.env?.incoming?.socket.remoteAddress || 'unknown'
+  const from = (c: Context<Env>) => visitor((o.trustProxy && c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()) || c.env?.incoming?.socket.remoteAddress || 'unknown')
   const enter = (c: Context, t: string) => setCookie(c, COOKIE, t, { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 30 * 86400, secure })
   const leave = (c: Context) => setCookie(c, COOKIE, '', { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: 0, secure })
   const token = (c: Context) => /^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')?.[1] ?? getCookie(c, COOKIE)
@@ -93,7 +101,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   const api = new Hono<Env>()
   api.get('/health', c => c.json({ ok: true, version: o.version }))
   api.get('/ready', async c => { await store.db.pool.query('SELECT 1'); return c.json({ ok: true, waiting: await jobs.waiting() }) })
-  api.get('/session', async c => { const a = await accounts.who(token(c)); return c.json({ hosted: true, passwordRequired: true, signedIn: !!a, signUp: !!o.signUp, mail: !!o.mail, legal: o.legal ?? null, ...(a ? { email: a.email } : {}) }) })
+  api.get('/session', async c => { const a = await accounts.who(token(c)); return c.json({ hosted: true, passwordRequired: true, signedIn: !!a, signUp: !!o.signUp, mail: !!o.mail, legal: o.legal ?? null, ...(a ? { email: a.email, account: a.id } : {}) }) })
   api.post('/session', json, async c => { const { email, password, code } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200), code: z.string().max(60).optional() })); enter(c, await accounts.signIn(email, password, from(c), code)); return c.json({ signedIn: true }) })
   /** What is for sale, for the website's pricing page. Empty unless people can both join and pay. */
   api.get('/plans', async c => c.json({ plans: o.signUp && o.billing ? await o.billing.shown() : [] }, 200, { 'Cache-Control': 'public, max-age=60' }))
@@ -108,10 +116,10 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   const needMail = () => { if (!o.mail) throw new CloudError(501, 'unavailable', 'This server does not send email. Ask whoever runs it for a link.') }
   api.post('/account/sign-up', json, async c => {
     const { email } = await body(c, z.object({ email: Email })); if (!o.signUp) throw new CloudError(403, 'closed', 'New accounts need an invitation.')
-    await accounts.mayWrite(email, from(c)); const { hours, storageGigabytes } = o.signUp
+    await accounts.mayWrite(email, from(c)); await accounts.mayPost('sign-up'); const { hours, storageGigabytes } = o.signUp
     later(async () => ({ to: email, ...await accounts.has(email) ? messages.haveOne(o.origin) : messages.signUp(`${o.origin}/#/start/${await accounts.invite(email, hours, storageGigabytes, 1)}`) })); return c.body(null, 204)
   })
-  api.post('/account/forgot', json, async c => { const { email } = await body(c, z.object({ email: Email })); needMail(); await accounts.mayWrite(email, from(c)); later(async () => await accounts.has(email) ? { to: email, ...messages.reset(`${o.origin}/#/reset/${await accounts.resetLink(email)}`) } : undefined); return c.body(null, 204) })
+  api.post('/account/forgot', json, async c => { const { email } = await body(c, z.object({ email: Email })); needMail(); await accounts.mayWrite(email, from(c)); later(async () => { if (!await accounts.has(email)) return undefined; await accounts.mayPost('reset'); return { to: email, ...messages.reset(`${o.origin}/#/reset/${await accounts.resetLink(email)}`) } }); return c.body(null, 204) })
   api.post('/account/email/confirm', json, async c => { const old = await accounts.finishEmail((await body(c, z.object({ link: z.string().max(100) }))).link, from(c)); if (o.mail) later(async () => ({ to: old, ...messages.addressChanged() })); return c.body(null, 204) })
 
   let described: object | undefined
@@ -120,32 +128,35 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.use(async (c, next) => { const t = token(c), a = await accounts.who(t); if (!a) throw new CloudError(401, 'sign_in', 'Sign in to open your library.'); c.set('account', a); c.set('token', t!); await next() })
   const me = (c: Context<Env>) => c.get('account').id, bytes = async (c: Context<Env>) => (await o.limits(c.get('account'))).storageGigabytes * 1e9
   api.get('/account', async c => { const a = c.get('account'), l = await o.limits(a); return c.json({ email: a.email, twoStep: { available: accounts.twoStepAvailable, on: a.twoStep }, usage: { hours: await ledger.usedMs(a.id) / 3_600_000, bytes: await store.storage(a.id) }, limits: l, sessions: await accounts.sessions(a.id, c.get('token')) }) })
-  api.post('/account/password', json, async c => { const b = await body(c, z.object({ current: z.string().max(200), password: Password })); await accounts.confirm(me(c), b.current); enter(c, await accounts.setPassword(me(c), b.password)); return c.body(null, 204) })
-  api.post('/account/email', json, async c => { const b = await body(c, z.object({ email: Email, password: z.string().max(200) })); needMail(); await accounts.confirm(me(c), b.password); await accounts.mayWrite(b.email, from(c)); const id = me(c); later(async () => ({ to: b.email, ...messages.newAddress(`${o.origin}/#/email/${await accounts.startEmail(id, b.email)}`) })); return c.body(null, 204) })
+  const inPerson = (c: Context<Env>) => { if (c.get('account').key) throw new CloudError(403, 'password_only', 'An access key cannot do this. Sign in with your password.') }
+  /** For changing how one gets in. Someone who only knows the password must not be able to add a way in of their own, or move the account to their address. */
+  const surely = (c: Context<Env>) => { inPerson(c); const a = c.get('account'); if ((a.passkeys || a.twoStep) && !a.strong) throw new CloudError(403, 'passkey_first', 'Sign out, then sign in with your passkey to change this. If you lost it, choose “Forgot your password?” on the sign-in page.') }
+  const tell = (c: Context<Env>, message: { subject: string; text: string }) => { if (o.mail) { const to = c.get('account').email; later(async () => ({ to, ...message })) } }
+  api.post('/account/password', json, async c => { inPerson(c); const b = await body(c, z.object({ current: z.string().max(200), password: Password })); await accounts.confirm(me(c), b.current); enter(c, await accounts.setPassword(me(c), b.password, c.get('account').strong)); return c.body(null, 204) })
+  api.post('/account/email', json, async c => { surely(c); const b = await body(c, z.object({ email: Email, password: z.string().max(200) })); needMail(); await accounts.confirm(me(c), b.password); await accounts.mayWrite(b.email, from(c)); await accounts.mayPost('address'); const id = me(c); later(async () => ({ to: b.email, ...messages.newAddress(`${o.origin}/#/email/${await accounts.startEmail(id, b.email)}`) })); return c.body(null, 204) })
   const shop = (c: Context<Env>) => { if (!o.billing?.sells) throw new CloudError(501, 'unavailable', 'There are no plans on this server.'); if (c.get('account').key) throw new CloudError(403, 'password_only', 'An access key cannot change a plan. Sign in with your password.'); return o.billing }
   api.get('/account/plan', async c => { if (!o.billing?.sells) return c.json(null); const b = shop(c); const [plans, current] = await Promise.all([b.plans(), b.current(me(c))]); return c.json({ plans, current }) })
   api.post('/account/plan/refresh', async c => { const b = shop(c); await accounts.limit(`plan ${me(c)}`, 30, 900); return c.json(await b.refresh(me(c))) })
   api.post('/account/plan/checkout', json, async c => { const b = shop(c), { plan } = await body(c, z.object({ plan: z.string().max(40) })); await accounts.limit(`plan ${me(c)}`, 30, 900); return c.json(await b.checkout(me(c), c.get('account').email, plan)) })
   api.post('/account/plan/portal', async c => { const b = shop(c); await accounts.limit(`plan ${me(c)}`, 30, 900); return c.json(await b.portal(me(c))) })
-  api.post('/account/two-step', json, async c => { const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password); const secret = await accounts.startTwoStep(me(c)); return c.json({ secret, link: `otpauth://totp/${encodeURIComponent(`Audre:${c.get('account').email}`)}?secret=${secret}&issuer=Audre` }) })
-  api.put('/account/two-step', json, async c => c.json({ recoveryCodes: await accounts.finishTwoStep(me(c), (await body(c, z.object({ code: z.string().max(60) }))).code, c.get('token')) }))
-  api.delete('/account/two-step', json, async c => { const b = await body(c, z.object({ password: z.string().max(200), code: z.string().max(60) })); await accounts.confirm(me(c), b.password); await accounts.stopTwoStep(me(c), b.code); return c.body(null, 204) })
-  const inPerson = (c: Context<Env>) => { if (c.get('account').key) throw new CloudError(403, 'password_only', 'An access key cannot do this. Sign in with your password.') }
+  api.post('/account/two-step', json, async c => { surely(c); const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password); const secret = await accounts.startTwoStep(me(c)); return c.json({ secret, link: `otpauth://totp/${encodeURIComponent(`Audre:${c.get('account').email}`)}?secret=${secret}&issuer=Audre` }) })
+  api.put('/account/two-step', json, async c => { surely(c); const recoveryCodes = await accounts.finishTwoStep(me(c), (await body(c, z.object({ code: z.string().max(60) }))).code, c.get('token')); tell(c, messages.twoStep(true, o.origin)); return c.json({ recoveryCodes }) })
+  api.delete('/account/two-step', json, async c => { inPerson(c); const b = await body(c, z.object({ password: z.string().max(200), code: z.string().max(60) })); await accounts.confirm(me(c), b.password); await accounts.stopTwoStep(me(c), b.code); tell(c, messages.twoStep(false, o.origin)); return c.body(null, 204) })
   api.get('/account/passkeys', async c => c.json(await passkeys.list(me(c))))
-  api.post('/account/passkeys/question', json, async c => { inPerson(c); await accounts.confirm(me(c), (await body(c, z.object({ password: z.string().max(200) }))).password); return c.json(await passkeys.start(me(c), c.get('account').email)) })
-  api.post('/account/passkeys', json, async c => { inPerson(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), response: NewPasskey })); await passkeys.finish(me(c), b.name, b.response); if (o.mail) { const to = c.get('account').email; later(async () => ({ to, ...messages.passkeyAdded(o.origin) })) } return c.json(await passkeys.list(me(c)), 201) })
-  api.delete('/account/passkeys/:id', async c => { inPerson(c); if (!await passkeys.remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That passkey was not found.'); return c.body(null, 204) })
-  api.post('/account/tokens', json, async c => { const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200) })); await accounts.confirm(me(c), b.password); return c.json({ token: await accounts.createToken(me(c), b.name) }, 201) })
-  api.delete('/account/sessions/:id', async c => { if (!await accounts.revoke(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That session was not found.'); return c.body(null, 204) })
+  api.post('/account/passkeys/question', json, async c => { surely(c); await accounts.confirm(me(c), (await body(c, z.object({ password: z.string().max(200) }))).password); return c.json(await passkeys.start(me(c), c.get('account').email)) })
+  api.post('/account/passkeys', json, async c => { surely(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), response: NewPasskey })); await passkeys.finish(me(c), b.name, b.response); tell(c, messages.passkeyAdded(o.origin)); return c.json(await passkeys.list(me(c)), 201) })
+  api.delete('/account/passkeys/:id', async c => { surely(c); if (!await passkeys.remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That passkey was not found.'); return c.body(null, 204) })
+  api.post('/account/tokens', json, async c => { inPerson(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200) })); const checked = await accounts.confirm(me(c), b.password); return c.json({ token: await accounts.createToken(me(c), b.name, checked) }, 201) })
+  api.delete('/account/sessions/:id', async c => { inPerson(c); if (!await accounts.revoke(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That session was not found.'); return c.body(null, 204) })
   api.delete('/account', json, async c => {
-    const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password)
+    inPerson(c); const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password)
     if (await o.paying?.(me(c))) throw new CloudError(409, 'has_plan', 'Cancel your plan first, so that it does not keep charging you.')
     await accounts.remove(me(c)); leave(c); return c.body(null, 204)
   })
 
   // To everyone else, these addresses do not exist.
   const admin = new Admin(store.db, jobs, accounts, { figures: o.figures, objects: store.objects, billing: o.billing }), Amount = z.number().min(0).max(10_000)
-  api.use('/admin/*', async (c, next) => { const a = c.get('account'); if (!a.admin || a.key) throw new CloudError(404, 'not_found', 'That address does not exist.'); if (!a.strong) throw new CloudError(403, 'two_step', 'Sign in with a passkey, or turn on two-step sign-in under Settings first. Admins need one of them.'); await next() })
+  api.use('/admin/*', async (c, next) => { const a = c.get('account'); if (!a.admin || a.key) throw new CloudError(404, 'not_found', 'That address does not exist.'); if (!a.strong) throw new CloudError(403, 'two_step', a.passkeys || a.twoStep ? 'Sign out, then sign in with your passkey or a code. The admin page needs one of them.' : 'Sign in with a passkey, or turn on two-step sign-in under Settings first. Admins need one of them.'); await next() })
   api.get('/admin', async c => c.json({ mail: !!o.mail, stats: await admin.stats(), log: await admin.log() }))
   api.get('/admin/accounts', async c => c.json(await admin.find(String(c.req.query('q') ?? '').slice(0, 254))))
   api.patch('/admin/accounts/:id', json, async c => { await admin.change(me(c), c.req.param('id'), await body(c, z.object({ disabled: z.boolean(), hours: Amount, storageGigabytes: Amount }).partial().strict())); return c.json({}) })
@@ -198,8 +209,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   /** The upload is stored under the job's own number, then the job is released. */
   const withFile = async (c: Context<Env>, kind: 'import' | 'scan' | 'restore', input: object, data: Uint8Array) => {
     if (!data.length) throw new CloudError(400, 'empty', 'Choose a file.')
-    if (await store.storage(me(c)) + data.length > await bytes(c)) throw noRoom(await bytes(c))
-    return jobs.add(me(c), kind, input, { before: async id => { const name = `a/${me(c)}/in/${id}`; await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING", [name]); await store.objects.put(name, data) } })
+    return jobs.upload(me(c), kind, input, { bytes: data.length, limit: await bytes(c), put: name => store.objects.put(name, data) })
   }
   api.get('/documents', async c => c.json(await store.list(me(c))))
   api.post('/documents', big, async c => { const name = z.string().min(1).max(255).parse(c.req.query('name')); return added(c, await withFile(c, 'import', { name }, new Uint8Array(await c.req.arrayBuffer()))) })
@@ -208,8 +218,11 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.post('/scans', big, async c => { const name = z.string().min(1).max(255).parse(c.req.query('name')); return c.json(await scan(c, await withFile(c, 'scan', { name }, new Uint8Array(await c.req.arrayBuffer()))), 202) })
   api.get('/scans/:id', async c => c.json(await scan(c, await scanned(c))))
   api.delete('/scans/:id', async c => { await jobs.cancel(me(c), (await scanned(c)).id); return c.body(null, 204) })
-  api.post('/documents/url', json, async c => added(c, await jobs.add(me(c), 'import', { name: 'page.html', url: (await body(c, NewUrl)).url })))
-  api.post('/feeds/read', json, async c => { const { url } = await body(c, FeedAddress); await accounts.limit(`feeds ${me(c)}`, 120, 900); return c.json(await readFeed(url).catch(e => { throw e instanceof ImportError ? new CloudError(422, 'feed', e.message) : e })) })
+  api.post('/documents/url', json, async c => added(c, await jobs.add(me(c), 'import', { name: 'page.html', url: (await body(c, NewUrl)).url, outside: true })))
+  // One feed at a time for each person, and a few in all: each takes memory while it is read.
+  const feeding = new Set<string>()
+  const reading = async <T,>(account: string, work: () => Promise<T>): Promise<T> => { if (feeding.has(account) || feeding.size >= 4) throw new CloudError(429, 'busy', 'Another feed is still being read. Try again in a moment.'); feeding.add(account); try { return await work() } finally { feeding.delete(account) } }
+  api.post('/feeds/read', json, async c => { const { url } = await body(c, FeedAddress); await accounts.limit(`feeds ${me(c)}`, 120, 900); return c.json(await reading(me(c), () => readFeed(url).catch(e => { throw e instanceof ImportError ? new CloudError(422, 'feed', e.message) : e }))) })
   api.post('/documents/text', json, async c => { const { title, text } = await body(c, NewText), name = title || text.trim().split(/\s+/).slice(0, 7).join(' ').slice(0, 80); return added(c, await withFile(c, 'import', { name: 'pasted.txt', title: name, format: 'text' }, new TextEncoder().encode(text))) })
   api.get('/documents/:id', async c => { const s = await book(c), [{ document }, annotations] = await Promise.all([load(me(c), s.id), store.annotations(me(c), s.id)]); await store.opened(me(c), s.id); return c.json({ summary: s, document, annotations }) })
   api.patch('/documents/:id', json, async c => c.json(await store.update(me(c), (await book(c)).id, await body(c, Details))))
@@ -291,9 +304,20 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.get('/exports/:id/file', async c => { const j = await exported(c); if (j.status !== 'done') throw new CloudError(404, 'not_found', 'That file is not ready.'); const timings = c.req.query('part') === 'timings'; return download(c, `${exportFolder(store, j)}${timings ? 'timings' : 'audio'}`, timings ? 'timings.json' : j.result.file) })
 
   api.get('/sync', async c => c.json({ books: await store.syncState(me(c)) }))
-  api.post('/sync', big, async c => { await store.mergeSync(me(c), (await body(c, SyncBooks)).books); return c.body(null, 204) })
+  // Long lists are taken apart one at a time, because unpacked they need many times their size.
+  let merging = Promise.resolve()
+  api.post('/sync', bodyLimit({ maxSize: 12e6, onError: () => { throw new CloudError(413, 'too_large', 'That is too much at once. Update Audre, then sync again.') } }), async c => {
+    await accounts.limit(`sync ${me(c)}`, 600, 900); const text = await c.req.text(), before = merging; let done = () => {}; merging = new Promise(r => { done = r })
+    try { await before; let books: unknown; try { books = JSON.parse(text) } catch { throw new CloudError(400, 'invalid_json', 'The request is not valid JSON.') } await store.mergeSync(me(c), SyncBooks.parse(books).books) } finally { done() }
+    return c.body(null, 204)
+  })
 
-  api.get('/backup', async c => { const only = c.req.query('book'), book = only ? (await store.get(me(c), only)).id : undefined, job = await jobs.add(me(c), 'backup', book ? { book } : {}, { same: `backup ${book ?? ''}`, before: async id => { await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING", [`a/${me(c)}/in/${id}`]) } }); await jobs.wait(me(c), job.id, { seconds: 600, signal: c.req.raw.signal }); return download(c, `a/${me(c)}/in/${job.id}`, `audre-backup-${new Date().toISOString().slice(0, 10)}.zip`) })
+  api.get('/backup', async c => {
+    if (c.req.method === 'HEAD') return c.body(null)
+    const only = c.req.query('book'), book = only ? (await store.get(me(c), only)).id : undefined; await accounts.limit(`backup ${me(c)}${book ? ' books' : ''}`, book ? 600 : 10, 3600)
+    const job = await jobs.add(me(c), 'backup', book ? { book } : {}, { same: `backup ${book ?? ''}`, before: async id => { await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 hour') ON CONFLICT DO NOTHING", [jobs.incoming(me(c), id)]) } })
+    await jobs.wait(me(c), job.id, { seconds: 600, signal: c.req.raw.signal }); return download(c, jobs.incoming(me(c), job.id), `audre-backup-${new Date().toISOString().slice(0, 10)}.zip`)
+  })
   api.post('/restore', big, async c => c.json((await jobs.wait(me(c), (await withFile(c, 'restore', {}, new Uint8Array(await c.req.arrayBuffer()))).id, { seconds: 600 })).result))
   const PUBLIC = new Set(api.routes.filter(r => r.method !== 'ALL').map(r => `${r.method} ${r.path}`))
   api.all('*', () => { throw new CloudError(404, 'not_found', 'There is nothing at this address.') })
@@ -303,7 +327,10 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     const root = resolve(o.webDir)
     app.get('*', c => {
       let path = '/'; try { path = decodeURIComponent(c.req.path) } catch { /* serve the app */ }
-      const target = resolve(root, `.${path}`), found = target.startsWith(root + sep) && existsSync(target) && statSync(target).isFile(), file = found ? target : join(root, 'index.html')
+      const target = resolve(root, `.${path}`), found = target.startsWith(root + sep) && existsSync(target) && statSync(target).isFile()
+      // A missing file is missing. A CDN would keep the app's page in its place for hours.
+      if (!found && (extname(path) || path.startsWith('/assets/'))) return c.text('Not found', 404, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
+      const file = found ? target : join(root, 'index.html')
       return c.body(readFileSync(file) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': found && path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'X-Robots-Tag': 'noindex' })
     })
   }

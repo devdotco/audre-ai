@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Readability } from '@mozilla/readability'
+import { zipSync } from 'fflate'
 import { parseHTML } from 'linkedom'
 import mammoth from 'mammoth'
 import { marked } from 'marked'
@@ -72,9 +73,10 @@ export async function parseDocument({ data, name, format, scans }: ParseInput, o
     case 'markdown': return fromHtml(await marked.parse(decodeText(data).replace(/^---\n[\s\S]*?\n---\n/, '')), title)
     case 'html': return fromHtml(decodeText(data), title)
     case 'docx': {
-      readZip(data) // enforces the size limits before mammoth unpacks it again
+      // Packed again from what was checked, because the sizes written in the file may be false, and mammoth believes them.
+      const checked = Buffer.from(zipSync(Object.fromEntries(readZip(data)), { level: 0 }))
       const assets: RawAsset[] = [], extension: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif' }
-      const { value } = await mammoth.convertToHtml({ buffer: Buffer.from(data) }, { convertImage: mammoth.images.imgElement(async image => {
+      const { value } = await mammoth.convertToHtml({ buffer: checked }, { convertImage: mammoth.images.imgElement(async image => {
         const kind = extension[image.contentType]
         if (!kind) return { src: '' }
         const asset = { name: `image-${assets.length + 1}.${kind}`, mime: image.contentType, data: new Uint8Array(await image.readAsBuffer()) }

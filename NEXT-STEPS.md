@@ -54,7 +54,7 @@ In this order. Each is described as available only once it is tested.
 1. Done: a server and app.audre.ai, by invitation only
 2. Try a private R2 or S3 bucket for real
 3. Done: backups are kept 30 days, a restore is tested every week, and the server emails its admins about trouble. A second, encrypted copy goes to another machine every night
-4. A security review by someone else
+4. A security review by someone else. Prepared on 2026-12-29: the reviewer starts with `docs/SECURITY-REVIEW.md`, our own findings are fixed, and `docs/INCIDENTS.md` says what to do in an emergency. The owner still has to choose and pay the reviewer
 5. Set the prices, then create them in Stripe
 
 ## 6. Open the website

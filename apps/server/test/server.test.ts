@@ -11,6 +11,7 @@ import { Audre } from '../../../packages/client/src/index.ts'
 import { SCAN, scan } from '../../../packages/ingest/test/fixtures.ts'
 import { createApp, type AppOptions } from '../src/index.ts'
 import { ROUTES } from '../src/openapi.ts'
+import { batches } from '../src/sync.ts'
 
 const tone: SpeechProvider = { info: { id: 'tone', name: 'Tone', local: true, timestamps: 'none', streaming: false, maxInputCharacters: 500, license: 't' }, engineVersion: () => '1', health: async () => ({ ready: true }), voices: async () => [{ id: 'v', name: 'V', locale: 'en-US' }],
   synthesize: async ({ text }) => ({ samples: new Float32Array(text.length * 600).fill(0.2), sampleRate: 24000, engine: '1', characters: text.length, generationMs: 1 }) }
@@ -57,6 +58,33 @@ test('other websites and rebound hosts are refused', async () => {
   expect((await call('DELETE', '/audio', undefined, { 'sec-fetch-site': 'cross-site' })).status).toBe(403)
   expect((await call('POST', '/documents/text', { text: 'x' }, { origin: 'http://localhost:4747' })).status).toBe(201)
   const h = (await call('GET', '/documents')).headers; expect(h.get('access-control-allow-origin')).toBeNull(); expect(h.get('content-security-policy')).toContain("default-src 'none'")
+})
+test('another website cannot make the computer work, and backups are made one at a time', async () => {
+  const { call, dataDir } = start(); await call('POST', '/documents/text', { text: 'Some words to keep.' }); const from = (site: string, origin?: string) => ({ 'sec-fetch-site': site, ...(origin ? { origin } : {}) })
+  for (const h of [from('cross-site'), from('same-site'), from('cross-site', 'https://evil.example')]) for (const m of ['GET', 'HEAD']) expect((await call(m, '/backup', undefined, h)).status).toBe(403)
+  expect((await call('GET', '/documents', undefined, from('same-origin'))).status).toBe(200); await call('HEAD', '/backup'); expect(readdirSync(dataDir).filter(f => f.startsWith('backup-'))).toEqual([])
+  expect((await Promise.all([1, 2, 3].map(() => call('GET', '/backup')))).map(r => r.status).sort()).toEqual([200, 409, 409]); await new Promise(r => setTimeout(r, 50)); expect((await call('GET', '/backup')).status).toBe(200)
+})
+test('the desktop app serves only its own window', async () => {
+  const { call } = start({ secret: 'only-the-window-knows' })
+  expect((await call('GET', '/documents')).json.error.code).toBe('other_window'); expect((await call('GET', '/documents', undefined, { cookie: 'audre_window=guess' })).status).toBe(403); expect((await call('GET', '/documents', undefined, { cookie: 'audre_window=only-the-window-knows' })).status).toBe(200)
+})
+test('a saved key stays with the address it was entered for', async () => {
+  const seen: (string | undefined)[] = [], server = createServer((q, r) => { seen.push(q.headers.authorization); r.writeHead(500).end() }).listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r)); const port = (server.address() as AddressInfo).port
+  const { call } = start(), save = (host: string, key?: string) => call('POST', '/providers', { id: 'custom-x', name: 'X', baseUrl: `http://${host}:${port}/v1`, model: 'm', voices: ['v'], monthlyCharacterLimit: 10_000, consent: true, ...(key ? { apiKey: key } : {}) }), { id } = (await call('POST', '/documents/text', { text: 'Some words to say.' })).json.document, listen = () => call('GET', `/documents/${id}/sentences/0/audio?provider=custom-x&voice=v`)
+  try { expect((await save('127.0.0.1', 'sk-mine')).status).toBe(201); await listen(); await save('127.0.0.1'); await listen(); await save('localhost'); await listen(); expect(seen.slice(0, 2)).toEqual(['Bearer sk-mine', 'Bearer sk-mine']); expect(seen.slice(2).join()).not.toContain('sk-mine') } finally { server.closeAllConnections(); server.close() }
+})
+test('a feed cannot lead to another computer on the network, and a damaged book does not stop a search', async () => {
+  const server = createServer((_, r) => { r.end('<rss><channel><title>Near</title></channel></rss>') }).listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r)); const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/feed`, { call, library } = start()
+  try {
+    expect((await call('POST', '/feeds/read', { url })).json.title).toBe('Near'); expect((await call('POST', '/feeds/read', { url, from: url })).json.title).toBe('Near'); expect((await call('POST', '/feeds/read', { url, from: 'https://public.example/feed' })).status).toBe(422)
+  } finally { server.closeAllConnections(); server.close() }
+  for (const text of ['The lamp was lit.', 'The lamp went out.']) await call('POST', '/documents/text', { text }); const real = library.content.bind(library), broken = library.list()[0]!.id; library.content = id => { if (id === broken) throw new SyntaxError('x'); return real(id) }
+  expect((await call('GET', '/search?q=lamp')).json.results).toHaveLength(1)
+})
+test('a long list of notes is sent to the account in parts', () => {
+  const at = '2026-12-29T10:00:00.000Z', book = { id: crypto.randomUUID(), revision: 'a'.repeat(64), sentenceCount: 9, title: 'T', author: '', tags: [], detailsAt: '' as const, position: 0, positionAt: '' as const, notes: Array.from({ length: 2500 }, () => ({ id: crypto.randomUUID(), kind: 'highlight' as const, sentence: 0, endSentence: 0, note: 'n'.repeat(3000), createdAt: at, updatedAt: at, removed: false })) }
+  const parts = [...batches([book, { ...book, notes: [] }])]; expect(parts.length).toBeGreaterThan(1); expect(parts.flat().reduce((n, b) => n + b.notes.length, 0)).toBe(2500); for (const p of parts) expect(JSON.stringify(p).length).toBeLessThan(5e6)
 })
 test('password mode', async () => {
   const { call } = start({ password: 'correct horse battery' }), net = { host: 'books.example' }

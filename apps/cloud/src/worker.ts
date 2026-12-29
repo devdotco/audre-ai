@@ -20,7 +20,8 @@ export interface WorkerOptions { store: Store; jobs: Jobs; ledger: Ledger; engin
 export interface HostedVoice { voice: string; rate: number; /** One the person connected, in place of ours. */ service?: string }
 /** What a job says about its voice. */
 export const withVoice = (voice: HostedVoice) => voice.service ? { voice, outside: true } : { voice }
-const PER_SECOND = 15.9, SCAN_PAGES = 600
+/** Megabytes one file may take while it is opened. The voice needs its share of the same container. */
+const MEMORY = 900, PER_SECOND = 15.9, SCAN_PAGES = 600
 
 export function speechKey(account: string, engine: string, text: string, locale: string, { voice, rate, service }: HostedVoice): string { return cacheKey({ tenant: account, provider: service ?? PROVIDER, engineVersion: engine, voice, locale, rate, normalizerVersion: NORMALIZER_VERSION, text }) }
 
@@ -35,7 +36,7 @@ export class Worker {
   constructor(options: WorkerOptions) { this.#o = options }
 
   /** Each lane takes its own kinds, so a long audiobook never holds up a listener or an import. */
-  start(): void { for (const kinds of [['speech'], ['say'], ['import', 'backup', 'restore'], ['export'], ['scan'], ['notify']] as Kind[][]) this.#lane(kinds); for (const kinds of [['speech'], ['speech'], ['say'], ['export'], ['export']] as Kind[][]) if (this.#o.services) this.#lane(kinds, undefined, true); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep(); await this.#o.figures?.count() }) }
+  start(): void { for (const kinds of [['speech'], ['say'], ['import'], ['backup', 'restore'], ['export'], ['scan'], ['notify']] as Kind[][]) this.#lane(kinds); for (const kinds of [['speech'], ['speech'], ['say'], ['export'], ['export']] as Kind[][]) if (this.#o.services) this.#lane(kinds, undefined, true); this.#lane(['import'], undefined, true); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep(); await this.#o.figures?.count() }) }
   #lane(kinds: Kind[], chore?: () => Promise<void>, outside = false): void {
     const run = async () => {
       while (!this.#closed) {
@@ -96,7 +97,10 @@ export class Worker {
           for (const [i, { ref, said }] of parts.entries()) {
             const { samples, sampleRate } = await this.#make(account, said, document.language, voice, false, signal, own), out = new Float32Array(samples.length + (i < parts.length - 1 ? Math.round(pauseAfter(ref) * sampleRate) : 0)); out.set(samples)
             await store.objects.put(`${folder}${i}`, encodeWav(out, sampleRate), 'audio/wav'); ms += samples.length / sampleRate * 1000
-            if (!await jobs.progress(job, i + 1, parts.length)) throw new CloudError(409, 'cancelled', 'That was cancelled.')
+            if (!await jobs.progress(job, i + 1, parts.length)) {
+              // If the folder was cleared before this part was written, it is cleared again now. If only the lease was lost, it is not touched.
+              await store.db.pool.query('UPDATE deletions SET created_at = now(), again = false WHERE prefix = $1 AND again', [folder]); throw new CloudError(409, 'cancelled', 'That was cancelled.')
+            }
           }
           if (!own) await ledger.use(account, key, Math.round(ms), characters); return { result: { parts: parts.length } }
         } catch (e) {
@@ -109,12 +113,12 @@ export class Worker {
       case 'import': {
         if (job.input.reread) {
           const id: string = job.input.reread, { sourceName } = await store.get(account, id), file = await store.objects.get(`${store.folder(account, id)}original`); if (!file) throw new CloudError(404, 'not_found', 'The original file was not found.')
-          const raw = await importFile({ data: new Uint8Array(file), name: sourceName }); return { result: { id, existing: true, updated: await store.reread(account, id, raw, await most()), warnings: raw.warnings ?? [] } }
+          const raw = await this.#read({ data: new Uint8Array(file), name: sourceName }); return { result: { id, existing: true, updated: await store.reread(account, id, raw, await most()), warnings: raw.warnings ?? [] } }
         }
         const { name, url, title, format } = job.input as { name: string; url?: string; title?: string; format?: 'text' }, incoming = `a/${account}/in/${job.id}`
-        const page = url ? await importUrl(url, { maxBytes: 100e6, timeoutMs: 60_000 }) : undefined, file = page?.file ?? await store.objects.get(incoming)
+        const page = url ? await importUrl(url, { maxBytes: 100e6, timeoutMs: 60_000 }, input => this.#read(input)) : undefined, file = page?.file ?? await store.objects.get(incoming)
         if (!file) throw new CloudError(422, 'import_failed', 'The upload did not arrive. Try again.')
-        const raw = page?.document ?? await importFile({ data: new Uint8Array(file), name: title ?? name, ...(format ? { format } : {}) })
+        const raw = page?.document ?? await this.#read({ data: new Uint8Array(file), name: title ?? name, ...(format ? { format } : {}) }); await jobs.claimed(job)
         const added = await store.add(account, title ? { ...raw, title } : raw, { name: page?.name ?? name, file: new Uint8Array(file), url: page?.url }, await most(), undefined, signal)
         // A file that is already here may be read better now than when it came.
         const updated = added.existing && !url && !format && canReread(added.summary) && extname(added.summary.sourceName) === extname(name) && await store.reread(account, added.summary.id, raw, await most())
@@ -125,11 +129,11 @@ export class Worker {
         // The number of pages is known only once the file is open, so the allowance is checked then.
         const stop = new AbortController(), refuse = (e: unknown) => stop.abort(e); let read = 0, held: Promise<void> | undefined, told: Promise<unknown> = Promise.resolve()
         try {
-          const raw = await importFile({ data: new Uint8Array(file), name, scans: true }, { signal: AbortSignal.any([signal, stop.signal]), onPage: (done, total) => {
+          const raw = await importFile({ data: new Uint8Array(file), name, scans: true }, { megabytes: MEMORY, signal: AbortSignal.any([signal, stop.signal]), onPage: (done, total) => {
             read = done; held ??= ledger.holdPages(account, job.id, total, scanPages); held.catch(refuse)
             told = told.then(async () => { if (!await jobs.progress(job, done, total)) refuse(new CloudError(409, 'cancelled', 'That was cancelled.')) }).catch(() => {})
           } })
-          await held; await told
+          await held; await told; await jobs.claimed(job)
           const added = await store.add(account, raw, { name, file: new Uint8Array(file) }, await most(), undefined, signal, true)
           await store.objects.removeAll(incoming); return { result: { id: added.summary.id, existing: added.existing, warnings: raw.warnings ?? [] } }
         } catch (e) { await held?.then(() => ledger.usePages(account, job.id, read), () => {}); throw stop.signal.aborted ? stop.signal.reason : e }
@@ -161,11 +165,12 @@ export class Worker {
               })
               library.update(d.id, { tags: d.tags }, ''); library.setPosition(d.id, d.position); for (const a of await store.annotations(account, d.id)) library.annotate(a)
             }
-            await writeBackup(library, path, job.input.book); await store.objects.put(object, { path }); return { result: null }
+            await writeBackup(library, path, job.input.book); await jobs.replace(job); await store.objects.put(object, { path }); return { result: null }
           }
           const file = await store.objects.get(object); if (!file) throw new CloudError(422, 'bad_backup', 'The upload did not arrive. Try again.')
           const { writeFileSync } = await import('node:fs'); writeFileSync(path, file, { mode: 0o600 })
-          try { await restoreBackup(library, path) } catch (e) { throw new CloudError(422, 'bad_backup', e instanceof Error && /backup/.test(e.message) ? e.message : 'This backup could not be read.') }
+          await jobs.claimed(job)
+          try { await restoreBackup(library, path, { total: 400e6, manifest: 20e6 }) } catch (e) { throw new CloudError(422, 'bad_backup', e instanceof Error && /backup/.test(e.message) ? e.message : 'This backup could not be read.') }
           let added = 0, skipped = 0; const dump = library.dump()
           for (const d of library.list()) {
             const content = library.content(d.id)!, original = library.original(d.id)!, assets = dump.assets.filter(a => a['document_id'] === d.id).map(a => ({ name: String(a['name']), mime: String(a['mime']), data: new Uint8Array(library.readBlob(String(a['hash']))) })), coverName = library.coverName(d.id), cover = assets.find(a => a.name === coverName)
@@ -180,6 +185,9 @@ export class Worker {
       }
     }
   }
+  /** Opens one file at a time, so that two hostile ones cannot use up the memory together. Scans have a turn of their own. */
+  #opening: Promise<unknown> = Promise.resolve()
+  #read(input: Parameters<typeof importFile>[0]): ReturnType<typeof importFile> { const mine = this.#opening.then(() => importFile(input, { megabytes: MEMORY })); this.#opening = mine.catch(() => {}); return mine }
   #document(account: string, id: string): Promise<AudreDocument> {
     const key = `${account}/${id}`; let d = this.#documents.get(key)
     if (!d) { d = this.#o.store.content(account, id); d.catch(() => this.#documents.delete(key)); if (this.#documents.size >= 16) this.#documents.delete(this.#documents.keys().next().value!); this.#documents.set(key, d) }

@@ -1,6 +1,8 @@
 # The hosted service: many people, one server. See docs/HOSTED.md.
 # For your own library, use compose.yaml at the top of the repository instead.
 name: audre-cloud
+# Logs cannot fill the disk.
+x-logs: &logs { driver: json-file, options: { max-size: 10m, max-file: "5" } }
 x-audre: &audre
   build: ../..
   image: audre-cloud
@@ -9,6 +11,8 @@ x-audre: &audre
   tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  pids_limit: 300
+  logging: *logs
   depends_on: { database: { condition: service_healthy } }
 x-env: &env
   AUDRE_DATABASE_URL: postgres://audre:${AUDRE_DB_PASSWORD:?Set AUDRE_DB_PASSWORD, letters and digits only}@database:5432/audre
@@ -22,14 +26,13 @@ x-env: &env
   AUDRE_S3_REGION: ${AUDRE_S3_REGION:-auto}
   AUDRE_S3_KEY: ${AUDRE_S3_KEY:-}
   AUDRE_S3_SECRET: ${AUDRE_S3_SECRET:-}
-  # Email, through any SMTP service. Without it, you hand out links yourself.
-  AUDRE_SMTP_URL: ${AUDRE_SMTP_URL:-}
-  AUDRE_MAIL_FROM: ${AUDRE_MAIL_FROM:-}
   # Set AUDRE_SIGNUP=1 to let anyone join. It needs email and your own terms and privacy policy.
   AUDRE_SIGNUP: ${AUDRE_SIGNUP:-}
   AUDRE_TERMS_URL: ${AUDRE_TERMS_URL:-}
   AUDRE_PRIVACY_URL: ${AUDRE_PRIVACY_URL:-}
   AUDRE_TERMS_VERSION: ${AUDRE_TERMS_VERSION:-}
+  # This server's own public addresses, separated by commas. Imports and messages never go there.
+  AUDRE_OWN_ADDRESSES: ${AUDRE_OWN_ADDRESSES:-}
   # For paid plans: start with "--profile billing" and set this to http://billing:4760
   AUDRE_BILLING_URL: ${AUDRE_BILLING_URL:-}
   AUDRE_BILLING_TOKEN: ${AUDRE_BILLING_TOKEN:-}
@@ -38,12 +41,25 @@ services:
     image: postgres:18-bookworm
     restart: unless-stopped
     environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}", AUDRE_DB_PASSWORD: "${AUDRE_DB_PASSWORD}" }
+    security_opt: ["no-new-privileges:true"]
+    # What it needs to prepare its folder and step down from root, and nothing else.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_READ_SEARCH, FOWNER, SETGID, SETUID]
+    pids_limit: 300
+    mem_limit: 1g
+    logging: *logs
     volumes: [database:/var/lib/postgresql, ./database.sh:/docker-entrypoint-initdb.d/audre.sh:ro]
     healthcheck: { test: [CMD-SHELL, "psql -h 127.0.0.1 -U postgres -d audre -c 'SELECT 1'"], interval: 3s, retries: 30 }
   web:
     <<: *audre
     command: [node, apps/cloud/src/main.ts, web]
-    environment: { <<: *env, AUDRE_PORT: 4748, AUDRE_TRUST_PROXY: "${AUDRE_TRUST_PROXY:-}" }
+    environment:
+      <<: *env
+      AUDRE_PORT: 4748
+      AUDRE_TRUST_PROXY: "${AUDRE_TRUST_PROXY:-}"
+      # Email, through any SMTP service. Without it, you hand out links yourself. Only this part sends any.
+      AUDRE_SMTP_URL: ${AUDRE_SMTP_URL:-}
+      AUDRE_MAIL_FROM: ${AUDRE_MAIL_FROM:-}
     # This computer only. A proxy with TLS goes in front.
     ports: ["127.0.0.1:4748:4748"]
     volumes: [files:/data]
@@ -75,6 +91,13 @@ services:
     profiles: [proxy]
     restart: unless-stopped
     network_mode: host
+    read_only: true
+    tmpfs: [/config, /tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    logging: *logs
     environment: { AUDRE_HOSTNAME: "${AUDRE_HOSTNAME:-}" }
     volumes: [./proxy:/etc/caddy:ro, caddy:/data]
     mem_limit: 256m

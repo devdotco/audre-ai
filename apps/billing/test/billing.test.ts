@@ -78,6 +78,20 @@ describe('checkout', () => {
     subscription({ customer: tables.customers![0]!.id }); expect((await call('/v1/checkout', ann)).status).toBe(409)
     expect((await call('/v1/portal', { account: 'ann' })).status).toBe(200); expect(seen.at(-1)!.body.get('configuration')).toBe(tables['billing_portal/configurations']![0]!.id)
   })
+  it('opens one checkout, however many are asked for at the same moment', async () => {
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); await Promise.all([1, 2, 3, 4].map(() => call('/v1/checkout', ann)))
+    expect(tables['checkout/sessions']!.map(s => s.status)).toEqual(['expired', 'expired', 'expired', 'open'])
+  })
+  it('asks Stripe before an account goes, and closes pages that could still be paid', async () => {
+    const leave = async (account = 'ann') => (await (await call('/v1/leave', { account })).json() as { paying: boolean }).paying
+    expect(await leave('stranger')).toBe(false); expect(seen).toHaveLength(0)
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); await call('/v1/checkout', ann); const customer = tables.customers![0]!.id
+    expect(await leave()).toBe(false); expect(tables['checkout/sessions']!.map(s => s.status)).toEqual(['expired'])
+    // Paid a second ago, unknown here. Then failed for longer than the week it counts for. Both still charge.
+    const s = subscription({ customer }); expect(billing.entitlement('ann').plan).toBeNull(); expect(await leave()).toBe(true); s.status = 'past_due'; s.cancel_at_period_end = false; expect(await leave()).toBe(true); s.status = 'unpaid'; expect(await leave()).toBe(true)
+    s.status = 'active'; s.cancel_at_period_end = true; expect(await leave()).toBe(false); s.status = 'incomplete'; s.cancel_at_period_end = false; expect(await leave()).toBe(false); expect(s.status).toBe('canceled')
+    fake.failing = true; expect((await call('/v1/leave', { account: 'ann' })).status).toBe(500)
+  })
   it('refuses the portal to strangers and hides Stripe errors', async () => {
     expect((await call('/v1/portal', { account: 'bob' })).status).toBe(404); fake.failing = true; const r = await call('/v1/checkout', ann); expect(r.status).toBe(500); expect(await r.text()).not.toContain('down')
   })

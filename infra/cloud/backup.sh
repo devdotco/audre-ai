@@ -20,7 +20,9 @@ if docker compose --profile billing ps --status running --services </dev/null | 
 fi
 last=$(find "$to" -mindepth 1 -maxdepth 1 -type d -name '2???-??-??' | sort | tail -n 1)
 mkdir "$new/files"
-rsync -a ${last:+--link-dest="$last/files"} --exclude=/model/ --exclude='/a/*/in/' --exclude='/a/*/say/' --exclude=speech/ --exclude=export/ --exclude='*.tmp' "$(place files)/" "$new/files/"
+rsync -a ${last:+--link-dest="$last/files"} --exclude=/model/ --exclude='/a/*/in/' --exclude='/a/*/say/' --exclude=speech/ --exclude=export/ --exclude='*.tmp' "$(place files)/" "$new/files/" || [ $? = 24 ] # 24: a book was deleted while this ran.
+# The books that are still there. One missing here was deleted by its owner while this ran, or must be deleted again after a restore.
+docker compose exec -T database psql -U postgres -d audre -Atc 'SELECT id FROM documents' </dev/null >"$new/books"
 [ ! -d "$today" ] || rm -r "$today"
 mv "$new" "$today"
 

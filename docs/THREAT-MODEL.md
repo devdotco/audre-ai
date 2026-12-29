@@ -5,20 +5,21 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Threat | Defense | Tested |
 |---|---|---|
 | A hostile picture in a scanned PDF | Drawn and recognized in the same limited worker, without the internet, two minutes a page at most. Only when a person asks | Partly. Limits are shared with other files |
-| Archive bombs | Limits on entries, size and ratio, checked before unpacking | Yes |
-| Malformed or endless files | Parsing in a worker with a 1.5 GB heap cap and a 2 minute limit | Yes |
+| Archive bombs | Limits on entries, size and ratio, checked before unpacking. Word files are packed again from what was checked, so a false size changes nothing | Yes |
+| Malformed or endless files | Parsing in a worker that is stopped after 2 minutes, or when the whole process has grown by 1.5 GB. Memory outside JavaScript counts too | Yes |
 | Scripts inside books | Books become plain text blocks. No book markup reaches the page. Strict CSP | Yes |
 | Path traversal | Nothing is unpacked to disk. Files are named by hash. Web files are checked against their folder | Yes |
 | Web import used to reach private networks | Every hop is resolved, checked, and connected to at the checked address. Size and time limits | Yes |
-| A feed used to reach the home network | Only the computer the person named may be private, and only while they follow it. Redirects elsewhere are refused. The hosted service allows public addresses only | Yes |
+| A page or feed used to reach the home network | Only the computer the person named may be private, and only while they follow it. Redirects, and pages that name another computer, are refused. The hosted service allows public addresses only | Yes |
 | A feed built to keep the reader busy | Size limits, only the start of each field is read, and patterns that cannot run away | Yes |
-| Other websites calling the local server | Origin and Host checks, no CORS headers, JSON API | Yes |
+| Other websites calling the local server | Origin, Host and fetch-site checks on every request, reads included. No CORS headers | Yes |
+| Other people on the same computer opening the desktop app's address | A random key for each start, known only to its own window | Yes |
 | Network exposure by accident | Loopback by default. Will not start on a network without a 12-character password | Yes |
 | Password guessing | Ten tries, then a one-minute pause for everyone | Yes |
-| Stolen API key through the app | Keys are never returned, and are never sent after a redirect | Yes |
+| Stolen API key through the app | Keys are never returned, never sent after a redirect, and dropped when the service's address changes | Yes |
 | Surprise spending | Consent, a monthly cap reserved before sending, cached replays, exports that never pay twice | Yes |
 | Altered model files | Pinned revision, size and SHA-256 | Yes |
-| Damaged or altered backups | Everything is checked before anything is added | Yes |
+| Damaged, altered or hostile backups | Everything is checked before anything is added, a part at a time and within size limits. Only files named in its list are unpacked | Yes |
 | A book that gives orders to the AI service | Passages are sent as quoted data under rules that say so. The service gets no tools, one book and only the chosen part. Its answer is shown as plain text, and passage numbers it invents are dropped | Yes, and once with a real model. A model can still be fooled into a wrong answer |
 | The voice engine reporting usage to Microsoft. Its official builds do by default: computer model, model details, timings and errors | Switched off in code before the engine starts, and in the Docker image. Versions of Audre before 2026-12-29 did not switch it off | Yes, with a control run |
 | FFmpeg misuse | Arguments passed as a list, no shell, only generated audio as input | By design |
@@ -27,13 +28,14 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 
 | Threat | Defense | Tested |
 |---|---|---|
-| One person reaching another's books | Row level security that the application's own database user cannot skip, and 404 for anything not yours | Yes, every address, on PostgreSQL |
+| One person reaching another's books | Row level security that also binds the application's own database user, and 404 for anything not yours | Yes, every address, on PostgreSQL. Someone who already ran code as the application could switch it off, because that user owns the tables |
 | Stolen database | scrypt passwords. Session, invitation and reset links are stored only as hashes | Yes |
-| Password guessing | Limits per address and per account, kept in the database. Unknown emails answer the same way after the same work | Yes |
-| Stolen password | Optional two-step sign-in. Each code works once, even if sent twice at the same moment. Its keys are encrypted in the database. A reset link does not get around it | Yes |
+| Password guessing | Limits per address and per account, kept in the database. IPv6 visitors count by network. Few passwords are checked at once, so guessing cannot use up the processor. Unknown emails answer the same way after the same work | Yes |
+| Stolen password | Optional two-step sign-in. Each code works once, even if sent twice at the same moment. Its keys are encrypted in the database. A reset link does not get around it, and a session that began without a second step cannot change it | Yes |
 | Stolen session | HttpOnly, Secure, SameSite=Strict cookie. Listed and revocable. A new password ends all of them | Yes |
-| Surprise cost, or using more than allowed | Speech is held against a hard limit first, under a lock | Yes, 30 at once |
-| One person slowing everyone | Turns between people, and limits on waiting work and storage | Partly. Turns and speech limits are tested |
+| Surprise cost, or using more than allowed | Speech is held against a hard limit first, under a lock. Uploads reserve their space before they are written | Yes, many at once |
+| Paying twice, or after leaving | One open checkout for each person. An account cannot be deleted while Stripe would still charge for it | Yes, against a stand-in |
+| One person slowing everyone | Turns between people, and limits on waiting work, storage, notes, feeds and backups | Yes, except under heavy real load |
 | A harmful file | Opened in the worker, which has no public address, on a read-only system without privileges | The container settings run in CI. The worker can still reach the database and storage |
 | Private text in logs | Error messages are left out. Only their place is logged | By design |
 | Using sign-up to flood inboxes or find out who has an account | Limits per address, per visitor and in all. The same answer every time, and the work happens after it | Yes |
@@ -48,8 +50,8 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | A copied or replayed passkey answer | Each question works once, for five minutes, at one address, and needs a fingerprint, face or PIN. Old counts are refused | Yes |
 | A passkey added by someone else | Needs the password. The owner gets a message, and a password reset removes all of them | Yes |
 | A stolen key for a voice or AI service | Sealed in the database with the account's number, never returned, and sent only to the address it was entered for. Access keys cannot add or change one | Yes |
-| A voice or AI service used to reach the private network | The same checks as messages, and a limit on time and size | Yes, except the size |
-| Files left after deletion | Deletion list, written with the row changes | Yes |
+| A voice or AI service used to reach the private network | The same checks as messages, and a limit on time and size | Yes |
+| Files left after deletion | Deletion list, written with the row changes. Each folder is cleared at once and again an hour later, in case stopped work was still writing | Yes |
 
 ## Known gaps
 
@@ -65,3 +67,6 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 - A password sent over plain HTTP can be read on the network. Use TLS.
 - There is no malware scan. Originals are stored and offered back unchanged.
 - No outside security review has been done.
+- `pnpm start` without a password can be opened by other people signed in to the same computer. The desktop app cannot.
+- A saved feed on a private computer is trusted by name. If that name later leads elsewhere on the network, links under the same name follow it.
+- An assistant that may fetch web pages (`--allow-web`) could be talked into putting private text in an address. That is why it is a separate choice.

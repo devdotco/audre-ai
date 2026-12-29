@@ -17,10 +17,10 @@ import { Exporter, exportFile, findFfmpeg, Narrator, needsFfmpeg, pauseAfter, SA
 import { askBook, checkAssistant, MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
 import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider, wordHeader } from '@audre/tts-contract'
 import { Details, FeedAddress, ModelChoice, NewAnnotation, NewAssistant, NewExport, NewProvider, NewQuestion, NewSpeech, NewSync, NewText, NewUrl, Note, openapi, placedAt, Position, SearchQuery, Session, SettingsChange, SpeechQuery, SyncInclude, VoiceQuery } from './openapi.ts'
-import { AccountSync, SyncError } from './sync.ts'
+import { AccountSync, atMost, LARGEST_BACKUP, SyncError } from './sync.ts'
 import { access, fail, headers, type AccessOptions, type Status } from './security.ts'
 
-export { isLoopback } from './security.ts'
+export { isLoopback, SECRET_COOKIE } from './security.ts'
 /** AUDRE_DATA_DIR, or the usual place for application data on this system. */
 export function dataDirectory(env = process.env): string {
   if (env.AUDRE_DATA_DIR) return resolve(env.AUDRE_DATA_DIR)
@@ -172,8 +172,10 @@ export function createApp(options: AppOptions) {
   api.post('/providers', async c => {
     const { apiKey, consent: _, ...input } = await body(c, NewProvider)
     const provider: RemoteProvider = { ...input, consentedAt: new Date().toISOString() }
+    const before = library.settings().remoteProviders.find(p => p.id === provider.id)
+    // A saved key belongs to the address it was entered for, and never goes to another one.
+    if (apiKey) { secrets[provider.id] = apiKey; saveSecrets() } else if (secrets[provider.id] && !(before && new URL(before.baseUrl).origin === new URL(provider.baseUrl).origin)) { delete secrets[provider.id]; saveSecrets() }
     library.saveSettings({ remoteProviders: [...library.settings().remoteProviders.filter(p => p.id !== provider.id), provider] })
-    if (apiKey) { secrets[provider.id] = apiKey; saveSecrets() }
     addRemote(provider); return c.json(provider, 201)
   })
   const assistant = (a: Pick<Assistant, 'name' | 'baseUrl' | 'model'>, key: string | undefined) => ({ ...a, apiKey: () => key })
@@ -230,7 +232,8 @@ export function createApp(options: AppOptions) {
     const { summary, existing } = library.add(page.document, { name: page.name, file: page.file, url: page.url })
     return c.json({ document: summary, existing, warnings: page.document.warnings ?? [] }, existing ? 200 : 201)
   })
-  api.post('/feeds/read', async c => c.json(await readFeed((await body(c, FeedAddress)).url, { lan: true })))
+  // Only what the person typed, or the same computer again, may be on their own network. A public catalog cannot lead there.
+  api.post('/feeds/read', async c => { const { url, from } = await body(c, FeedAddress), host = (u: string) => URL.canParse(u) ? new URL(u).host : ''; return c.json(await readFeed(url, { lan: from === undefined || host(from) === host(url) })) })
   api.post('/documents/text', async c => {
     const { title, text } = await body(c, NewText)
     const data = new TextEncoder().encode(text), name = title || text.trim().split(/\s+/).slice(0, 7).join(' ').slice(0, 80)
@@ -281,7 +284,7 @@ export function createApp(options: AppOptions) {
     const { q } = SearchQuery.parse(c.req.query()), results: { documentId: string; title: string; sentence: number; text: string }[] = []; let more = false
     for (const d of library.list()) {
       if (results.length >= 100) { more = true; break }
-      const here = findIn(library.content(d.id)!, q, 11); if (here.length > 10) more = true
+      let here: ReturnType<typeof findIn> = []; try { const text = library.content(d.id); if (text) here = findIn(text, q, 11) } catch { /* one damaged book must not hide the others */ } if (here.length > 10) more = true
       results.push(...here.slice(0, 10).map(f => ({ documentId: d.id, title: d.title, ...f })))
       // Lets speech and page requests in between books.
       await new Promise(r => setImmediate(r)); c.req.raw.signal.throwIfAborted()
@@ -319,16 +322,21 @@ export function createApp(options: AppOptions) {
   api.post('/sync', async c => { if (!library.settings().sync) throw missing('A connected account'); await sync.now(); return c.json(sync.status()) })
   api.delete('/sync', async c => { await sync.stop(); library.saveSettings({ sync: null }); library.forgetSynced(); delete secrets[ACCOUNT]; saveSecrets(); return c.body(null, 204) })
 
+  // Each one is a full copy of the library on the disk until it has been fetched.
+  let copying = false
   api.get('/backup', async c => {
+    if (c.req.method === 'HEAD') return c.body(null)
+    if (copying) return fail(c, 409, 'busy', 'A backup is already being made. Wait for it to finish.')
+    copying = true
     const dir = mkdtempSync(join(options.dataDir, 'backup-')), path = join(dir, 'b.zip')
-    try { await writeBackup(library, path) } catch (e) { rmSync(dir, { recursive: true, force: true }); throw e }
-    const stream = createReadStream(path); stream.once('close', () => rmSync(dir, { recursive: true, force: true }))
+    try { await writeBackup(library, path) } catch (e) { copying = false; rmSync(dir, { recursive: true, force: true }); throw e }
+    const stream = createReadStream(path); stream.once('close', () => { copying = false; rmSync(dir, { recursive: true, force: true }) })
     return c.body(Readable.toWeb(stream) as ReadableStream, 200, { 'Content-Type': 'application/zip', 'Content-Length': String(statSync(path).size), ...attachment(`audre-backup-${new Date().toISOString().slice(0, 10)}.zip`) })
   })
   api.post('/restore', async c => {
     if (!c.req.raw.body) return fail(c, 400, 'empty', 'Choose a backup file.')
     const dir = mkdtempSync(join(options.dataDir, 'backup-')), path = join(dir, 'b.zip')
-    try { await pipeline(Readable.fromWeb(c.req.raw.body as never), createWriteStream(path, { mode: 0o600 })); return c.json(await restoreBackup(library, path)) }
+    try { await pipeline(Readable.fromWeb(c.req.raw.body as never), atMost(LARGEST_BACKUP, () => new HttpError(413, 'too_large', 'This backup is larger than 4 GB.')), createWriteStream(path, { mode: 0o600 })); return c.json(await restoreBackup(library, path)) }
     catch (e) { if (e instanceof Error && /backup/.test(e.message)) return fail(c, 422, 'bad_backup', e.message); throw e }
     finally { rmSync(dir, { recursive: true, force: true }) }
   })
@@ -341,6 +349,8 @@ export function createApp(options: AppOptions) {
       let path = '/'
       try { path = decodeURIComponent(c.req.path) } catch { /* serve the app */ }
       const target = resolve(root, `.${path}`), found = target.startsWith(root + sep) && existsSync(target) && statSync(target).isFile()
+      // A missing file is missing. Only addresses of the app itself open the app.
+      if (!found && (extname(path) || path.startsWith('/assets/'))) return c.text('Not found', 404, { 'Cache-Control': 'no-store' })
       const send = found ? target : join(root, 'index.html')
       return file(c, send, MIME[extname(send)] ?? 'application/octet-stream', { 'Cache-Control': found && path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' })
     })

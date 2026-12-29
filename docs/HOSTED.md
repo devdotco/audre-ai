@@ -28,6 +28,8 @@ The last command prints a link to send to that person. The link works once, for 
 
 On a server of its own, add `AUDRE_HOSTNAME` and `AUDRE_TRUST_PROXY=1` to `.env`, point that name at the server, open ports 80 and 443, and start with `docker compose --profile proxy up -d`. Caddy then gets and renews the certificate. It works with or without Cloudflare in front.
 
+Set `AUDRE_OWN_ADDRESSES` to the server's public IPv4 and IPv6 addresses, with a comma between them. Audre then refuses to fetch web pages, feeds or services from itself.
+
 Or put your own proxy with TLS in front of `127.0.0.1:4748`. Set `AUDRE_TRUST_PROXY=1` **only** if that proxy adds the visitor's address as the last entry of `X-Forwarded-For`. Without it, everyone shares one sign-in limit. Allow uploads of 100 MB and requests of up to 3 minutes. Behind Cloudflare, which stops waiting sooner, a large import or backup can appear to fail while it finishes. Reload the library to see it.
 
 ## Email and open sign-up
@@ -50,7 +52,7 @@ Run each with `docker compose exec web node apps/cloud/src/main.ts …`
 | Command | Effect |
 |---|---|
 | `invite [email] --hours 5 --gb 2` | An invitation with its monthly speech and storage |
-| `reset <email>` | A password link for one hour. Check who is asking first |
+| `reset <email>` | A password link for one hour. Check who is asking first. Using it removes passkeys, and admin rights if two-step sign-in is off |
 | `disable <email>`, `enable <email>` | Lock or unlock an account, and sign it out |
 | `two-step-off <email>` | For someone who lost their phone and recovery codes. Check who is asking first |
 | `admin <email>`, `admin-off <email>` | Let someone use the admin page, or stop that. Needs `AUDRE_SECRET` |
@@ -123,6 +125,8 @@ It runs every minute while the app is open. For each place, note and title, the 
 |---|---|
 | Reading scanned pages | `AUDRE_SCAN_PAGES` a month for each account. 600, unless set. One scan at a time, on its own line, so it never holds up a listener's place in the queue, though both use the same processor |
 | `POST /audio/speech` | 4,096 characters, counted against the monthly hours. The text and sound are files, never part of a job, and go within an hour |
+| Notes | 20,000 and 10 MB for each account |
+| Uploads and backups | Count against storage from the moment they start. One backup at a time for each account, kept for an hour |
 | `/hooks` | Five addresses for each account. Needs `AUDRE_SECRET`, which seals the signing secrets. Only https, never a private address, and redirects are not followed. Eight tries over about three hours |
 
 ## Passkeys

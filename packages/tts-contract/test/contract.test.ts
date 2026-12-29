@@ -25,3 +25,7 @@ test('word times travel inside the WAV, and other files have none', () => {
 test('word times survive the trip through a header', () => {
   const words = [{ word: 0, start: 0.05, end: 0.312 }, { word: 2, start: 0.4, end: 1 }]; expect(readWordHeader(wordHeader(words))).toEqual(words); expect(wordHeader()).toBe(''); expect(readWordHeader(null)).toEqual([])
 })
+
+test('a false sample rate or number of channels is refused', () => {
+  for (const [at, wrong] of [[24, 300_000_000], [24, 1], [22, 999]] as const) { const wav = encodeWav(new Float32Array(100), 24000), view = new DataView(wav.buffer); if (at === 24) view.setUint32(at, wrong, true); else view.setUint16(at, wrong, true); expect(() => decodeWav(wav)).toThrow() }
+})

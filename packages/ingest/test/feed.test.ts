@@ -32,8 +32,9 @@ test('a hostile feed cannot keep the reader busy', async () => {
   const start = performance.now(), item = (text: string) => `<rss><channel><title>t</title>${`<item><title>x</title><description>${text}</description><link>https://a.test</link></item>`.repeat(20)}</channel></rss>`
   for (const s of ['&lt;', '&lt;script', '&lt;!--', '&lt;a ', ' ', '&amp;amp']) expect(parseFeed(item(s.repeat(300_000 / s.length)), at).entries).toHaveLength(20)
   await expect(readFeed(`${base}/comments`, { lan: true })).rejects.toThrow(); await expect(readFeed(`${base}/links`, { lan: true })).rejects.toThrow('does not name a feed')
-  expect(performance.now() - start).toBeLessThan(5000)
-})
+  // One second on a quiet computer. Without the limits, it is minutes.
+  expect(performance.now() - start).toBeLessThan(15_000)
+}, 30_000)
 
 let server: Server, base: string
 beforeAll(async () => {

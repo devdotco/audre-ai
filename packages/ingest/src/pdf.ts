@@ -17,7 +17,7 @@ const letters = (lines: { text: string }[]) => lines.reduce((n, l) => n + l.text
 
 export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?: (done: number, total: number) => void): Promise<RawDocument> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0, wasmUrl: `${dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')).replaceAll('\\', '/')}/wasm/` } as Parameters<typeof pdfjs.getDocument>[0])
+  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0, maxImageSize: 100e6, wasmUrl: `${dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')).replaceAll('\\', '/')}/wasm/` } as Parameters<typeof pdfjs.getDocument>[0])
   let pdf
   try { pdf = await task.promise } catch (error) {
     if ((error as Error).name === 'PasswordException') throw new ImportError('This PDF is password protected. Remove the password and try again.')

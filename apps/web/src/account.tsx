@@ -7,7 +7,7 @@ import { PasskeyList, PasskeySignIn } from './passkeys.tsx'
 import { Dialog, Mark, megabytes } from './ui.tsx'
 
 interface Legal { terms: string; privacy: string; version: string }
-export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; email?: string; signUp?: boolean; mail?: boolean; legal?: Legal | null }
+export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; account?: string; email?: string; signUp?: boolean; mail?: boolean; legal?: Legal | null }
 interface AccountInfo { email: string; twoStep: { available: boolean; on: boolean }; usage: { hours: number; bytes: number }; limits: { hours: number; storageGigabytes: number }; sessions: { id: string; name: string | null; createdAt: string; usedAt: string; current: boolean }[] }
 
 const read = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = new FormData(e.currentTarget); return (name: string) => String(d.get(name) ?? '') }
@@ -100,9 +100,12 @@ function PlanPart({ onChange }: { onChange: () => Promise<unknown> }) {
   const problem = error && <p className="error" role="alert">{error}</p>
   if (!info) return paid ? <p role="status">Checking your payment…</p> : problem || null
   const { plans, current } = info, mine = plans.find(p => p.id === current.plan), price = (p: Plan) => `$${(p.cents / 100).toFixed(2)} a month`
-  if (!plans.length && !current.plan) return null
+  // The plan is off, but Stripe still tries the card. They must be able to pay or cancel.
+  const owing = !current.plan && ['past_due', 'unpaid', 'paused'].includes(current.status)
+  if (!plans.length && !current.plan && !owing) return null
   return <div className="plan"><h3>Plan</h3>{problem}
     {current.plan ? <><p role="status"><strong>{mine?.name ?? 'Your plan'}</strong>{mine && `, ${price(mine)}`}. {current.status === 'past_due' ? 'Your last payment did not go through. Update your card to keep the plan.' : current.endsAt && `${current.renews ? 'Renews' : 'Canceled. Ends'} on ${day(current.endsAt)}.`}</p><p><button disabled={busy} onClick={() => go('/account/plan/portal')}>Manage plan</button></p><small className="muted">Change, cancel, update your card or see invoices, on Stripe’s page.</small></>
+      : owing ? <><p role="status">Your plan is on hold because a payment did not go through. Update your card to go on, or cancel.</p><p><button disabled={busy} onClick={() => go('/account/plan/portal')}>Manage plan</button></p></>
       : <><p className="muted">Choose a plan to add books and make speech here. The Audre app on your own computer stays free.</p><ul className="jobs">{plans.map(p => <li key={p.id}><div><strong>{p.name}</strong>, {price(p)} <span className="muted">{p.hours} hours of new speech a month · {p.storageGigabytes} GB</span></div><button className="primary" disabled={busy} aria-label={`Choose ${p.name}`} onClick={() => go('/account/plan/checkout', { plan: p.id })}>Choose</button></li>)}</ul><small className="muted">Renews every month until you cancel, plus any tax. You pay on Stripe’s page.</small></>}</div>
 }
 

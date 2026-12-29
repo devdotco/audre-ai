@@ -37,3 +37,13 @@ export function listSentences(doc: AudreDocument): SentenceRef[] {
     id: s.id, section, block, text: block.text.slice(s.start, s.end), endsBlock: i === block.sentences.length - 1,
   }))))
 }
+
+const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0
+/** Whether something from outside, such as a backup, has the shape of a book: every sentence inside its own text, numbered in order. */
+export function isDocument(x: unknown): x is AudreDocument {
+  const d = x as Partial<AudreDocument> | null; let next = 0
+  return !!d && typeof d === 'object' && typeof d.revision === 'string' && typeof d.title === 'string' && typeof d.language === 'string' && whole(d.characterCount) && Array.isArray(d.warnings) && d.warnings.every(w => typeof w === 'string') && Array.isArray(d.sections)
+    && d.sections.every(s => !!s && whole(s.id) && typeof s.title === 'string' && Array.isArray(s.blocks) && s.blocks.every(b => !!b && whole(b.id) && typeof b.kind === 'string' && typeof b.text === 'string' && (b.asset === undefined || typeof b.asset === 'string') && Array.isArray(b.sentences)
+      && b.sentences.every((r, i) => !!r && r.id === next++ && whole(r.start) && whole(r.end) && r.start < r.end && r.end <= b.text.length && (!i || r.start >= b.sentences[i - 1]!.end))))
+    && d.sentenceCount === next
+}

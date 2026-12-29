@@ -2,20 +2,28 @@
 import { SaxesParser } from 'saxes'
 import { ImportError } from './error.ts'
 
-export interface Xml { name: string; /** The part before the colon, such as media in media:title. */ prefix: string; attrs: Record<string, string>; children: Xml[]; text: string }
+const MOST = 400_000
+export class Xml {
+  readonly name: string; /** The part before the colon, such as media in media:title. */ readonly prefix: string; readonly attrs: Record<string, string>; readonly children: Xml[] = []
+  /** Words and children in order. Words are kept once, not again for every level above them. */
+  readonly parts: (string | Xml)[] = []
+  constructor(name: string, prefix = '', attrs: Record<string, string> = {}) { this.name = name; this.prefix = prefix; this.attrs = attrs }
+  /** All words inside, at any depth. */
+  get text(): string { return this.parts.map(p => typeof p === 'string' ? p : p.text).join('') }
+}
 
 /** Forgiving XML tree with prefixes removed. saxes never expands custom entities. */
 export function parseXml(source: string): Xml {
-  const root: Xml = { name: '', prefix: '', attrs: {}, children: [], text: '' }, stack = [root]
+  const root = new Xml(''), stack = [root]; let count = 0
   const parser = new SaxesParser(), local = (n: string) => n.slice(n.indexOf(':') + 1).toLowerCase()
   parser.on('error', () => {})
   parser.on('opentag', tag => {
-    if (stack.length > 200) throw new ImportError('This file has an invalid structure.')
-    const node: Xml = { name: local(tag.name), prefix: tag.name.includes(':') ? tag.name.split(':')[0]!.toLowerCase() : '', attrs: Object.fromEntries(Object.entries(tag.attributes).map(([k, v]) => [k.toLowerCase(), String(v)])), children: [], text: '' }
-    stack.at(-1)!.children.push(node); stack.push(node)
+    if (stack.length > 200 || ++count > MOST) throw new ImportError('This file has an invalid structure.')
+    const node = new Xml(local(tag.name), tag.name.includes(':') ? tag.name.split(':')[0]!.toLowerCase() : '', Object.fromEntries(Object.entries(tag.attributes).map(([k, v]) => [k.toLowerCase(), String(v)]))), into = stack.at(-1)!
+    into.children.push(node); into.parts.push(node); stack.push(node)
   })
   parser.on('closetag', () => { if (stack.length > 1) stack.pop() })
-  const words = (text: string) => { for (const node of stack) node.text += text }
+  const words = (text: string) => { stack.at(-1)!.parts.push(text) }
   parser.on('text', words); parser.on('cdata', words)
   parser.write(source).close()
   return root

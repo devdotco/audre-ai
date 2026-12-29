@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import type { RawDocument } from '@audre/document-format'
+import { sha256, type RawDocument } from '@audre/document-format'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { Library, restoreBackup, writeBackup, newer, settled, type SyncBook } from '../src/index.ts'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'audre-lib-'))
@@ -56,6 +57,16 @@ test('backup and restore: portable, repeatable, no keys, damage detected', async
   const bytes = readFileSync(file), at = bytes.indexOf('One. Two.'); bytes[at] = 88; writeFileSync(file, bytes)
   const third = new Library(dir())
   await expect(restoreBackup(third, file)).rejects.toThrow(/damaged|not a valid/); expect(third.list()).toEqual([])
+})
+test('a backup made to do harm changes nothing', async () => {
+  const lib = new Library(dir()), { id } = lib.add(raw(), source).summary, file = join(dir(), 'b.zip'); lib.annotate({ documentId: id, kind: 'bookmark', sentence: 0, endSentence: 0, note: 'x' }); await writeBackup(lib, file)
+  const files = unzipSync(readFileSync(file)), list = JSON.parse(strFromU8(files['audre-backup.json']!)), fill = async (change: (m: typeof list, f: typeof files) => void, limits = {}) => { const m = structuredClone(list), f = { ...files }; change(m, f); f['audre-backup.json'] = strToU8(JSON.stringify(m)); const at = join(dir(), 'c.zip'); writeFileSync(at, zipSync(f)); const where = dir(), to = new Library(where); return { to, where, done: await restoreBackup(to, at, limits).then(r => r.added, (e: Error) => e.message) } }
+  // A list or files larger than allowed, and a text that is not a book.
+  for (const r of [await fill(() => {}, { manifest: 100 }), await fill(() => {}, { total: 5 }), await fill((m, f) => { const text = strToU8('{"sections":7}'), h = sha256(text); f[`blobs/${h}`] = text; m.documents[0].content_hash = h })]) { expect(r.done).toMatch(/not a valid|too large|damaged/); expect(r.to.list()).toEqual([]) }
+  // Files nobody named are never unpacked.
+  const extra = await fill((_, f) => { f['blobs/' + 'e'.repeat(64)] = new Uint8Array(50e6) }, { total: 1e6 }); expect(extra.done).toBe(1); expect(readdirSync(extra.where, { recursive: true }).join()).not.toContain('e'.repeat(64))
+  // Dates that are not dates, or lie far ahead, would win every later comparison.
+  const odd = await fill(m => { m.documents[0].created_at = 'zzzz'; m.progress = [{ document_id: id, sentence: 1, updated_at: '9999-01-01T00:00:00.000Z' }]; m.annotations[0].created_at = '<b>' }); expect(odd.done).toBe(1); expect(Number.isNaN(Date.parse(odd.to.get(id)!.createdAt))).toBe(false); expect(JSON.stringify([odd.to.get(id), odd.to.annotations(id)])).not.toMatch(/zzzz|9999|<b>/)
 })
 test('paths are never built from untrusted names', () => {
   const lib = new Library(dir())

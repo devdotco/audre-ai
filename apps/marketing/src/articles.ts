@@ -70,5 +70,7 @@ export async function allPosts(): Promise<Post[]> {
 }
 export async function findPost(slug: string): Promise<Post | undefined> {
   if (!/^[a-z0-9-]{1,200}$/.test(slug)) return undefined
+  // Only addresses from the list are looked up, so made-up ones cost nothing.
+  const all = await allPosts(); if (!all.some(p => p.slug === slug)) return undefined
   return ours().find(p => p.slug === slug) ?? (await careful(ask({ 'where[or][0][fullPath][equals]': `/blog/${slug}`, 'where[or][1][slug][equals]': slug }), [])).flatMap(r => post(r) ?? []).find(p => p.slug === slug)
 }

@@ -1,0 +1,21 @@
+# Proposes updates. Nothing is merged without a person and a green test run.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 5
+    groups:
+      small: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ['*'] }
+  - package-ecosystem: docker
+    directories: [/, /apps/marketing]
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: /infra/cloud
+    schedule: { interval: weekly }

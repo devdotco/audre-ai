@@ -82,6 +82,12 @@ const MIGRATIONS = [`
 `, `
   -- Totals of the whole service for each day. Nothing in them belongs to an account.
   CREATE TABLE daily (day date NOT NULL, name text NOT NULL, n bigint NOT NULL, PRIMARY KEY (day, name));
+`, `
+  -- Whether a session began with a code or a passkey belongs to the session. Before this, any session of an account with two-step sign-in counted, so those end once.
+  -- Deleted folders are cleared twice, the second time an hour later.
+  ALTER TABLE deletions ADD COLUMN again boolean NOT NULL DEFAULT false;
+  ALTER TABLE sessions RENAME passkey TO strong;
+  DELETE FROM sessions s USING accounts a WHERE a.id = s.account_id AND a.totp IS NOT NULL AND s.name IS NULL AND NOT s.strong;
 `]
 
 export type Query = pg.PoolClient

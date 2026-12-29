@@ -9,7 +9,7 @@ describe.skipIf(!havePostgres)('the admin page', () => {
   const paths = [['GET', '/admin'], ['GET', '/admin/accounts'], ['PATCH', '/admin/accounts/x'], ['POST', '/admin/accounts/x/reset'], ['POST', '/admin/invitations']] as const
   async function admins(mail?: Mail[], worker = false) {
     const s = await setup({ worker, options: mail ? { mail: async m => { mail.push(m) } } : {} }), boss = await s.person('boss@example.com'), ann = await s.person('ann@example.com')
-    await s.accounts.setAdmin('boss@example.com', true); const on = () => s.db.pool.query("UPDATE accounts SET totp = 'on' WHERE admin"); return { ...s, boss, ann, on }
+    await s.accounts.setAdmin('boss@example.com', true); const on = () => s.db.pool.query("WITH a AS (UPDATE accounts SET totp = 'on' WHERE admin RETURNING id) UPDATE sessions SET strong = true WHERE name IS NULL AND account_id IN (SELECT id FROM a)"); return { ...s, boss, ann, on }
   }
   test('does not exist for others, for access keys, or without two-step sign-in', async () => {
     const { boss, ann, on, app } = await admins()

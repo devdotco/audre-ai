@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Invited, SignIn } from './account.tsx'
+import { Invited, type Session, SignIn } from './account.tsx'
 import { AdminView } from './admin.tsx'
 import { api, message, type Settings, type Status } from './api.ts'
 import { Feeds } from './feeds.tsx'
@@ -40,8 +40,10 @@ function App() {
   useEffect(() => { if (!installing) return; const t = setInterval(() => void refresh(), 700); return () => clearInterval(t) }, [installing, refresh])
   useEffect(() => { if (at.page !== 'book') document.title = 'Audre.ai - Free AI Audio Reader' }, [at.page])
 
-  if ((at.page === 'join' || at.page === 'start' || at.page === 'reset' || at.page === 'email') && at.id) return <Invited kind={at.page} secret={at.id} onDone={() => { history.replaceState(null, '', '#/'); setAt(route()); setLocked(false); void refresh() }} />
-  if (locked) return <SignIn onDone={() => { setLocked(false); void refresh() }} />
+  // Someone else may have signed in, so what is kept here for the last person goes before anything is shown.
+  const enter = () => void api.get<Session>('/session').then(s => belongsTo(s.account), () => {}).then(() => { setLocked(false); void refresh() })
+  if ((at.page === 'join' || at.page === 'start' || at.page === 'reset' || at.page === 'email') && at.id) return <Invited kind={at.page} secret={at.id} onDone={() => { history.replaceState(null, '', '#/'); setAt(route()); enter() }} />
+  if (locked) return <SignIn onDone={enter} />
   if (!status || !settings) return <main className="signin" aria-busy={!error}><Mark />{error && <><p role="alert">{error}</p><button className="primary" onClick={() => void refresh()}>Try again</button></>}</main>
   const shared = { status, settings, refresh }
   return <>{!online && status.hosted && <p className="offline" role="status">You are offline. Books saved on this device still play.</p>}{at.page === 'book' && at.id ? <Reader key={at.id} id={at.id} start={at.then === 'play'} to={/^\d+$/.test(at.then) ? Number(at.then) : undefined} {...shared} /> : at.page === 'settings' ? <SettingsView {...shared} /> : at.page === 'admin' && status.hosted?.admin ? <AdminView /> : at.page === 'feeds' ? <Feeds {...shared} /> : <LibraryView {...shared} given={sharedIn} onGiven={() => setSharedIn(undefined)} />}</>

@@ -22,7 +22,8 @@ export function splitSentences(text: string, language = 'en'): { start: number; 
   const out: { start: number; end: number }[] = []
   for (const { index, segment } of segmenter.segment(text)) {
     const previous = out.at(-1)
-    if (previous && !endsSentence(text.slice(previous.start, previous.end), segment)) {
+    // Only the end is looked at, and a sentence stops growing, or a text made of "Mr. Mr. Mr." would keep Audre busy for minutes.
+    if (previous && previous.end - previous.start < LONGEST && !endsSentence(ending(text, previous), segment)) {
       previous.end = index + segment.length
     } else out.push({ start: index, end: index + segment.length })
   }
@@ -35,6 +36,10 @@ export function splitSentences(text: string, language = 'en'): { start: number; 
   }))
 }
 
+const LONGEST = 5000, TAIL = 80
+/** The mark in front says that the sentence began earlier. */
+const ending = (text: string, { start, end }: { start: number; end: number }) => end - start <= TAIL ? text.slice(start, end) : `x${text.slice(end - TAIL, end)}`
+
 /** Above this many characters, a sentence is read in parts so that it starts sooner. */
 const LONG = 300
 const PAUSE = /(?:[;:,]*—|[;:,][”’"')\]]*(?=\s))\s*/g
@@ -44,17 +49,24 @@ const PAUSE = /(?:[;:,]*—|[;:,][”’"')\]]*(?=\s))\s*/g
  */
 function breathe(text: string): string[] {
   if (text.length <= LONG) return [text]
-  const aim = text.length / Math.ceil(text.length / LONG)
-  let best = 0, least = Infinity
-  for (const m of text.matchAll(PAUSE)) {
-    const at = m.index + m[0].length
-    if (at < 60 || text.length - at < 60) continue
-    // A comma is a weaker pause, and often sits inside a list or an aside.
-    const cost = Math.abs(at - aim) + (m[0].startsWith(',') && !m[0].includes('—') ? 70 : 0)
-    if (cost < least) { least = cost; best = at }
+  // A comma is a weaker pause, and often sits inside a list or an aside.
+  const pauses = [...text.matchAll(PAUSE)].map(m => ({ at: m.index + m[0].length, weak: m[0].startsWith(',') && !m[0].includes('—') ? 70 : 0 }))
+  const parts: string[] = [], todo: [from: number, to: number][] = [[0, text.length]]
+  while (todo.length) {
+    const [from, to] = todo.pop()!, length = to - from, aim = from + length / Math.ceil(length / LONG)
+    let best = 0, least = Infinity
+    if (length > LONG) for (let i = after(pauses, from + 59); i < pauses.length; i++) {
+      const { at, weak } = pauses[i]!
+      if (to - at < 60 || at - aim > least) break
+      const cost = Math.abs(at - aim) + weak
+      if (cost < least) { least = cost; best = at }
+    }
+    if (best) todo.push([best, to], [from, best]); else parts.push(text.slice(from, to))
   }
-  return best ? [...breathe(text.slice(0, best)), ...breathe(text.slice(best))] : [text]
+  return parts
 }
+/** The first pause past this place. They are in order. */
+function after(pauses: { at: number }[], place: number): number { let low = 0, high = pauses.length; while (low < high) { const middle = (low + high) >> 1; if (pauses[middle]!.at > place) high = middle; else low = middle + 1 } return low }
 
 function endsSentence(before: string, after: string): boolean {
   // A single newline inside a block is a wrapped line, not a boundary.

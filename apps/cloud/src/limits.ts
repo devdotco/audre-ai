@@ -41,8 +41,8 @@ export class Allowances {
     const { rows: [a] } = await this.#db.pool.query('SELECT hours, storage_gb FROM accounts WHERE id = $1', [account]), plan = await this.#plan(account, 60_000)
     return { hours: Math.max(a?.hours ?? 0, plan.hours), storageGigabytes: Math.max(a?.storage_gb ?? 0, plan.storageGigabytes) }
   }
-  /** Asks again, because someone is about to delete an account on the strength of the answer. */
-  paying = async (account: string): Promise<boolean> => { const p = await this.#plan(account, 0); return !!p.plan && p.renews }
+  /** Someone is about to delete an account on the strength of the answer. If billing cannot be asked, that has to wait. */
+  paying = async (account: string): Promise<boolean> => this.#billing ? (await this.#ask<{ paying: boolean }>('POST', '/leave', { account })).paying : false
   plans = () => this.#ask<Plan[]>('GET', '/plans')
   #shown: { at: number; plans: Promise<Plan[]> } | undefined
   /** For anyone to see. Asked at most once a minute, however many people look. If billing is down, nothing is for sale. */

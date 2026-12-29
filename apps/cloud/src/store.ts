@@ -5,6 +5,7 @@ import { buildDocument, improves, movesTo, sha256, type AudreDocument, type RawD
 import { ASSISTANT, newer, Settings, settled, time, type Annotation, type DocumentSummary, type SyncBook } from '@audre/library'
 import { CloudError, noRoom } from './accounts.ts'
 import type { Database, Query } from './db.ts'
+import { storage } from './jobs.ts'
 import type { ObjectStore } from './objects.ts'
 
 export const PROVIDER = 'audre-cloud'
@@ -12,6 +13,7 @@ const iso = (d: Date | null) => d ? d.toISOString() : null
 const summary = (r: any): DocumentSummary => ({ id: r.id, revision: r.revision, title: r.title, author: r.author, language: r.language, sourceName: r.source_name, sourceUrl: r.source_url, hasCover: r.cover !== null, sentenceCount: r.sentence_count, characterCount: r.character_count, createdAt: iso(r.created_at)!, openedAt: iso(r.opened_at), position: r.position, tags: r.tags, folder: r.folder })
 const note = (r: any): Annotation => ({ id: r.id, documentId: r.document_id, kind: r.kind, sentence: r.sentence, endSentence: r.end_sentence, note: r.note, createdAt: iso(r.created_at)! })
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const MOST_NOTES = 20_000, NOTE_BYTES = 10e6
 export const month = (at = new Date()) => at.toISOString().slice(0, 7)
 
 export class Store {
@@ -26,8 +28,7 @@ export class Store {
   async saveSettings(account: string, change: Partial<Settings>): Promise<Settings> { const next = Settings.parse({ ...await this.settings(account), ...change }); await this.db.pool.query('UPDATE accounts SET settings = $2 WHERE id = $1', [account, JSON.stringify({ ...next, remoteProviders: [], assistant: null })]); return this.settings(account) }
 
   async storage(account: string, q?: Query): Promise<number> {
-    const ask = async (c: Query) => Number((await c.query("SELECT (SELECT coalesce(sum(bytes), 0) FROM documents) + (SELECT coalesce(sum(bytes), 0) FROM jobs WHERE kind = 'export') AS n")).rows[0].n)
-    return q ? ask(q) : this.db.as(account, ask)
+    return q ? storage(q) : this.db.as(account, storage)
   }
   /** The files are written first and the row last, so a listed book is always complete. */
   async add(account: string, raw: RawDocument, source: { name: string; file: Uint8Array; url?: string | undefined }, limitBytes: number, id: string = randomUUID(), signal?: AbortSignal, /** Read differently this time, so the same file may give another book. */ again = false): Promise<{ summary: DocumentSummary; existing: boolean }> {
@@ -82,9 +83,8 @@ export class Store {
     return { object: `${this.folder(account, id)}asset/${sha256(row.name)}`, mime: row.mime }
   }
   async setCover(account: string, id: string, image: { data: Uint8Array; mime: string; extension: string }, limitBytes: number): Promise<void> {
-    if (await this.storage(account) + image.data.length > limitBytes) throw noRoom(limitBytes)
-    const name = `cover-${Date.now()}.${image.extension}`; await this.objects.put(`${this.folder(account, id)}asset/${sha256(name)}`, image.data, image.mime)
-    await this.db.as(account, async q => { await q.query('INSERT INTO assets VALUES ($1,$2,$3,$4)', [account, id, name, image.mime]); await q.query('UPDATE documents SET cover = $2, bytes = bytes + $3 WHERE id = $1', [id, name, image.data.length]) })
+    const name = `cover-${randomUUID()}.${image.extension}`
+    await this.db.as(account, async q => { await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [account]); if (await this.storage(account, q) + image.data.length > limitBytes) throw noRoom(limitBytes); await this.objects.put(`${this.folder(account, id)}asset/${sha256(name)}`, image.data, image.mime); await q.query('INSERT INTO assets VALUES ($1,$2,$3,$4)', [account, id, name, image.mime]); await q.query('UPDATE documents SET cover = $2, bytes = bytes + $3 WHERE id = $1', [id, name, image.data.length]) })
   }
   async update(account: string, id: string, c: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined; folder?: string | undefined }, at: Date | null = new Date()): Promise<DocumentSummary> { await this.db.as(account, q => q.query('UPDATE documents SET title = coalesce($2, title), author = coalesce($3, author), tags = coalesce($4, tags), details_at = $5, folder = coalesce($6, folder) WHERE id = $1', [id, c.title ?? null, c.author ?? null, c.tags ? [...new Set(c.tags)].sort() : null, at, c.folder ?? null])); return this.get(account, id) }
   async opened(account: string, id: string): Promise<void> { await this.db.as(account, q => q.query('UPDATE documents SET opened_at = now() WHERE id = $1', [id])) }
@@ -93,8 +93,14 @@ export class Store {
   async setPosition(account: string, id: string, sentence: number, at = new Date()): Promise<void> { await this.db.as(account, q => q.query('UPDATE documents SET position = $2, position_at = $3 WHERE id = $1 AND (position_at IS NULL OR position_at <= $3)', [id, sentence, at])) }
 
   annotations(account: string, id: string): Promise<Annotation[]> { return this.db.as(account, async q => (await q.query('SELECT * FROM annotations WHERE document_id = $1 ORDER BY sentence, created_at', [id])).rows.map(note)) }
-  annotate(account: string, a: Omit<Annotation, 'id' | 'createdAt'> & Partial<Annotation>): Promise<Annotation> { return this.db.as(account, async q => note((await q.query('INSERT INTO annotations (account_id, document_id, id, kind, sentence, end_sentence, note, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,coalesce($8, now())) RETURNING *', [account, a.documentId, a.id ?? randomUUID(), a.kind, a.sentence, a.endSentence, a.note, a.createdAt ?? null])).rows[0])) }
-  async setNote(account: string, id: string, annotation: string, text: string): Promise<boolean> { return UUID.test(annotation) && !!(await this.db.as(account, q => q.query('UPDATE annotations SET note = $3, updated_at = now() WHERE id = $2 AND document_id = $1', [id, annotation, text]))).rowCount }
+  annotate(account: string, a: Omit<Annotation, 'id' | 'createdAt'> & Partial<Annotation>): Promise<Annotation> { return this.db.as(account, async q => { const made = note((await q.query('INSERT INTO annotations (account_id, document_id, id, kind, sentence, end_sentence, note, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,coalesce($8, now())) RETURNING *', [account, a.documentId, a.id ?? randomUUID(), a.kind, a.sentence, a.endSentence, a.note, a.createdAt ?? null])).rows[0]); await this.#fewNotes(q, account); return made }) }
+  async setNote(account: string, id: string, annotation: string, text: string): Promise<boolean> { return UUID.test(annotation) && !!(await this.db.as(account, async q => { const r = await q.query('UPDATE annotations SET note = $3, updated_at = now() WHERE id = $2 AND document_id = $1', [id, annotation, text]); await this.#fewNotes(q, account); return r })).rowCount }
+  /** Generous for a person, and too little to fill a disk. Checked after a change and before it is kept. */
+  async #fewNotes(q: Query, account: string): Promise<void> {
+    await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 8))', [account])
+    const { rows: [r] } = await q.query('SELECT (SELECT count(*) FROM annotations) AS n, (SELECT coalesce(sum(octet_length(note)), 0) FROM annotations) AS size, (SELECT count(*) FROM removed_notes) AS gone')
+    if (Number(r.n) > MOST_NOTES || Number(r.gone) > MOST_NOTES * 2 || Number(r.size) > NOTE_BYTES) throw new CloudError(413, 'notes_full', `An account can hold ${MOST_NOTES.toLocaleString('en-US')} notes and ${NOTE_BYTES / 1e6} MB of text in them. Remove some first.`)
+  }
   async removeAnnotation(account: string, id: string, annotation: string): Promise<boolean> { return UUID.test(annotation) && !!(await this.db.as(account, q => q.query('WITH gone AS (DELETE FROM annotations WHERE id = $2 AND document_id = $1 RETURNING account_id, document_id, id, kind) INSERT INTO removed_notes SELECT * FROM gone ON CONFLICT (account_id, document_id, id) DO UPDATE SET removed_at = now()', [id, annotation]))).rowCount }
 
   // Sync
@@ -121,6 +127,7 @@ export class Store {
           else await q.query('INSERT INTO annotations VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (account_id, id) DO UPDATE SET kind = excluded.kind, sentence = excluded.sentence, end_sentence = excluded.end_sentence, note = excluded.note, updated_at = excluded.updated_at WHERE annotations.document_id = excluded.document_id', [account, id, n.id, n.kind, n.sentence, n.endSentence, n.note, n.createdAt, n.updatedAt])
         }
       }
+      await this.#fewNotes(q, account)
     })
   }
 
@@ -139,8 +146,9 @@ export class Store {
 
   /** Files whose rows are gone, and speech nobody has played for a month. */
   async sweep(speechDays = 30): Promise<number> {
-    const { rows } = await this.db.pool.query('SELECT prefix, created_at FROM deletions WHERE created_at <= now() LIMIT 100')
-    for (const { prefix, created_at } of rows) { await this.objects.removeAll(prefix); await this.db.pool.query('DELETE FROM deletions WHERE prefix = $1 AND created_at = $2', [prefix, created_at]) }
+    // At once, and an hour later again: work that was just being stopped may still have written a file. The time is compared as text, because a Date drops its last digits.
+    const { rows } = await this.db.pool.query('SELECT prefix, created_at::text, again FROM deletions WHERE created_at <= now() ORDER BY created_at LIMIT 100')
+    for (const { prefix, created_at, again } of rows) { await this.objects.removeAll(prefix); await this.db.pool.query(again ? 'DELETE FROM deletions WHERE prefix = $1 AND created_at = $2' : "UPDATE deletions SET again = true, created_at = now() + interval '1 hour' WHERE prefix = $1 AND created_at = $2", [prefix, created_at]) }
     for (const { id: account } of (await this.db.pool.query('SELECT id FROM accounts')).rows) {
       const old = await this.db.as(account, async q => (await q.query("DELETE FROM audio WHERE (document_id, key) IN (SELECT document_id, key FROM audio WHERE used_at < now() - make_interval(days => $1) LIMIT 500) RETURNING document_id, key", [speechDays])).rows)
       for (const a of old) await this.objects.removeAll(this.speechName(account, a.document_id, a.key))
