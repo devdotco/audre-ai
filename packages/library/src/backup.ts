@@ -15,7 +15,7 @@ import type { Library } from './index.ts'
 const hash = z.string().regex(/^[0-9a-f]{64}$/), id = z.uuid(), index = z.number().int().min(0)
 const Manifest = z.object({
   format: z.literal('audre-backup'), version: z.literal(1), createdAt: z.string(), settings: z.record(z.string(), z.unknown()),
-  documents: z.array(z.object({ id, revision: hash, title: z.string(), author: z.string(), language: z.string(), source_name: z.string(), source_url: z.string().nullable(), content_hash: hash, file_hash: hash, cover: z.string().nullable(), sentence_count: index, character_count: index, created_at: z.string(), opened_at: z.string().nullable() })),
+  documents: z.array(z.object({ id, revision: hash, title: z.string(), author: z.string(), language: z.string(), source_name: z.string(), source_url: z.string().nullable(), content_hash: hash, file_hash: hash, cover: z.string().nullable(), sentence_count: index, character_count: index, created_at: z.string(), opened_at: z.string().nullable(), folder: z.string().max(100).default('') })),
   assets: z.array(z.object({ document_id: id, name: z.string().regex(/^[\w.-]+$/), mime: z.enum(['image/jpeg', 'image/png', 'image/gif', 'image/webp']), hash })),
   tags: z.array(z.object({ document_id: id, tag: z.string() })),
   progress: z.array(z.object({ document_id: id, sentence: index, updated_at: z.string() })),

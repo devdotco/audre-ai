@@ -9,7 +9,7 @@ import type { ObjectStore } from './objects.ts'
 
 export const PROVIDER = 'audre-cloud'
 const iso = (d: Date | null) => d ? d.toISOString() : null
-const summary = (r: any): DocumentSummary => ({ id: r.id, revision: r.revision, title: r.title, author: r.author, language: r.language, sourceName: r.source_name, sourceUrl: r.source_url, hasCover: r.cover !== null, sentenceCount: r.sentence_count, characterCount: r.character_count, createdAt: iso(r.created_at)!, openedAt: iso(r.opened_at), position: r.position, tags: r.tags })
+const summary = (r: any): DocumentSummary => ({ id: r.id, revision: r.revision, title: r.title, author: r.author, language: r.language, sourceName: r.source_name, sourceUrl: r.source_url, hasCover: r.cover !== null, sentenceCount: r.sentence_count, characterCount: r.character_count, createdAt: iso(r.created_at)!, openedAt: iso(r.opened_at), position: r.position, tags: r.tags, folder: r.folder })
 const note = (r: any): Annotation => ({ id: r.id, documentId: r.document_id, kind: r.kind, sentence: r.sentence, endSentence: r.end_sentence, note: r.note, createdAt: iso(r.created_at)! })
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 export const month = (at = new Date()) => at.toISOString().slice(0, 7)
@@ -65,7 +65,7 @@ export class Store {
     const name = `cover-${Date.now()}.${image.extension}`; await this.objects.put(`${this.folder(account, id)}asset/${sha256(name)}`, image.data, image.mime)
     await this.db.as(account, async q => { await q.query('INSERT INTO assets VALUES ($1,$2,$3,$4)', [account, id, name, image.mime]); await q.query('UPDATE documents SET cover = $2, bytes = bytes + $3 WHERE id = $1', [id, name, image.data.length]) })
   }
-  async update(account: string, id: string, c: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined }, at: Date | null = new Date()): Promise<DocumentSummary> { await this.db.as(account, q => q.query('UPDATE documents SET title = coalesce($2, title), author = coalesce($3, author), tags = coalesce($4, tags), details_at = $5 WHERE id = $1', [id, c.title ?? null, c.author ?? null, c.tags ? [...new Set(c.tags)].sort() : null, at])); return this.get(account, id) }
+  async update(account: string, id: string, c: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined; folder?: string | undefined }, at: Date | null = new Date()): Promise<DocumentSummary> { await this.db.as(account, q => q.query('UPDATE documents SET title = coalesce($2, title), author = coalesce($3, author), tags = coalesce($4, tags), details_at = $5, folder = coalesce($6, folder) WHERE id = $1', [id, c.title ?? null, c.author ?? null, c.tags ? [...new Set(c.tags)].sort() : null, at, c.folder ?? null])); return this.get(account, id) }
   async opened(account: string, id: string): Promise<void> { await this.db.as(account, q => q.query('UPDATE documents SET opened_at = now() WHERE id = $1', [id])) }
   async remove(account: string, id: string): Promise<void> { await this.db.as(account, async q => { if ((await q.query('DELETE FROM documents WHERE id = $1', [id])).rowCount) await q.query('INSERT INTO deletions (prefix) VALUES ($1) ON CONFLICT DO NOTHING', [this.folder(account, id)]) }) }
   /** The newest report wins, so a device that was offline cannot move the place back. */
@@ -81,7 +81,7 @@ export class Store {
     const books = (await q.query('SELECT * FROM documents WHERE $1::text[] IS NULL OR revision = ANY($1)', [revisions ?? null])).rows, ids = books.map(b => b.id), notes = new Map<string, SyncBook['notes']>(ids.map(id => [id, []]))
     for (const r of (await q.query('SELECT * FROM annotations WHERE document_id = ANY($1)', [ids])).rows) notes.get(r.document_id)!.push({ id: r.id, kind: r.kind, sentence: r.sentence, endSentence: r.end_sentence, note: r.note, createdAt: time(r.created_at), updatedAt: time(r.updated_at ?? r.created_at), removed: false })
     for (const r of (await q.query('SELECT * FROM removed_notes WHERE document_id = ANY($1)', [ids])).rows) notes.get(r.document_id)!.push({ id: r.id, kind: r.kind, sentence: 0, endSentence: 0, note: '', createdAt: time(r.removed_at), updatedAt: time(r.removed_at), removed: true })
-    return books.map(b => ({ id: b.id, revision: b.revision, sentenceCount: b.sentence_count, title: b.title, author: b.author, tags: b.tags, detailsAt: time(b.details_at), position: b.position, positionAt: time(b.position_at), notes: notes.get(b.id)! }))
+    return books.map(b => ({ id: b.id, revision: b.revision, sentenceCount: b.sentence_count, title: b.title, author: b.author, tags: b.tags, folder: b.folder, detailsAt: time(b.details_at), position: b.position, positionAt: time(b.position_at), notes: notes.get(b.id)! }))
   }
   syncState(account: string): Promise<SyncBook[]> { return this.db.as(account, q => this.#syncState(q)) }
   /** Takes over whatever is newer. Two devices reporting together take turns. */
@@ -92,7 +92,7 @@ export class Store {
       for (const incoming of books.map(settled)) {
         const mine = own.get(incoming.revision); if (!mine) continue
         const change = newer(mine, incoming), { id } = mine
-        if (change.details) await q.query('UPDATE documents SET title = $2, author = $3, tags = $4, details_at = $5 WHERE id = $1', [id, incoming.title, incoming.author, [...new Set(incoming.tags)].sort(), incoming.detailsAt])
+        if (change.details) await q.query('UPDATE documents SET title = $2, author = $3, tags = $4, details_at = $5, folder = coalesce($6, folder) WHERE id = $1', [id, incoming.title, incoming.author, [...new Set(incoming.tags)].sort(), incoming.detailsAt, incoming.folder ?? null])
         if (change.position) await q.query('UPDATE documents SET position = $2, position_at = $3 WHERE id = $1', [id, incoming.position, incoming.positionAt])
         for (const n of change.notes) {
           await q.query('DELETE FROM removed_notes WHERE document_id = $1 AND id = $2', [id, n.id])

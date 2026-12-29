@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** A small client for Audre's local API. It has no dependencies and works in Node.js, Deno and Bun. */
-export interface Book { id: string; title: string; author: string; language: string; sentenceCount: number; characterCount: number; position: number; tags: string[]; createdAt: string; openedAt: string | null }
+export interface Book { id: string; title: string; author: string; language: string; sentenceCount: number; characterCount: number; position: number; tags: string[]; folder: string; createdAt: string; openedAt: string | null }
 export interface Note { id: string; documentId: string; kind: 'bookmark' | 'highlight'; sentence: number; endSentence: number; note: string; createdAt: string }
 export interface Block { id: number; kind: string; text: string; sentences: { id: number; start: number; end: number }[] }
 export interface OpenBook { summary: Book; annotations: Note[]; document: { title: string; language: string; warnings: string[]; sections: { id: number; title: string; blocks: Block[] }[] } }
@@ -35,7 +35,7 @@ export class Audre {
   addFile(name: string, data: Uint8Array | Blob): Promise<Added> { return this.#json('POST', `/documents?name=${encodeURIComponent(name)}`, data) }
   addText(title: string, text: string): Promise<Added> { return this.#json('POST', '/documents/text', { title, text }) }
   addUrl(url: string): Promise<Added> { return this.#json('POST', '/documents/url', { url }) }
-  update(id: string, details: { title?: string; author?: string; tags?: string[] }): Promise<Book> { return this.#json('PATCH', `/documents/${encodeURIComponent(id)}`, details) }
+  update(id: string, details: { title?: string; author?: string; tags?: string[]; folder?: string }): Promise<Book> { return this.#json('PATCH', `/documents/${encodeURIComponent(id)}`, details) }
   remove(id: string): Promise<void> { return this.#json('DELETE', `/documents/${encodeURIComponent(id)}`) }
   savePlace(id: string, sentence: number): Promise<void> { return this.#json('PUT', `/documents/${encodeURIComponent(id)}/position`, { sentence }) }
   annotate(id: string, a: { kind: Note['kind']; sentence: number; endSentence?: number; note?: string }): Promise<Note> { return this.#json('POST', `/documents/${encodeURIComponent(id)}/annotations`, { endSentence: a.sentence, ...a }) }

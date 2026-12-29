@@ -5,13 +5,14 @@ import { expect, test } from '@playwright/test'
 for (const theme of ['light', 'dark'] as const) for (const width of [1200, 390]) test(`WCAG 2.2 AA checks, ${theme}, ${width}px`, async ({ page, request }) => {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' }); await page.setViewportSize({ width, height: 800 })
   const { document: { id } } = await (await request.post('/api/v1/documents/text', { data: { title: 'Access', text: 'Chapter 1\n\nOne here. Two here.\n\nChapter 2\n\nThree here.' } })).json()
+  await request.patch(`/api/v1/documents/${id}`, { data: { folder: 'A folder with a rather long name, to see that it fits' } })
   await request.post(`/api/v1/documents/${id}/annotations`, { data: { kind: 'highlight', sentence: 1, endSentence: 2 } })
   const check = async (name: string) => {
     const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
     expect(violations.map(v => `${name}: ${v.id} ${v.nodes.map(n => n.target.join(' ')).slice(0, 3)}`)).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits the screen`).toBe(true)
   }
-  await page.goto('/'); await page.getByRole('heading', { name: 'Library' }).waitFor(); await check('library')
+  await page.goto('/'); await page.getByRole('heading', { name: 'Library' }).waitFor(); await check('library'); await page.getByRole('button', { name: /^A folder/ }).click(); await check('folder'); await page.getByRole('button', { name: 'Rename folder' }).click(); await check('rename'); await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByText('Or start with a free classic').click(); await check('add'); await page.keyboard.press('Escape')
   await page.goto('/#/settings'); await page.getByRole('heading', { name: 'Settings' }).waitFor(); await page.getByRole('button', { name: 'Connect a service' }).click(); await page.getByRole('button', { name: 'Connect an account' }).click(); await check('settings')
   await page.route('**/api/v1/feeds/read', route => route.fulfill({ json: { title: 'Shelf', url: 'https://a.test/', next: 'https://a.test/2', entries: ['page', 'book', 'catalog', 'other'].map(kind => ({ title: `A ${kind}`, author: 'Ann Lee', summary: 'A few words about it.', published: '2026-12-01T00:00:00Z', url: `https://a.test/${kind}`, kind })) } }))

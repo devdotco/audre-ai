@@ -23,7 +23,7 @@ export function ModelNotice({ status, refresh }: Pick<Shared, 'status' | 'refres
 
 export function LibraryView({ status, refresh }: Shared) {
   const hosted = !!status.hosted
-  const [books, setBooks] = useState<DocumentSummary[]>(), [query, setQuery] = useState(''), [tag, setTag] = useState(''), [sort, setSort] = useState('recent'), [list, setList] = useState(() => localStorage.getItem('audre.view') === 'list')
+  const [books, setBooks] = useState<DocumentSummary[]>(), [query, setQuery] = useState(''), [tag, setTag] = useState(''), [folder, setFolder] = useState<string>(), [naming, setNaming] = useState(false), [sort, setSort] = useState('recent'), [list, setList] = useState(() => localStorage.getItem('audre.view') === 'list')
   const [adding, setAdding] = useState(false), [editing, setEditing] = useState<DocumentSummary>(), [error, setError] = useState(''), [dragging, setDragging] = useState(false), [queue, setQueue] = useState<{ name: string; state: 'waiting' | 'done' | 'failed'; note?: string }[]>([])
   const load = () => api.get<DocumentSummary[]>('/documents').then(setBooks, e => setError(message(e)))
   useEffect(() => { void load() }, [])
@@ -38,11 +38,13 @@ export function LibraryView({ status, refresh }: Shared) {
     await load()
     if (files.length === 1 && imported[0] && !imported[0].warnings.length) location.hash = `#/book/${imported[0].document.id}`
   }
+  const folders = useMemo(() => { const n = new Map<string, number>(); for (const b of books ?? []) if (b.folder) n.set(b.folder, (n.get(b.folder) ?? 0) + 1); return [...n].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })) }, [books])
+  const inside = folder !== undefined && folders.some(([f]) => f === folder) ? folder : undefined
   const tags = useMemo(() => [...new Set(books?.flatMap(b => b.tags))].sort(), [books])
   const shown = useMemo(() => {
-    const q = query.toLowerCase(), found = (books ?? []).filter(b => (!tag || b.tags.includes(tag)) && `${b.title} ${b.author} ${b.tags.join(' ')}`.toLowerCase().includes(q))
+    const q = query.toLowerCase(), found = (books ?? []).filter(b => (inside === undefined || b.folder === inside) && (!tag || b.tags.includes(tag)) && `${b.title} ${b.author} ${b.folder ?? ''} ${b.tags.join(' ')}`.toLowerCase().includes(q))
     return sort === 'title' ? found.sort((a, b) => a.title.localeCompare(b.title)) : sort === 'author' ? found.sort((a, b) => a.author.localeCompare(b.author) || a.title.localeCompare(b.title)) : sort === 'added' ? found.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : found
-  }, [books, query, tag, sort])
+  }, [books, query, tag, sort, inside])
 
   return <div className={dragging ? 'page dragging' : 'page'} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={e => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files.length) void add([...e.dataTransfer.files]) }}>
     <Header><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />Add</button></Header>
@@ -56,6 +58,7 @@ export function LibraryView({ status, refresh }: Shared) {
           {tags.length > 0 && <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}><option value="">All tags</option>{tags.map(t => <option key={t}>{t}</option>)}</select>}
           <select aria-label="Sort by" value={sort} onChange={e => setSort(e.target.value)}><option value="recent">Last opened</option><option value="added">Last added</option><option value="title">Title</option><option value="author">Author</option></select>
           <button className="icon" aria-label={list ? 'Show as covers' : 'Show as a list'} onClick={() => { localStorage.setItem('audre.view', list ? 'grid' : 'list'); setList(!list) }}><Icon name={list ? 'grid' : 'list'} /></button></div>
+          {folders.length > 0 && <nav className="folders" aria-label="Folders"><button aria-pressed={inside === undefined} onClick={() => setFolder(undefined)}>All <span>{books.length}</span></button>{folders.map(([f, n]) => <button key={f} aria-pressed={f === inside} onClick={() => setFolder(f)}>{f} <span>{n}</span></button>)}{inside !== undefined && <button className="text-button" onClick={() => setNaming(true)}>Rename folder</button>}</nav>}
           {shown.length ? <ul className={list ? 'books rows' : 'books'}>{shown.map(b => {
             const read = b.sentenceCount > 1 ? b.position / (b.sentenceCount - 1) : 0, left = b.characterCount * (1 - read) / CHARACTERS_PER_SECOND
             return <li key={b.id}><a href={`#/book/${b.id}`}>
@@ -65,7 +68,8 @@ export function LibraryView({ status, refresh }: Shared) {
           })}</ul> : <p className="muted">Nothing matches that search.</p>}</>}
     </main>
     {adding && <AddDialog hosted={hosted} onClose={() => setAdding(false)} onFiles={f => void add(f)} />}
-    {editing && <EditDialog hosted={hosted} book={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void load(); void refresh() }} />}
+    {naming && inside !== undefined && <RenameFolder name={inside} taken={folders.map(([f]) => f)} books={books!.filter(b => b.folder === inside)} onClose={() => setNaming(false)} onSaved={to => { setNaming(false); setFolder(to); void load() }} />}
+    {editing && <EditDialog folders={folders.map(([f]) => f)} hosted={hosted} book={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); void load(); void refresh() }} />}
   </div>
 }
 
@@ -94,15 +98,23 @@ function AddDialog({ hosted, onClose, onFiles }: { hosted: boolean; onClose: () 
   </Dialog>
 }
 
-function EditDialog({ hosted, book, onClose, onSaved }: { hosted: boolean; book: DocumentSummary; onClose: () => void; onSaved: () => void }) {
+function RenameFolder({ name, taken, books, onClose, onSaved }: { name: string; taken: string[]; books: DocumentSummary[]; onClose: () => void; onSaved: (to: string | undefined) => void }) {
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [to, setTo] = useState(name), clean = to.trim()
+  const save = async (folder: string) => { setBusy(true); setError(''); try { for (const b of books) await api.patch(`/documents/${b.id}`, { folder }); onSaved(folder || undefined) } catch (e) { setError(message(e)); setBusy(false) } }
+  return <Dialog title="Rename folder" onClose={onClose}><form onSubmit={e => { e.preventDefault(); void save(clean) }}><label>Name<input value={to} onChange={e => setTo(e.target.value)} maxLength={100} required /></label>
+    {clean !== name && taken.includes(clean) && <p className="muted">There is already a folder with that name. The books will be put together.</p>}{error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={busy || !clean}>Save</button></form>
+    <div className="danger"><button disabled={busy} onClick={() => void save('')}>Remove the folder and keep its books</button></div></Dialog>
+}
+
+function EditDialog({ hosted, folders, book, onClose, onSaved }: { hosted: boolean; folders: string[]; book: DocumentSummary; onClose: () => void; onSaved: () => void }) {
   const [error, setError] = useState(''), [confirm, setConfirm] = useState(false)
   const run = (work: Promise<unknown>) => work.then(onSaved, e => setError(message(e)))
   return <Dialog title="Edit details" onClose={onClose}>
     <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget), cover = d.get('cover') as File; void run((async () => {
-      await api.patch(`/documents/${book.id}`, { title: d.get('title'), author: d.get('author'), tags: String(d.get('tags')).split(',').map(t => t.trim()).filter(Boolean) })
+      await api.patch(`/documents/${book.id}`, { title: d.get('title'), author: d.get('author'), tags: String(d.get('tags')).split(',').map(t => t.trim()).filter(Boolean), folder: d.get('folder') })
       if (cover?.size) await request(`/documents/${book.id}/cover`, { method: 'PUT', body: cover })
     })()) }}>
-      <label>Title<input name="title" defaultValue={book.title} required /></label><label>Author<input name="author" defaultValue={book.author} /></label><label>Tags, separated by commas<input name="tags" defaultValue={book.tags.join(', ')} /></label><label>Cover picture<input name="cover" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+      <label>Title<input name="title" defaultValue={book.title} required /></label><label>Author<input name="author" defaultValue={book.author} /></label><label>Folder<input name="folder" list="folders" defaultValue={book.folder ?? ''} maxLength={100} placeholder="None" autoComplete="off" /></label><datalist id="folders">{folders.map(f => <option key={f} value={f} />)}</datalist><label>Tags, separated by commas<input name="tags" defaultValue={book.tags.join(', ')} /></label><label>Cover picture<input name="cover" type="file" accept="image/jpeg,image/png,image/webp" /></label>
       {error && <p className="error" role="alert">{error}</p>}<button className="primary">Save</button></form>
     <div className="danger"><a href={`/api/v1/documents/${book.id}/original`} download>Download the original file</a>{!hosted && <button onClick={() => void run(api.delete(`/documents/${book.id}/audio`))}>Delete its audio only</button>}
       {confirm ? <button className="destructive" onClick={() => void run(api.delete(`/documents/${book.id}`))}>Delete the book, notes and audio for good</button> : <button className="destructive" onClick={() => setConfirm(true)}>Delete book…</button>}</div>

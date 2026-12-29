@@ -38,12 +38,16 @@ const MIGRATIONS = [`
   CREATE TABLE removed_notes (document_id TEXT NOT NULL REFERENCES documents ON DELETE CASCADE, id TEXT NOT NULL, kind TEXT NOT NULL, removed_at TEXT NOT NULL, PRIMARY KEY (document_id, id));
   -- Books seen here and in the account. One that is missing on either side later was deleted there on purpose.
   CREATE TABLE synced (revision TEXT PRIMARY KEY);
+`, `
+  ALTER TABLE documents ADD COLUMN folder TEXT NOT NULL DEFAULT '';
 `]
 
 export interface DocumentSummary {
   id: string; revision: string; title: string; author: string; language: string; sourceName: string; sourceUrl: string | null
   hasCover: boolean; sentenceCount: number; characterCount: number; createdAt: string; openedAt: string | null
   position: number; tags: string[]
+  /** A book is in one folder, or in none when this is empty. */
+  folder: string
 }
 export interface Annotation { id: string; documentId: string; kind: 'bookmark' | 'highlight'; sentence: number; endSentence: number; note: string; createdAt: string }
 export type ExportStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
@@ -104,15 +108,15 @@ export class Library {
     return { summary: this.get(id)!, existing: false }
   }
   insertDocument(row: Row): void {
-    const columns = ['id', 'revision', 'title', 'author', 'language', 'source_name', 'source_url', 'content_hash', 'file_hash', 'cover', 'sentence_count', 'character_count', 'created_at', 'opened_at']
-    this.#run(`INSERT INTO documents (${columns}) VALUES (${columns.map(() => '?')})`, ...columns.map(c => row[c] ?? null))
+    const columns = ['id', 'revision', 'title', 'author', 'language', 'source_name', 'source_url', 'content_hash', 'file_hash', 'cover', 'sentence_count', 'character_count', 'created_at', 'opened_at', 'folder']
+    this.#run(`INSERT INTO documents (${columns}) VALUES (${columns.map(() => '?')})`, ...columns.map(c => row[c] ?? (c === 'folder' ? '' : null)))
   }
   #summary(row: Row): DocumentSummary {
     return {
       id: String(row['id']), revision: String(row['revision']), title: String(row['title']), author: String(row['author']), language: String(row['language']),
       sourceName: String(row['source_name']), sourceUrl: row['source_url'] as string | null, hasCover: row['cover'] !== null,
       sentenceCount: Number(row['sentence_count']), characterCount: Number(row['character_count']), createdAt: String(row['created_at']), openedAt: row['opened_at'] as string | null,
-      position: Number(row['position'] ?? 0), tags: JSON.parse(String(row['tags'] ?? '[]')),
+      position: Number(row['position'] ?? 0), tags: JSON.parse(String(row['tags'] ?? '[]')), folder: String(row['folder']),
     }
   }
   static readonly #SELECT = `SELECT d.*, (SELECT sentence FROM progress p WHERE p.document_id = d.id) AS position,
@@ -136,11 +140,12 @@ export class Library {
     const name = `cover-${Date.now()}.${image.extension}`, hash = this.putBlob(image.data)
     this.transaction(() => { this.#run('INSERT INTO assets VALUES (?,?,?,?)', id, name, image.mime, hash); this.#run('UPDATE documents SET cover = ? WHERE id = ?', name, id) })
   }
-  update(id: string, change: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined }, at = now()): void {
+  update(id: string, change: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined; folder?: string | undefined }, at = now()): void {
     this.transaction(() => {
       this.#run('UPDATE documents SET details_at = ? WHERE id = ?', at, id)
       if (change.title !== undefined) this.#run('UPDATE documents SET title = ? WHERE id = ?', change.title, id)
       if (change.author !== undefined) this.#run('UPDATE documents SET author = ? WHERE id = ?', change.author, id)
+      if (change.folder !== undefined) this.#run('UPDATE documents SET folder = ? WHERE id = ?', change.folder, id)
       if (change.tags) { this.#run('DELETE FROM tags WHERE document_id = ?', id); for (const tag of new Set(change.tags)) this.#run('INSERT INTO tags VALUES (?,?)', id, tag) }
     })
   }
@@ -184,7 +189,7 @@ export class Library {
   syncState(id?: string): SyncBook[] {
     const extra = new Map(this.#all('SELECT d.id, d.details_at, p.updated_at FROM documents d LEFT JOIN progress p ON p.document_id = d.id').map(r => [String(r['id']), r]))
     return (id ? [this.get(id)!] : this.list()).map(d => ({
-      id: d.id, revision: d.revision, sentenceCount: d.sentenceCount, title: d.title, author: d.author, tags: d.tags, detailsAt: time(extra.get(d.id)!['details_at']), position: d.position, positionAt: time(extra.get(d.id)!['updated_at']),
+      id: d.id, revision: d.revision, sentenceCount: d.sentenceCount, title: d.title, author: d.author, tags: d.tags, folder: d.folder, detailsAt: time(extra.get(d.id)!['details_at']), position: d.position, positionAt: time(extra.get(d.id)!['updated_at']),
       notes: [...this.#all('SELECT * FROM annotations WHERE document_id = ?', d.id).map(r => ({ id: String(r['id']), kind: r['kind'] as 'bookmark' | 'highlight', sentence: Number(r['sentence']), endSentence: Number(r['end_sentence']), note: String(r['note']), createdAt: time(r['created_at']) || new Date(0).toISOString(), updatedAt: time(r['updated_at']) || time(r['created_at']) || new Date(0).toISOString(), removed: false })),
         ...this.#all('SELECT * FROM removed_notes WHERE document_id = ?', d.id).map(r => ({ id: String(r['id']), kind: r['kind'] as 'bookmark' | 'highlight', sentence: 0, endSentence: 0, note: '', createdAt: time(r['removed_at']), updatedAt: time(r['removed_at']), removed: true }))],
     }))
@@ -194,7 +199,7 @@ export class Library {
     for (const incoming of books.map(settled)) this.transaction(() => {
       const row = this.#one('SELECT id FROM documents WHERE revision = ?', incoming.revision); if (!row) return
       const id = String(row['id']), change = newer(this.syncState(id)[0]!, incoming)
-      if (change.details) { this.#run('UPDATE documents SET title = ?, author = ?, details_at = ? WHERE id = ?', incoming.title, incoming.author, incoming.detailsAt, id); this.#run('DELETE FROM tags WHERE document_id = ?', id); for (const tag of new Set(incoming.tags)) this.#run('INSERT INTO tags VALUES (?,?)', id, tag) }
+      if (change.details) { this.#run('UPDATE documents SET title = ?, author = ?, folder = coalesce(?, folder), details_at = ? WHERE id = ?', incoming.title, incoming.author, incoming.folder ?? null, incoming.detailsAt, id); this.#run('DELETE FROM tags WHERE document_id = ?', id); for (const tag of new Set(incoming.tags)) this.#run('INSERT INTO tags VALUES (?,?)', id, tag) }
       if (change.position) this.setPosition(id, incoming.position, incoming.positionAt)
       for (const n of change.notes) {
         this.#run('DELETE FROM removed_notes WHERE document_id = ? AND id = ?', id, n.id)

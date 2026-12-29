@@ -19,11 +19,11 @@ const find = (library: Library, id: string) => {
   if (!summary || !content) throw new ToolError('No book has that id. Use list_books to see the ids.')
   return { summary, sentences: listSentences(content), sections: content.sections }
 }
-const brief = (d: ReturnType<Library['list']>[number]) => ({ id: d.id, title: d.title, author: d.author, tags: d.tags, sentences: d.sentenceCount, position: d.position })
+const brief = (d: ReturnType<Library['list']>[number]) => ({ id: d.id, title: d.title, author: d.author, tags: d.tags, folder: d.folder, sentences: d.sentenceCount, position: d.position })
 
 export const TOOLS: Record<string, Tool> = {
-  list_books: { description: 'List the books and articles in the Audre library, with the sentence each was last read to.', input: z.object({ query: z.string().max(200).optional().describe('Only titles, authors or tags containing this') }),
-    run: (library, { query = '' }) => library.list().filter(d => `${d.title} ${d.author} ${d.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase())).slice(0, 200).map(brief) },
+  list_books: { description: 'List the books and articles in the Audre library, with the sentence each was last read to.', input: z.object({ query: z.string().max(200).optional().describe('Only titles, authors, folders or tags containing this') }),
+    run: (library, { query = '' }) => library.list().filter(d => `${d.title} ${d.author} ${d.folder} ${d.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase())).slice(0, 200).map(brief) },
   get_contents: { description: 'List the chapters of a book, with the number of the first sentence in each.', input: z.object({ book }),
     run: (library, { book: id }) => { const { summary, sentences, sections } = find(library, id); return { ...brief(summary), chapters: sections.map(s => ({ title: s.title, sentence: sentences.find(x => x.section.id === s.id)?.id ?? null })) } } },
   read_passage: { description: `Read text from a book, starting at a sentence number. Returns at most ${MAX_CHARACTERS.toLocaleString('en-US')} characters, and where to continue.`, input: z.object({ book, sentence: z.number().int().min(0).default(0), count: z.number().int().min(1).max(500).default(60) }),

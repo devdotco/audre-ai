@@ -82,3 +82,12 @@ test('follow a book catalog, open a shelf, get a book, stop following', async ({
   await page.goto('/#/feeds'); await page.getByRole('button', { name: 'Open Home shelf' }).click(); await page.getByRole('button', { name: 'Stop following' }).click(); await expect(page.getByRole('button', { name: 'Open Home shelf' })).toHaveCount(0)
   site.close()
 })
+
+test('put books in a folder, open it, rename it, and empty it', async ({ page, request }) => {
+  for (const title of ['Tide tables', 'Knots']) await request.post('/api/v1/documents/text', { data: { title, text: `${title} are here. That is all.` } })
+  await page.goto('/')
+  for (const title of ['Tide tables', 'Knots']) { await page.getByRole('button', { name: `Edit ${title}` }).click(); await page.getByRole('combobox', { name: 'Folder' }).fill('Sea'); await page.getByRole('button', { name: 'Save' }).click(); await page.locator('dialog[open]').waitFor({ state: 'detached' }) }
+  const folders = page.getByRole('navigation', { name: 'Folders' }); await folders.getByRole('button', { name: /^Sea/ }).click(); await expect(page.locator('.books li')).toHaveCount(2)
+  await folders.getByRole('button', { name: 'Rename folder' }).click(); await page.getByLabel('Name', { exact: true }).fill('Boats'); await page.getByRole('button', { name: 'Save' }).click(); await expect(folders.getByRole('button', { name: /^Boats/ })).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('.books li')).toHaveCount(2)
+  await folders.getByRole('button', { name: 'Rename folder' }).click(); await page.getByRole('button', { name: 'Remove the folder' }).click(); await expect(folders).toHaveCount(0); await expect(page.getByRole('heading', { name: 'Knots' })).toBeVisible()
+})

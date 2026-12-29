@@ -49,6 +49,8 @@ const MIGRATIONS = [`
 `, `
   ALTER TABLE links DROP CONSTRAINT links_kind_check, ADD CHECK (kind IN ('invite','reset','email'));
   ALTER TABLE accounts ADD terms text, ADD terms_at timestamptz;
+`, `
+  ALTER TABLE documents ADD folder text NOT NULL DEFAULT '';
 `]
 
 export type Query = pg.PoolClient

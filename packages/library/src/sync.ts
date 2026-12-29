@@ -11,6 +11,7 @@ export const SyncNote = z.object({ id: z.uuid(), kind: z.enum(['bookmark', 'high
 export const SyncBook = z.object({
   id: z.uuid(), revision: z.string().regex(/^[0-9a-f]{64}$/), sentenceCount: sentence,
   title: z.string().max(1000), author: z.string().max(1000), tags: z.array(z.string().max(100)).max(100), detailsAt: at,
+  /** Missing when the other side is too old to know about folders. Then nothing moves. */ folder: z.string().max(100).optional(),
   position: sentence, positionAt: at, notes: z.array(SyncNote).max(50_000),
 })
 export const SyncBooks = z.object({ books: z.array(SyncBook).max(20_000) })

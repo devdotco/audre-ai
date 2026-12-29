@@ -107,7 +107,7 @@ export class Worker {
               const text = await get('text'), file = await get('original'), assets = await store.db.as(account, async q => (await q.query('SELECT name, mime FROM assets WHERE document_id = $1', [d.id])).rows as { name: string; mime: string }[]), cover = await store.db.as(account, async q => (await q.query('SELECT cover FROM documents WHERE id = $1', [d.id])).rows[0]?.cover as string | null)
               const blobs: { name: string; mime: string; hash: string }[] = []; for (const a of assets) blobs.push({ ...a, hash: library.putBlob(await store.objects.get((await store.asset(account, d.id, a.name)).object) ?? new Uint8Array()) })
               library.transaction(() => {
-                library.insertDocument({ id: d.id, revision: d.revision, title: d.title, author: d.author, language: d.language, source_name: d.sourceName, source_url: d.sourceUrl, content_hash: library.putBlob(text), file_hash: library.putBlob(file), cover, sentence_count: d.sentenceCount, character_count: d.characterCount, created_at: d.createdAt, opened_at: d.openedAt })
+                library.insertDocument({ id: d.id, revision: d.revision, title: d.title, author: d.author, language: d.language, source_name: d.sourceName, source_url: d.sourceUrl, content_hash: library.putBlob(text), file_hash: library.putBlob(file), cover, sentence_count: d.sentenceCount, character_count: d.characterCount, created_at: d.createdAt, opened_at: d.openedAt, folder: d.folder })
                 for (const a of blobs) library.addAsset({ document_id: d.id, name: a.name, mime: a.mime, hash: a.hash })
               })
               library.update(d.id, { tags: d.tags }, ''); library.setPosition(d.id, d.position); for (const a of await store.annotations(account, d.id)) library.annotate(a)
@@ -122,7 +122,7 @@ export class Worker {
             const content = library.content(d.id)!, original = library.original(d.id)!, assets = dump.assets.filter(a => a['document_id'] === d.id).map(a => ({ name: String(a['name']), mime: String(a['mime']), data: new Uint8Array(library.readBlob(String(a['hash']))) })), coverName = library.coverName(d.id), cover = assets.find(a => a.name === coverName)
             const r = await store.add(account, { title: d.title, author: d.author, language: content.language, sections: content.sections, warnings: content.warnings, assets, ...(cover ? { cover } : {}) }, { name: original.name, file: new Uint8Array(readFileSync(original.path)), url: d.sourceUrl ?? undefined }, await most(), undefined, signal)
             if (r.existing) { skipped++; continue }
-            added++; await store.update(account, r.summary.id, { tags: d.tags }, null)
+            added++; await store.update(account, r.summary.id, { tags: d.tags, folder: d.folder }, null)
             // Places and notes count sentences. They only carry over if the sentences came out the same.
             if (r.summary.sentenceCount === d.sentenceCount) await store.mergeSync(account, library.syncState(d.id).map(s => ({ ...s, revision: r.summary.revision, detailsAt: '' })))
           }

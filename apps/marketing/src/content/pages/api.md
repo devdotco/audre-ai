@@ -85,7 +85,7 @@ The full description, in OpenAPI 3.1 form, is at `/openapi.json`. It includes ev
 | `POST /documents/url` | Add a web page |
 | `POST /documents/text` | Add pasted text |
 | `GET /documents/:id` | The text, with notes |
-| `PATCH /documents/:id` | Change title, author or tags |
+| `PATCH /documents/:id` | Change title, author, tags or folder |
 | `DELETE /documents/:id` | Delete a book with its notes and audio |
 | `PUT /documents/:id/position` | Save the place |
 | `POST /documents/:id/annotations` | Add a bookmark or highlight |

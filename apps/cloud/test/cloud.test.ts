@@ -25,7 +25,7 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
     expect((await a.call('PUT', `/documents/${id}/position`, { sentence: 3 })).status).toBe(204); expect((await a.call('PUT', `/documents/${id}/position`, { sentence: 9 })).status).toBe(422)
     const n = (await a.call('POST', `/documents/${id}/annotations`, { kind: 'highlight', sentence: 1, endSentence: 2 })).json; expect((await a.call('PATCH', `/documents/${id}/annotations/${n.id}`, { note: 'mine' })).status).toBe(204)
     expect((await a.call('GET', `/documents/${id}`)).json).toMatchObject({ summary: { position: 3 }, annotations: [{ note: 'mine' }] })
-    expect((await a.call('PATCH', `/documents/${id}`, { title: 'Harbor', tags: ['b', 'a', 'a'] })).json).toMatchObject({ title: 'Harbor', tags: ['a', 'b'] })
+    expect((await a.call('PATCH', `/documents/${id}`, { title: 'Harbor', tags: ['b', 'a', 'a'], folder: ' Sea ' })).json).toMatchObject({ title: 'Harbor', tags: ['a', 'b'], folder: 'Sea' }); expect((await a.call('PATCH', `/documents/${id}`, { author: 'Me' })).json.folder).toBe('Sea')
     const job = (await a.call('POST', `/documents/${id}/exports`, { provider: 'audre-cloud', voice: 'audre', format: 'wav' })).json.id
     await until(async () => (await a.call('GET', '/exports')).json[0].status === 'done'); expect((await a.call('GET', '/exports')).json[0]).toMatchObject({ file: 'Harbor.wav', done: 5, total: 5 })
     const file = await a.call('GET', `/exports/${job}/file`); expect(Buffer.from(file.bytes.subarray(0, 4)).toString()).toBe('RIFF'); expect(file.headers.get('content-disposition')).toContain('Harbor.wav')

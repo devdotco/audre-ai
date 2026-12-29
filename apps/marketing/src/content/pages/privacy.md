@@ -47,7 +47,7 @@ This section applies only if you create an account.
 | Two-step sign-in key, stored encrypted | Created when you turn it on | To check your codes |
 | Sign-ins: when, when last used, and the name you give an access key | Your use | To show you where you are signed in, and to let you end it |
 | Books and documents you add, with their titles, authors and pictures | You | To show them to you and read them aloud |
-| Your place, bookmarks, highlights, notes, tags and settings | You | To keep them for you |
+| Your place, bookmarks, highlights, notes, tags, folders and settings | You | To keep them for you |
 | Audio made from your books | Made by the service | To play it, and to avoid making it twice |
 | Minutes and characters of speech made, and storage used | Your use | To apply your plan's limits |
 | Your plan, its status and renewal date | Stripe | To give you what you paid for |

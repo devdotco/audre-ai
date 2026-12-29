@@ -16,13 +16,13 @@ const SyncStatus = z.object({ url: z.string(), include: z.enum(['places', 'books
 export const NewUrl = z.object({ url: z.string().max(2000), feed: z.string().max(2000).optional().describe('The saved feed it came from. A feed on your own network may hand out files from the same computer') })
 export const FeedAddress = z.object({ url: z.string().max(2000) })
 export const NewText = z.object({ title: z.string().trim().max(200).default(''), text: z.string().min(1).max(20e6) })
-export const Details = z.object({ title: z.string().trim().min(1).max(300), author: z.string().trim().max(300), tags: z.array(z.string().trim().min(1).max(50)).max(30) }).partial().strict()
+export const Details = z.object({ title: z.string().trim().min(1).max(300), author: z.string().trim().max(300), tags: z.array(z.string().trim().min(1).max(50)).max(30), folder: z.string().trim().max(100).describe('Empty takes the book out of its folder') }).partial().strict()
 export const Position = z.object({ sentence: z.number().int().min(0) })
 export const NewAnnotation = z.object({ kind: z.enum(['bookmark', 'highlight']), sentence: z.number().int().min(0), endSentence: z.number().int().min(0), note: z.string().max(10_000).default('') })
 export const Note = z.object({ note: z.string().max(10_000) })
 export const NewExport = VoiceQuery.extend({ format: z.enum(EXPORT_FORMATS), sections: z.array(z.number().int().min(0)).max(10_000).optional() })
 
-const id = z.string(), Summary = z.object({ id, revision: z.string(), title: z.string(), author: z.string(), language: z.string(), sourceName: z.string(), sourceUrl: z.string().nullable(), hasCover: z.boolean(), sentenceCount: z.number(), characterCount: z.number(), createdAt: z.string(), openedAt: z.string().nullable(), position: z.number().describe('The sentence last read'), tags: z.array(z.string()) })
+const id = z.string(), Summary = z.object({ id, revision: z.string(), title: z.string(), author: z.string(), language: z.string(), sourceName: z.string(), sourceUrl: z.string().nullable(), hasCover: z.boolean(), sentenceCount: z.number(), characterCount: z.number(), createdAt: z.string(), openedAt: z.string().nullable(), position: z.number().describe('The sentence last read'), tags: z.array(z.string()), folder: z.string().describe('Empty when it is in no folder') })
 const Annotation = NewAnnotation.extend({ id, documentId: id, createdAt: z.string() })
 const Export = z.object({ id, documentId: id, status: z.enum(['queued', 'running', 'done', 'failed', 'cancelled']), done: z.number(), total: z.number(), file: z.string().nullable(), error: z.string().nullable(), format: z.enum(EXPORT_FORMATS), createdAt: z.string() })
 const Added = z.object({ document: Summary, existing: z.boolean(), warnings: z.array(z.string()) })
@@ -53,7 +53,7 @@ export const ROUTES: Record<string, Route> = {
   'POST /feeds/read': { summary: 'Read an RSS or Atom feed, or an OPDS book catalog', body: FeedAddress, gives: z.object({ title: z.string(), url: z.string(), next: z.string().nullable(), entries: z.array(z.object({ title: z.string(), author: z.string(), summary: z.string(), published: z.string().nullable(), url: z.string(), kind: z.enum(['page', 'book', 'catalog', 'other']) })) }) },
   'POST /documents/text': { summary: 'Add pasted text', body: NewText, status: 201, gives: Added, also: { 200: 'It was already in the library' } },
   'GET /documents/:id': { summary: 'The full text, with notes', gives: Book },
-  'PATCH /documents/:id': { summary: 'Change the title, author or tags', body: Details, gives: Summary },
+  'PATCH /documents/:id': { summary: 'Change the title, author, tags or folder', body: Details, gives: Summary },
   'DELETE /documents/:id': { summary: 'Delete a book with its notes and audio', status: 204 },
   'GET /documents/:id/cover': { summary: 'The cover picture', gives: 'image/*' },
   'PUT /documents/:id/cover': { summary: 'Set the cover to a JPEG, PNG or WebP picture', upload: 'image/*', status: 204 },
