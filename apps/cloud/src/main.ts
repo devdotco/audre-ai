@@ -49,7 +49,7 @@ async function main(): Promise<void> {
       case 'disable': case 'enable': await accounts.disable(args[0] ?? '', command === 'disable'); console.log('Done.'); return await finish()
       case 'two-step-off': await accounts.clearTwoStep(args[0] ?? ''); console.log('Done. A password is enough again.'); return await finish()
       case 'admin': case 'admin-off': await accounts.setAdmin(args[0] ?? '', command === 'admin'); console.log(command === 'admin' ? 'Done. They need two-step sign-in, then the page is under Settings.' : 'Done.'); return await finish()
-      case 'stats': console.log(JSON.stringify(await new Admin(db, new Jobs(db), accounts).stats(), null, 2)); return await finish()
+      case 'stats': console.log(JSON.stringify(await new Admin(db, new Jobs(db), accounts, { figures: new Figures(db) }).stats(), null, 2)); return await finish()
       case 'alert': {
         const mail = smtp(need('AUDRE_SMTP_URL'), need('AUDRE_MAIL_FROM')); let text = ''; for await (const part of process.stdin) text += part; if (!text.trim()) throw new Error('There is nothing to send.')
         const { rows } = await db.pool.query('SELECT email FROM accounts WHERE admin AND NOT disabled'); if (!rows.length) throw new Error('There is no admin to tell.')
