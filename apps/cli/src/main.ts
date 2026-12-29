@@ -11,7 +11,8 @@ import { EXPORT_FORMATS, Exporter, exportFile, Narrator, type ExportFormat } fro
 import { dataDirectory, VERSION } from '@audre/server'
 import { encodeWav, ProviderRegistry } from '@audre/tts-contract'
 import { bench } from './bench.ts'
-import { serveMcp } from './mcp.ts'
+import { serveMcp } from '@audre/mcp'
+import { shelf } from './shelf.ts'
 
 const HELP = `Audre.ai - Free AI Audio Reader
 
@@ -85,7 +86,7 @@ async function main(): Promise<void> {
       case 'remove': { const d = book(args[0]); if (!o.yes) throw new Usage(`This deletes "${tame(d.title)}" with its notes and audio. Add --yes to confirm.`); library.remove(d.id); console.log('Removed.'); break }
       case 'backup': { const out = free(resolve(need(args[0], 'the backup file name'))); await writeBackup(library, out); console.log(out); break }
       case 'restore': { const r = await restoreBackup(library, resolve(need(args[0], 'the backup file'))); console.log(`Added ${r.added}. ${r.skipped} already in the library.`); break }
-      case 'mcp': await serveMcp(library, { changes: o['allow-changes'], web: o['allow-changes'] && o['allow-web'], version: VERSION }); break
+      case 'mcp': await serveMcp(shelf(library), { changes: o['allow-changes'], web: o['allow-changes'] && o['allow-web'], version: VERSION }); break
       default: throw new Usage(`Unknown command "${command}". Run "audre help".`)
     }
     await kokoro.unload()

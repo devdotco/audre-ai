@@ -13,6 +13,7 @@ import { ASSISTANT, SyncBooks, type DocumentSummary } from '@audre/library'
 import { askBook } from '@audre/providers'
 import { pauseAfter, SOUND_TYPES, soundStream, spokenText, toMp3 } from '@audre/narration'
 import { decodeWav, encodeWav, SpeechError, wordHeader } from '@audre/tts-contract'
+import { answer, type Message } from '@audre/mcp'
 import { Details, FeedAddress, NewAnnotation, NewAssistant, NewExport, NewProvider, NewQuestion, NewSpeech, NewText, NewUrl, Note, openapi, placedAt, Position, ROUTES, SearchQuery, SettingsChange, SpeechQuery, VoiceQuery, type Route } from '@audre/server/openapi'
 import { headers } from '@audre/server/security'
 import { Admin } from './admin.ts'
@@ -125,6 +126,16 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   let described: object | undefined
   api.get('/openapi.json', c => c.json(described ??= openapi(o.version, { title: 'Audre hosted API', description: 'The same library API as the free app, for an account on this service. May change until version 1.0.', server: `${o.origin}/api/v1`, key: 'An access key from Settings', routes: { ...Object.fromEntries(Object.entries(ROUTES).filter(([k]) => PUBLIC.has(k) && k !== 'POST /session' && k !== 'DELETE /session')), ...HOOKS } })))
 
+  // For assistants that connect over the internet. Their keys can only read, and only here, so a misled one has nothing else to reach.
+  api.post('/mcp', bodyLimit({ maxSize: 100_000, onError: () => { throw new CloudError(413, 'too_large', 'That is too long.') } }), async c => {
+    const a = await accounts.who(/^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')?.[1], true); if (!a) { c.header('WWW-Authenticate', 'Bearer'); throw new CloudError(401, 'assistant_key', 'Create a key for an assistant under Account.') }
+    await accounts.limit(`assistant ${a.id}`, 300, 900)
+    const message = await body(c, z.looseObject({ jsonrpc: z.literal('2.0'), id: z.union([z.string().max(200), z.number()]).nullish(), method: z.string().max(200).optional(), params: z.record(z.string(), z.unknown()).optional() }))
+    const found = <T,>(work: Promise<T>) => work.catch((e: unknown) => { if (e instanceof CloudError && e.status === 404) return undefined; throw e }), real = (id: string) => z.uuid().safeParse(id).success
+    const reply = await answer({ list: () => store.list(a.id), get: async id => real(id) ? found(store.get(a.id, id)) : undefined, content: id => found(store.content(a.id, id)), annotations: id => store.annotations(a.id, id) }, message as Message, { changes: false, version: o.version, shows: () => false })
+    return reply ? c.json(reply) : c.body(null, 202)
+  })
+  api.on(['GET', 'DELETE'], '/mcp', c => { c.header('Allow', 'POST'); throw new CloudError(405, 'post_only', 'Send messages with POST.') })
   api.use(async (c, next) => { const t = token(c), a = await accounts.who(t); if (!a) throw new CloudError(401, 'sign_in', 'Sign in to open your library.'); c.set('account', a); c.set('token', t!); await next() })
   const me = (c: Context<Env>) => c.get('account').id, bytes = async (c: Context<Env>) => (await o.limits(c.get('account'))).storageGigabytes * 1e9
   api.get('/account', async c => { const a = c.get('account'), l = await o.limits(a); return c.json({ email: a.email, twoStep: { available: accounts.twoStepAvailable, on: a.twoStep }, usage: { hours: await ledger.usedMs(a.id) / 3_600_000, bytes: await store.storage(a.id) }, limits: l, sessions: await accounts.sessions(a.id, c.get('token')) }) })
@@ -146,7 +157,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.post('/account/passkeys/question', json, async c => { surely(c); await accounts.confirm(me(c), (await body(c, z.object({ password: z.string().max(200) }))).password); return c.json(await passkeys.start(me(c), c.get('account').email)) })
   api.post('/account/passkeys', json, async c => { surely(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), response: NewPasskey })); await passkeys.finish(me(c), b.name, b.response); tell(c, messages.passkeyAdded(o.origin)); return c.json(await passkeys.list(me(c)), 201) })
   api.delete('/account/passkeys/:id', async c => { surely(c); if (!await passkeys.remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That passkey was not found.'); return c.body(null, 204) })
-  api.post('/account/tokens', json, async c => { inPerson(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200) })); const checked = await accounts.confirm(me(c), b.password); return c.json({ token: await accounts.createToken(me(c), b.name, checked) }, 201) })
+  api.post('/account/tokens', json, async c => { inPerson(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200), reading: z.boolean().default(false) })); const checked = await accounts.confirm(me(c), b.password); return c.json({ token: await accounts.createToken(me(c), b.name, checked, b.reading) }, 201) })
   api.delete('/account/sessions/:id', async c => { inPerson(c); if (!await accounts.revoke(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That session was not found.'); return c.body(null, 204) })
   api.delete('/account', json, async c => {
     inPerson(c); const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password)
