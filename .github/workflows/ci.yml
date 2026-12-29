@@ -6,8 +6,8 @@ jobs:
     strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest, windows-latest] } }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm exec tsc
@@ -18,12 +18,12 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: corepack enable && pnpm install --frozen-lockfile && pnpm build
       - run: pnpm exec playwright install --with-deps chromium
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: .data/ci, key: kokoro-1939ad2a }
       - run: pnpm audre model install
         env: { AUDRE_DATA_DIR: .data/ci }
@@ -38,13 +38,13 @@ jobs:
       - run: pnpm audit --prod --audit-level high
       # Everything the app and the hosted service are made of, for people who have to check.
       - run: pnpm sbom --prod --sbom-format cyclonedx --sbom-type application --filter '!@audre/marketing' --filter '!@audre/billing' --out audre.cdx.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: sbom, path: audre.cdx.json }
   site:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm exec tsc -p apps/marketing
@@ -54,7 +54,7 @@ jobs:
   site-docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -f apps/marketing/Dockerfile -t audre-site . && docker run -d -p 8080:8080 audre-site && sleep 3
       - run: |
           curl -fsS http://localhost:8080/pdf-to-audio | grep -q 'Turn a PDF into audio'
@@ -67,7 +67,7 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: AUDRE_PASSWORD=correct-horse-battery docker compose up -d --build --wait
       - run: curl -fsS http://localhost:4747/api/v1/health && test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:4747/api/v1/documents)" = 401
   # Builds the real app on each system and uses it: opens books, plays, quits and starts again.
@@ -75,12 +75,12 @@ jobs:
     strategy: { fail-fast: false, matrix: { include: [{ os: ubuntu-latest, app: Audre-linux-x64/Audre, run: xvfb-run -a }, { os: windows-latest, app: Audre-win32-x64/Audre.exe }] } }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm build && pnpm build:desktop
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: { path: .data/ci, key: kokoro-1939ad2a, enableCrossOsArchive: true }
       - run: pnpm audre model install
         env: { AUDRE_DATA_DIR: .data/ci }
@@ -93,8 +93,8 @@ jobs:
     runs-on: ubuntu-latest
     env: { COMPOSE_FILE: infra/cloud/compose.yaml, AUDRE_ORIGIN: http://localhost:4748, AUDRE_DB_PASSWORD: only-for-this-test, POSTGRES_PASSWORD: only-for-this-test-too, AUDRE_SECRET: only-for-this-test-and-never-anywhere-else }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: docker compose up -d --build --wait
       - run: node infra/cloud/smoke.ts "$(docker compose exec -T web node apps/cloud/src/main.ts invite --hours 1 --gb 1)"
