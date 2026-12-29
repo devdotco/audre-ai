@@ -14,7 +14,8 @@ function left(first: string): string[] {
     const runtime = pathToFileURL(createRequire(join(import.meta.dirname, '../src/index.ts')).resolve('onnxruntime-node')).href
     const code = `${first}; const { default: ort } = await import(${JSON.stringify(runtime)}); await ort.InferenceSession.create(new Uint8Array([1, 2, 3])).then(() => process.exit(9), () => {})`
     // A proxy that is not there, so the control run is less likely to reach anyone.
-    const { ORT_DISABLE_TELEMETRY: _, ...env } = process.env, nowhere = 'http://127.0.0.1:9'
+    // It stays quiet by itself on build machines, so the child must not know it is on one.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(path|systemroot|windir|comspec|temp|tmp|tmpdir)$/i.test(k))), nowhere = 'http://127.0.0.1:9'
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env: { ...env, HOME: home, USERPROFILE: home, LOCALAPPDATA: home, APPDATA: home, XDG_CACHE_HOME: home, HTTPS_PROXY: nowhere, https_proxy: nowhere } })
     expect(r.status, r.stderr).toBe(0)
     return readdirSync(home, { recursive: true, encoding: 'utf8' }).filter(f => /onnxruntime/i.test(f))
