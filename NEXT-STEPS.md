@@ -45,6 +45,8 @@ In this order. Each is described as available only once it is tested.
 - [x] Voices the phone or computer already has, in whatever languages it has them
 - [x] Questions about a book, through an AI service the person connects
 - [x] Typefaces for easier reading, and fuller figures on the admin page
+- [x] Files opened apart, without a network or anything to take, and assistants that read a hosted library with a key of their own
+- [ ] Sign-in for assistants that do not take a key, such as the Claude and ChatGPT websites (OAuth)
 - [ ] More languages in our own voices, after a listener who speaks each one has judged them
 - [ ] Signed installers for Mac and Windows
 - [ ] Phone apps. First settle eSpeak NG, see `docs/LICENSE-AUDIT.md`
