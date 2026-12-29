@@ -3,13 +3,14 @@ import type { RawDocument } from '@audre/document-format'
 import { ImportError } from './error.ts'
 import { fetchPublic, postPublic, reach, shareLookups, type FetchOptions, type PostOptions } from './fetch.ts'
 import type { ParseInput } from './parse.ts'
-import { apart, type Bounds } from './run.ts'
+import { apart, readAt, type Bounds } from './run.ts'
+export { serveReader } from './service.ts'
 
-export { ImportError, fetchPublic, postPublic, reach, shareLookups, type Bounds, type PostOptions }
+export { ImportError, fetchPublic, postPublic, reach, shareLookups, readAt, type Bounds, type PostOptions }
 export { parseFeed, readFeed, type Feed, type FeedEntry } from './feed.ts'
 export const MAX_FILE_BYTES = 250e6
 
-/** Parses in a worker with a memory cap and a deadline, so a hostile file cannot take the app down. */
+/** Parses in a process of its own with a memory cap, a deadline and almost no rights, so a hostile file cannot take the app down. */
 export function importFile(input: ParseInput, bounds: Bounds = {}): Promise<RawDocument> {
   if (input.data.length > MAX_FILE_BYTES) return Promise.reject(new ImportError('This file is larger than 250 MB.'))
   if (!input.data.length) return Promise.reject(new ImportError('This file is empty.'))

@@ -36,6 +36,7 @@ x-env: &env
   # For paid plans: start with "--profile billing" and set this to http://billing:4760
   AUDRE_BILLING_URL: ${AUDRE_BILLING_URL:-}
   AUDRE_BILLING_TOKEN: ${AUDRE_BILLING_TOKEN:-}
+  AUDRE_READER: /reader/socket
 services:
   database:
     image: postgres:18-bookworm
@@ -62,7 +63,7 @@ services:
       AUDRE_MAIL_FROM: ${AUDRE_MAIL_FROM:-}
     # This computer only. A proxy with TLS goes in front.
     ports: ["127.0.0.1:4748:4748"]
-    volumes: [files:/data]
+    volumes: [files:/data, reader:/reader:ro]
     mem_limit: 1g
     healthcheck: { test: [CMD, node, -e, "fetch('http://localhost:4748/api/v1/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 5s, retries: 12, start_period: 10s }
   worker:
@@ -71,10 +72,21 @@ services:
     environment: { <<: *env, AUDRE_MODEL_DIR: /data/model, AUDRE_WORK_DIR: /work, AUDRE_THREADS: "${AUDRE_THREADS:-}" }
     # Speech uses every core. When the web server or database needs one, they go first.
     cpu_shares: 256
-    volumes: [files:/data, work:/work]
+    volumes: [files:/data, work:/work, reader:/reader:ro]
     mem_limit: 3g
     stop_grace_period: 30s
     healthcheck: { disable: true }
+  # Opens books, web pages and feeds, which may be made to do harm. It has no network, no keys, no database and nobody's files.
+  reader:
+    <<: *audre
+    depends_on: {}
+    command: [node, apps/cloud/src/main.ts, reader]
+    environment: { AUDRE_READER: /reader/socket }
+    network_mode: none
+    cpu_shares: 256
+    volumes: [reader:/reader]
+    mem_limit: 1536m
+    healthcheck: { test: [CMD, node, -e, "require('node:net').connect('/reader/socket').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"], interval: 5s, retries: 12, start_period: 5s }
   # Only this part holds the Stripe key. Nothing outside can reach it.
   billing:
     <<: *audre
@@ -101,4 +113,4 @@ services:
     environment: { AUDRE_HOSTNAME: "${AUDRE_HOSTNAME:-}" }
     volumes: [./proxy:/etc/caddy:ro, caddy:/data]
     mem_limit: 256m
-volumes: { database: , files: , work: , billing: , caddy: }
+volumes: { database: , files: , work: , reader: , billing: , caddy: }
