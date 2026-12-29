@@ -69,6 +69,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Cost | Real-time factor through the whole service: 0.17 on an M4, 0.34 on a shared GitHub runner. **Not measured on the server that would run it** |
 | Sync with the local app | Passed: two app libraries and an account disagreeing, notes deleted, books deleted, keys ended, and a check that nothing about unshared books is sent. Also in real browsers. **Only on one computer,** so two clocks have not been tried |
 | Email, open sign-up, password resets, address changes | Passed with the real mail library and a small local mail server. **No real mail service has been used** |
+| Admin page | Passed, on PostgreSQL and in a real browser: refused without two-step sign-in, for access keys and for everyone else. Inviting, limits, locking and the list of actions |
 | Buying, managing and losing a plan | Passed in a real browser with the real billing service and Stripe library: sign up, buy, a failed payment, cancel, and a message for each. **Stripe's side was a stand-in** |
 
 ## Free books

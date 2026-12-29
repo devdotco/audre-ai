@@ -6,7 +6,7 @@ import { serve } from '@hono/node-server'
 import { KokoroProvider, ModelStore } from '@audre/kokoro'
 import { findFfmpeg } from '@audre/narration'
 import { SOURCE_URL, VERSION } from '@audre/server'
-import { Accounts, Allowances, createCloud, Database, FileStore, Jobs, Ledger, month, S3Store, Seal, smtp, Store, Worker } from './index.ts'
+import { Accounts, Admin, Allowances, createCloud, Database, FileStore, Jobs, Ledger, S3Store, Seal, smtp, Store, Worker } from './index.ts'
 
 const HELP = `Audre hosted service
 
@@ -17,6 +17,7 @@ const HELP = `Audre hosted service
   reset <email>                         make a one-hour password link
   disable <email>    enable <email>     lock or unlock an account, and sign it out
   two-step-off <email>                  for someone who lost their phone and their recovery codes
+  admin <email>      admin-off <email>  let someone use the admin page, or stop that
   stats                                 totals only, never names or content
 
 Needs AUDRE_DATABASE_URL and either AUDRE_FILES_DIR or AUDRE_S3_ENDPOINT, _BUCKET, _REGION, _KEY and _SECRET.
@@ -42,11 +43,8 @@ async function main(): Promise<void> {
       case 'reset': console.log(`${origin()}/#/reset/${await accounts.resetLink(args[0] ?? '')}`); return await finish()
       case 'disable': case 'enable': await accounts.disable(args[0] ?? '', command === 'disable'); console.log('Done.'); return await finish()
       case 'two-step-off': await accounts.clearTwoStep(args[0] ?? ''); console.log('Done. A password is enough again.'); return await finish()
-      case 'stats': {
-        const jobs = new Jobs(db), people = (await db.pool.query("SELECT count(*)::int AS accounts, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.account_id = a.id AND s.used_at > now() - interval '7 days'))::int AS \"signedInThisWeek\" FROM accounts a")).rows[0]
-        const speech = await db.system(async q => (await q.query("SELECT coalesce(sum(ms), 0)::float / 3600000 AS hours, coalesce(sum(characters), 0)::int AS characters FROM ledger WHERE month = $1 AND state = 'used'", [month()])).rows[0]), failed = await db.system(async q => (await q.query("SELECT kind, count(*)::int AS failed FROM jobs WHERE status = 'failed' GROUP BY kind")).rows)
-        console.log(JSON.stringify({ ...people, speechThisMonth: speech, waiting: await jobs.waiting(), failed, filesToDelete: (await db.pool.query('SELECT count(*)::int AS n FROM deletions WHERE created_at <= now()')).rows[0].n }, null, 2)); return await finish()
-      }
+      case 'admin': case 'admin-off': await accounts.setAdmin(args[0] ?? '', command === 'admin'); console.log(command === 'admin' ? 'Done. They need two-step sign-in, then the page is under Settings.' : 'Done.'); return await finish()
+      case 'stats': console.log(JSON.stringify(await new Admin(db, new Jobs(db), accounts).stats(), null, 2)); return await finish()
       case 'web': case 'worker': break
       default: throw new Error(`Unknown command "${command}".`)
     }

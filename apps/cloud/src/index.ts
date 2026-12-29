@@ -14,6 +14,7 @@ import { pauseAfter, spokenText } from '@audre/narration'
 import { decodeWav, encodeWav } from '@audre/tts-contract'
 import { Details, FeedAddress, NewAnnotation, NewExport, NewText, NewUrl, Note, Position, SettingsChange, VoiceQuery } from '@audre/server/openapi'
 import { headers } from '@audre/server/security'
+import { Admin } from './admin.ts'
 import { Accounts, CloudError, noRoom, type Account } from './accounts.ts'
 import type { Job, Jobs } from './jobs.ts'
 import type { Allowances } from './limits.ts'
@@ -21,7 +22,7 @@ import { messages, type Mail, type Send } from './mail.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 import { exportFolder, sampleName, speechKey, type HostedVoice, type Limits } from './worker.ts'
 
-export * from './accounts.ts'; export * from './db.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
+export * from './accounts.ts'; export * from './admin.ts'; export * from './db.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
 
 export interface CloudOptions {
   accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
@@ -111,8 +112,23 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     await accounts.remove(me(c)); leave(c); return c.body(null, 204)
   })
 
+  // To everyone else, these addresses do not exist.
+  const admin = new Admin(store.db, jobs, accounts), Amount = z.number().min(0).max(10_000)
+  api.use('/admin/*', async (c, next) => { const a = c.get('account'); if (!a.admin || a.key) throw new CloudError(404, 'not_found', 'That address does not exist.'); if (!a.twoStep) throw new CloudError(403, 'two_step', 'Turn on two-step sign-in under Settings first. Admins need it.'); await next() })
+  api.get('/admin', async c => c.json({ mail: !!o.mail, stats: await admin.stats(), log: await admin.log() }))
+  api.get('/admin/accounts', async c => c.json(await admin.find(String(c.req.query('q') ?? '').slice(0, 254))))
+  api.patch('/admin/accounts/:id', json, async c => { await admin.change(me(c), c.req.param('id'), await body(c, z.object({ disabled: z.boolean(), hours: Amount, storageGigabytes: Amount }).partial().strict())); return c.json({}) })
+  // With email, the link goes to its owner and the admin never sees it.
+  api.post('/admin/accounts/:id/reset', async c => { await accounts.limit(`admin ${me(c)}`, 60, 3600); const { email, token: t } = await admin.reset(me(c), c.req.param('id')), link = `${o.origin}/#/reset/${t}`; if (!o.mail) return c.json({ link }); await o.mail({ to: email, ...messages.reset(link) }); return c.json({}) })
+  api.post('/admin/invitations', json, async c => {
+    const b = await body(c, z.object({ email: Email.optional(), hours: Amount, storageGigabytes: Amount })); await accounts.limit(`admin ${me(c)}`, 60, 3600)
+    if (b.email && await accounts.has(b.email)) throw new CloudError(409, 'exists', 'That address already has an account.')
+    const link = `${o.origin}/#/join/${await accounts.invite(b.email ?? null, b.hours, b.storageGigabytes)}`; await admin.note(me(c), 'invited', null, `${b.hours} h, ${b.storageGigabytes} GB`)
+    if (!b.email || !o.mail) return c.json({ link }); await o.mail({ to: b.email, ...messages.invited(link) }); return c.json({})
+  })
+
   const voices = () => ({ provider: { id: PROVIDER, name: 'Audre Cloud', local: false, timestamps: 'none', streaming: false, maxInputCharacters: 1200, license: 'Apache-2.0 (weights)' }, ready: true, voices: ALL_VOICES })
-  api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }] }) })
+  api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours, admin: c.get('account').admin && !c.get('account').key }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }] }) })
   api.get('/voices', c => c.json([voices()]))
   api.get('/voices/sample', async c => {
     const { voice } = hosted(VoiceQuery.parse(c.req.query())), name = sampleName(o.engine, voice); let wav = await store.objects.get(name)

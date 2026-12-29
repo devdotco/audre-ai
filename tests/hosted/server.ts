@@ -17,6 +17,8 @@ const mail = await startMail(m => appendFileSync(box, `${JSON.stringify(m)}\n`))
 Object.assign(env, { AUDRE_SMTP_URL: mail.url, AUDRE_MAIL_FROM: 'Audre <hello@localhost>', AUDRE_BILLING_URL: 'http://127.0.0.1:4795', AUDRE_BILLING_TOKEN: TOKEN, AUDRE_NOTICE_SECONDS: '0.5', AUDRE_SIGNUP: '1', AUDRE_TERMS_URL: 'https://example.com/terms', AUDRE_PRIVACY_URL: 'https://example.com/privacy', AUDRE_TERMS_VERSION: 'test-1' })
 const run = (...args: string[]) => { const r = spawnSync(process.execPath, [main, ...args], { env, encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); return r.stdout.trim() }
 run('migrate')
+// So that a test can use the operator's commands.
+writeFileSync(join(root, 'test-results/operator.json'), JSON.stringify({ AUDRE_DATABASE_URL: env.AUDRE_DATABASE_URL, AUDRE_SECRET: env.AUDRE_SECRET }))
 mkdirSync(join(root, 'test-results'), { recursive: true }); writeFileSync(join(root, 'test-results/invites.json'), JSON.stringify(Array.from({ length: 9 }, () => run('invite', '--hours', '1', '--gb', '1'))))
 // The web server starts last, so when it answers everything else is up.
 const children = [spawn(process.execPath, [main, 'worker'], { env, stdio: 'inherit' }), spawn(process.execPath, [main, 'web'], { env, stdio: 'inherit' })]

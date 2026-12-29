@@ -51,6 +51,9 @@ const MIGRATIONS = [`
   ALTER TABLE accounts ADD terms text, ADD terms_at timestamptz;
 `, `
   ALTER TABLE documents ADD folder text NOT NULL DEFAULT '';
+`, `
+  ALTER TABLE accounts ADD admin boolean NOT NULL DEFAULT false;
+  CREATE TABLE admin_log (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), admin_id uuid REFERENCES accounts ON DELETE SET NULL, action text NOT NULL, target_id uuid REFERENCES accounts ON DELETE SET NULL, detail text NOT NULL DEFAULT '');
 `]
 
 export type Query = pg.PoolClient

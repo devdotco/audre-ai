@@ -2,6 +2,7 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Invited, SignIn } from './account.tsx'
+import { AdminView } from './admin.tsx'
 import { api, message, type Settings, type Status } from './api.ts'
 import { Feeds } from './feeds.tsx'
 import { LibraryView } from './library.tsx'
@@ -28,6 +29,6 @@ function App() {
   if (locked) return <SignIn onDone={() => { setLocked(false); void refresh() }} />
   if (!status || !settings) return <main className="signin" aria-busy={!error}><Mark />{error && <><p role="alert">{error}</p><button className="primary" onClick={() => void refresh()}>Try again</button></>}</main>
   const shared = { status, settings, refresh }
-  return at.page === 'book' && at.id ? <Reader key={at.id} id={at.id} {...shared} /> : at.page === 'settings' ? <SettingsView {...shared} /> : at.page === 'feeds' ? <Feeds {...shared} /> : <LibraryView {...shared} />
+  return at.page === 'book' && at.id ? <Reader key={at.id} id={at.id} {...shared} /> : at.page === 'settings' ? <SettingsView {...shared} /> : at.page === 'admin' && status.hosted?.admin ? <AdminView /> : at.page === 'feeds' ? <Feeds {...shared} /> : <LibraryView {...shared} />
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

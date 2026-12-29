@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -90,4 +90,24 @@ for (const [n, scheme, width] of [[3, 'light', 1200], [4, 'dark', 390]] as const
   await page.goto('/'); await page.getByLabel('Email').waitFor(); await check('sign-in'); await page.getByRole('button', { name: 'Create an account' }).click(); await check('sign-up'); await page.goto(invites[n]!); await page.getByLabel(/I understand/).waitFor(); await check('join'); await page.goto('/#/email/x'); await page.getByRole('button', { name: 'Use this address' }).waitFor(); await check('new-address'); await page.goto('/#/reset/x'); await page.getByLabel('New password').waitFor(); await check('reset')
   await join_(page, n, `access${n}@example.com`); await page.goto('/#/settings'); await page.getByText('Signed in as').waitFor(); await page.getByText('$7.99 a month').waitFor(); await check('settings')
   for (const [button, name] of [['Change password', 'password'], ['Change email', 'email'], ['Create an access key', 'key'], ['Delete account…', 'delete']] as const) { await page.getByRole('button', { name: button }).click(); await page.locator('dialog').waitFor(); await check(name); await page.keyboard.press('Escape'); await page.locator('dialog').waitFor({ state: 'detached' }) }
+})
+
+test('the admin page: two-step first, then invite, change, lock and look back', async ({ page, browser }) => {
+  await join_(page, 7, 'boss@example.com'); await page.goto('/#/admin'); await expect(page.getByRole('heading', { name: 'Admin' })).toHaveCount(0)
+  const made = spawnSync(process.execPath, [join(import.meta.dirname, '../../apps/cloud/src/main.ts'), 'admin', 'boss@example.com'], { env: { ...process.env, ...JSON.parse(readFileSync(join(import.meta.dirname, '../../test-results/operator.json'), 'utf8')) }, encoding: 'utf8' }); expect(made.status, made.stderr).toBe(0)
+  await page.goto('/#/settings'); await page.reload(); await page.getByRole('link', { name: 'Admin page' }).click(); await expect(page.getByRole('alert')).toContainText('two-step sign-in'); await page.getByRole('link', { name: 'Open Settings' }).click()
+  await page.getByRole('button', { name: 'Turn on two-step sign-in' }).click(); await page.getByLabel('Current password').fill(PASSWORD); await page.getByRole('button', { name: 'Continue' }).click()
+  const secret = new URL((await page.getByRole('link', { name: 'open your authenticator app' }).getAttribute('href'))!).searchParams.get('secret')!, bits = [...secret].map(l => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(l).toString(2).padStart(5, '0')).join('')
+  await page.getByLabel('Code', { exact: true }).fill(codeFor(Uint8Array.from({ length: 20 }, (_, i) => parseInt(bits.slice(i * 8, i * 8 + 8), 2)), stepAt())); await page.getByRole('button', { name: 'Turn on', exact: true }).click(); await page.getByRole('button', { name: 'I saved them' }).click()
+  await page.getByRole('link', { name: 'Admin page' }).click(); await expect(page.getByRole('heading', { name: 'This service' })).toBeVisible()
+  await page.getByRole('button', { name: 'Invite someone' }).click(); await page.getByLabel('Email', { exact: true }).fill('guest@example.com'); await page.getByRole('button', { name: 'Send the invitation' }).click(); await expect(page.getByRole('status')).toContainText('Sent to guest@example.com')
+  const guest = await (await browser.newContext()).newPage(), link = /http\S+/.exec(await letter('guest@example.com', 'Your invitation to Audre'))![0]
+  await guest.goto(link); await guest.getByLabel('Email').fill('guest@example.com'); await guest.getByLabel('Password').fill(PASSWORD); await guest.getByLabel(/I understand/).check(); await guest.getByLabel(/I accept/).check(); await guest.getByRole('button', { name: 'Create account' }).click(); await guest.getByRole('heading', { name: 'What would you like to hear?' }).waitFor()
+  await page.getByLabel('Search by email').fill('guest@'); await page.getByRole('button', { name: 'Change guest@example.com' }).click(); await page.getByLabel('Storage in GB').fill('3'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await expect(page.getByText('set the limits of guest@example.com (5 h, 3 GB)')).toBeVisible()
+  await page.getByRole('button', { name: 'Change guest@example.com' }).click(); await page.getByRole('button', { name: 'Lock the account' }).click(); await expect(page.getByText('· Locked')).toBeVisible(); await guest.reload(); await expect(guest.getByRole('heading', { name: 'Open your library' })).toBeVisible()
+  for (const [scheme, width] of [['light', 1200], ['dark', 390]] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' }); await page.setViewportSize({ width, height: 800 })
+    const check = async (name: string) => { const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze(); expect(violations.map(v => `${name}: ${v.id} ${v.nodes.map(x => x.target.join(' ')).slice(0, 3)}`)).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits`).toBe(true); await page.screenshot({ path: `test-results/hosted-${name}-${scheme}.png`, fullPage: true }) }
+    await check('admin'); await page.getByRole('button', { name: 'Change guest@example.com' }).click(); await check('admin-change'); await page.keyboard.press('Escape')
+  }
 })

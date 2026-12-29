@@ -13,7 +13,7 @@ export function SettingsView({ status, settings, refresh }: Shared) {
   const act = (work: Promise<unknown>, done = 'Saved.') => void work.then(async () => { await refresh(); setNote({ text: done }) }, e => setNote({ text: message(e), bad: true }))
   const save = (change: Partial<Settings>) => act(api.patch('/settings', change))
   const check = (key: 'skipCitations' | 'skipUrls' | 'readTables' | 'readCode', label: string) => <label className="check"><input type="checkbox" checked={settings[key]} onChange={e => save({ [key]: e.target.checked })} />{label}</label>
-  return <div className="page"><Header /><main className="settings"><h1>Settings</h1><ModelNotice status={status} refresh={refresh} />
+  return <div className="page"><Header /><main className="settings"><h1>Settings</h1>{status.hosted?.admin && <p><a href="#/admin">Admin page</a></p>}<ModelNotice status={status} refresh={refresh} />
     <p role="status" className={note?.bad ? 'error' : 'muted note'}>{note?.text}</p>
     <section><h2>Voice</h2><p>Reading with <strong>{voiceName(settings.voice)}</strong>. <button className="text-button" onClick={() => setVoices(true)}>Choose a voice</button></p>
       <label>Speaking pace when audio is made<select value={settings.generationRate} onChange={e => save({ generationRate: +e.target.value })}>{[0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3].map(r => <option key={r} value={r}>{r}×</option>)}</select></label><small className="muted">Changing this makes new audio. To listen faster, use the speed control in the player.</small>

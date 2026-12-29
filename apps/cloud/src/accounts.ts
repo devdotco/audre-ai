@@ -13,7 +13,7 @@ const opens = async (password: string, sealed: string) => { const [, n, salt, ke
 let decoy: Promise<string> | undefined
 const SESSION_DAYS = 30
 
-export interface Account { id: string; email: string; hours: number; storageGigabytes: number; twoStep: boolean; /** Signed in with an access key, not a password. */ key: boolean }
+export interface Account { id: string; email: string; hours: number; storageGigabytes: number; twoStep: boolean; /** Signed in with an access key, not a password. */ key: boolean; admin: boolean }
 export class Accounts {
   readonly #db: Database
   readonly #seal: Seal | undefined
@@ -43,9 +43,9 @@ export class Accounts {
   }
   async who(t: string | undefined): Promise<Account | undefined> {
     if (!t) return undefined
-    const { rows: [r] } = await this.#db.pool.query(`SELECT a.id, a.email, a.hours, a.storage_gb, a.totp IS NOT NULL AS two_step, s.hash, s.name, s.used_at < now() - interval '1 day' AS stale FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.expires_at > now() AND NOT a.disabled`, [hash(t)])
+    const { rows: [r] } = await this.#db.pool.query(`SELECT a.id, a.email, a.hours, a.storage_gb, a.totp IS NOT NULL AS two_step, a.admin, s.hash, s.name, s.used_at < now() - interval '1 day' AS stale FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.expires_at > now() AND NOT a.disabled`, [hash(t)])
     if (r?.stale) await this.#db.pool.query(`UPDATE sessions SET used_at = now(), expires_at = CASE WHEN name IS NULL THEN now() + make_interval(days => $2) ELSE expires_at END WHERE hash = $1`, [r.hash, SESSION_DAYS])
-    return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb, twoStep: r.two_step, key: r.name !== null }
+    return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb, twoStep: r.two_step, key: r.name !== null, admin: r.admin }
   }
   async signOut(t: string): Promise<void> { await this.#db.pool.query('DELETE FROM sessions WHERE hash = $1', [hash(t)]) }
   async sessions(account: string, current: string): Promise<object[]> { return (await this.#db.pool.query('SELECT left(hash, 16) AS id, name, created_at, used_at, hash = $2 AS current FROM sessions WHERE account_id = $1 AND expires_at > now() ORDER BY used_at DESC', [account, hash(current)])).rows.map(r => ({ id: r.id, name: r.name, createdAt: r.created_at, usedAt: r.used_at, current: r.current })) }
@@ -130,6 +130,8 @@ export class Accounts {
   /** For the operator, after making sure who is asking. */
   async clearTwoStep(email: string): Promise<void> { if (!await this.#clearTwoStep('email', email.trim().toLowerCase())) throw new Error('No account has that email address.') }
   async #clearTwoStep(by: 'id' | 'email', value: string): Promise<boolean> { return !!(await this.#db.pool.query(`UPDATE accounts SET totp = NULL, totp_pending = NULL, totp_step = 0, recovery = '{}' WHERE ${by} = $1`, [value])).rowCount }
+  /** Only from the command line. The admin page also needs two-step sign-in to be on. */
+  async setAdmin(email: string, admin: boolean): Promise<void> { if (admin && !this.#seal) throw new Error('Set AUDRE_SECRET first. Admins need two-step sign-in.'); if (!(await this.#db.pool.query('UPDATE accounts SET admin = $2 WHERE email = $1', [email.trim().toLowerCase(), admin])).rowCount) throw new Error('No account has that email address.') }
   async disable(email: string, disabled: boolean): Promise<void> { const r = await this.#db.pool.query('UPDATE accounts SET disabled = $2 WHERE email = $1 RETURNING id', [email.trim().toLowerCase(), disabled]); if (!r.rowCount) throw new Error('No account has that email address.'); if (disabled) await this.#db.pool.query('DELETE FROM sessions WHERE account_id = $1', [r.rows[0].id]) }
   /** Rows go at once. Files are listed for deletion in the same transaction, and the worker removes them. */
   async remove(account: string): Promise<void> { await this.#db.as(account, async q => { await q.query('INSERT INTO deletions (prefix) VALUES ($1) ON CONFLICT DO NOTHING', [`a/${account}/`]); await q.query('DELETE FROM accounts WHERE id = $1', [account]) }) }

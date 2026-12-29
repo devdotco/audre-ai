@@ -50,6 +50,7 @@ This section applies only if you create an account.
 | Your place, bookmarks, highlights, notes, tags, folders and settings | You | To keep them for you |
 | Audio made from your books | Made by the service | To play it, and to avoid making it twice |
 | Minutes and characters of speech made, and storage used | Your use | To apply your plan's limits |
+| A list of changes our staff make to accounts, such as limits, locks and password links | Our staff | To check who did what. Your address leaves the list when you delete your account |
 | Your plan, its status and renewal date | Stripe | To give you what you paid for |
 | Counts of sign-in attempts, stored under a scrambled form of the address they came from | Your use | To stop password guessing |
 

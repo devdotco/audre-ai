@@ -50,6 +50,7 @@ Run each with `docker compose exec web node apps/cloud/src/main.ts …`
 | `reset <email>` | A password link for one hour. Check who is asking first |
 | `disable <email>`, `enable <email>` | Lock or unlock an account, and sign it out |
 | `two-step-off <email>` | For someone who lost their phone and recovery codes. Check who is asking first |
+| `admin <email>`, `admin-off <email>` | Let someone use the admin page, or stop that. Needs `AUDRE_SECRET` |
 | `stats` | Totals for current accounts. Never names, titles or content |
 
 ## Watching it
@@ -103,3 +104,11 @@ It runs every minute while the app is open. For each place, note and title, the 
 ## Not built
 
 An admin page, and team accounts.
+
+## The admin page
+
+`#/admin`, linked from Settings for admins. It shows totals, waiting and failed work, and each account's address, limits, hours used and last visit. It never shows titles, notes or what anyone listens to.
+
+An admin can invite people, change free limits, send a password link, and lock or unlock an account. They need two-step sign-in and a browser: access keys do not work. For everyone else the page does not exist. One admin cannot change another. When email is set up, password links go only to the account's owner. Without it, the admin sees the link and must check who is asking.
+
+Everything an admin does is listed on the page. Entries point at accounts, so deleting an account takes its address out of the list.

@@ -38,6 +38,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Harmful text in a website article from the shared content system | Only listed tags survive, scripts and frames are dropped, pictures come through our own address | Yes |
 | Syncing more than a person agreed to | Off at first. Places-only mode compares on the computer and sends nothing about other books | Yes |
 | A stolen access key | HTTPS only, kept with the API keys, never shown again. It can be ended in the account | Yes |
+| An admin account in the wrong hands | Made only from the command line. Two-step sign-in and a browser are required. It cannot open books, change other admins or, with email set up, see password links. Every action is listed | Yes |
 | Files left after deletion | Deletion list, written with the row changes | Yes |
 
 ## Known gaps

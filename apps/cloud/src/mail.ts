@@ -15,6 +15,7 @@ export function smtp(url: string, from: string): Send {
 const end = '\n\nIf you did not ask for this, you can ignore it. Nothing changes.\n\nAudre'
 export const messages = {
   signUp: (link: string) => ({ subject: 'Create your Audre account', text: `Open this link to choose a password and finish your account. It works once, for 24 hours.\n\n${link}${end}` }),
+  invited: (link: string) => ({ subject: 'Your invitation to Audre', text: `You are invited to use Audre, which reads books and articles aloud. Open this link to choose a password. It works once, for 14 days.\n\n${link}${end}` }),
   haveOne: (origin: string) => ({ subject: 'You already have an Audre account', text: `Someone, probably you, tried to create an account with this address. You already have one.\n\nSign in, or choose "Forgot your password?" there:\n${origin}${end}` }),
   reset: (link: string) => ({ subject: 'Choose a new Audre password', text: `Open this link to choose a new password. It works once, for one hour.\n\n${link}${end}` }),
   newAddress: (link: string) => ({ subject: 'Confirm your new address for Audre', text: `Open this link to use this address for your Audre account. It works once, for 24 hours.\n\n${link}${end}` }),

@@ -33,7 +33,7 @@ In this order. Each is described as available only once it is tested.
 - [x] Folders
 - [x] RSS and Atom feeds
 - [x] OPDS catalogs, versions 1 and 2
-- [ ] An admin page for the hosted service
+- [x] An admin page for the hosted service
 - [ ] Marking each word as it is spoken
 - [ ] Reading scanned pages (OCR)
 - [ ] More languages, after a listener who speaks each one has judged it
