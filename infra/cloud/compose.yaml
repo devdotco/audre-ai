@@ -38,7 +38,7 @@ x-env: &env
   AUDRE_BILLING_TOKEN: ${AUDRE_BILLING_TOKEN:-}
 services:
   database:
-    image: postgres:18-bookworm
+    image: postgres:19-bookworm
     restart: unless-stopped
     environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}", AUDRE_DB_PASSWORD: "${AUDRE_DB_PASSWORD}" }
     security_opt: ["no-new-privileges:true"]
