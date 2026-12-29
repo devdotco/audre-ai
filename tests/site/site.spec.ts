@@ -64,8 +64,8 @@ for (let group = 0; group < 4; group++) test(`accessible, no sideways scrolling 
   test.setTimeout(150_000)
   const problems: string[] = []
   for (const [colorScheme, width] of [['light', 1280], ['dark', 1280], ['light', 360]] as const) {
-    const page = await (await browser.newContext({ colorScheme, viewport: { width, height: 800 }, reducedMotion: 'reduce', baseURL: 'http://localhost:4793' })).newPage()
-    page.on('request', r => { if (!/^(http:\/\/localhost:4793|data:)/.test(r.url())) problems.push(`asks for ${r.url()}`) }); page.on('pageerror', e => problems.push(e.message)); page.on('console', m => { if (m.type() === 'error') problems.push(m.text()) })
+    const page = await (await browser.newContext({ colorScheme, viewport: { width, height: 800 }, reducedMotion: 'reduce', baseURL: 'http://localhost:4796' })).newPage()
+    page.on('request', r => { if (!/^(http:\/\/localhost:4796|data:)/.test(r.url())) problems.push(`asks for ${r.url()}`) }); page.on('pageerror', e => problems.push(e.message)); page.on('console', m => { if (m.type() === 'error') problems.push(m.text()) })
     for (const p of paths.filter((_, i) => i % 4 === group)) {
       await page.goto(p)
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push(`${p} scrolls sideways at ${width}`)

@@ -9,7 +9,7 @@ async function reader(page: Page, path = '/') {
 }
 test('the reader on the homepage plays, moves on by itself and starts from any sentence', async ({ page }) => {
   const audio: string[] = [], problems: string[] = []
-  page.on('request', q => { if (q.url().includes('/demo/audio/')) audio.push(q.url().split('/').at(-1)!); if (!/^(http:\/\/localhost:4793|data:|blob:)/.test(q.url())) problems.push(q.url()) })
+  page.on('request', q => { if (q.url().includes('/demo/audio/')) audio.push(q.url().split('/').at(-1)!); if (!/^(http:\/\/localhost:4796|data:|blob:)/.test(q.url())) problems.push(q.url()) })
   page.on('console', m => { if (m.type() === 'error') problems.push(m.text()) }); page.on('pageerror', e => problems.push(e.message))
   const r = await reader(page); await expect(r.locator('.current')).toHaveText('Chapter 5'); expect(audio).toEqual([])
   const before = await page.evaluate(() => scrollY)
@@ -34,7 +34,7 @@ test('voices, notes, search, the library and honest limits', async ({ page }) =>
   expect(await page.evaluate(() => localStorage.length)).toBe(0); expect(new URL(page.url()).pathname).toBe('/ai-book-reader')
 })
 for (const [scheme, width] of [['light', 1280], ['dark', 1280], ['light', 360]] as const) test(`the reader is accessible, ${scheme} at ${width}`, async ({ browser }) => {
-  const page = await (await browser.newContext({ colorScheme: scheme, viewport: { width, height: 800 }, baseURL: 'http://localhost:4793' })).newPage(), r = await reader(page)
+  const page = await (await browser.newContext({ colorScheme: scheme, viewport: { width, height: 800 }, baseURL: 'http://localhost:4796' })).newPage(), r = await reader(page)
   expect(await r.locator('html').evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true)
   const { violations } = await new AxeBuilder({ page }).include(['.live iframe', 'body']).analyze(); expect(violations.map(v => `${v.id} ${v.nodes[0]!.target}`)).toEqual([])
 })

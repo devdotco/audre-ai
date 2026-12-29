@@ -9,8 +9,8 @@ test('an article written in Payload appears without a rebuild, in the list and t
   expect(await (await request.get('/blog')).text()).toContain('Did it read every word')
 })
 for (const [colorScheme, width] of [['light', 1280], ['dark', 1280], ['light', 360]] as const) test(`an article is complete and accessible, ${colorScheme} at ${width}`, async ({ browser }) => {
-  const page = await (await browser.newContext({ colorScheme, viewport: { width, height: 800 }, baseURL: 'http://localhost:4793' })).newPage(), problems: string[] = []
-  page.on('request', r => { if (!/^(http:\/\/localhost:4793|data:)/.test(r.url())) problems.push(r.url()) }); page.on('console', m => { if (m.type() === 'error') problems.push(m.text()) })
+  const page = await (await browser.newContext({ colorScheme, viewport: { width, height: 800 }, baseURL: 'http://localhost:4796' })).newPage(), problems: string[] = []
+  page.on('request', r => { if (!/^(http:\/\/localhost:4796|data:)/.test(r.url())) problems.push(r.url()) }); page.on('console', m => { if (m.type() === 'error') problems.push(m.text()) })
   await page.goto('/blog/listening-on-a-walk'); await expect(page.getByRole('heading', { level: 1 })).toHaveText('Listening on a walk')
   await expect(page.getByRole('link', { name: 'a voice you like' })).toHaveAttribute('href', '/voices'); await expect(page.getByText('Writes for tests.')).toBeVisible(); await expect(page.getByRole('img', { name: 'A bar' })).toBeVisible()
   await expect(page.locator('.prose').getByRole('link', { name: 'source (opens in a new tab)' })).toHaveAttribute('target', '_blank')
