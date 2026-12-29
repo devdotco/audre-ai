@@ -1,16 +1,17 @@
 ---
 title: Build on Audre
 heading: Build on Audre
-description: A local API, a command line, an MCP server and a small client library. All of them run on your own computer.
+description: An API, a command line, an MCP server and a small client library. All of them run on your own computer.
 group: dev
 ---
 | | State | |
 |---|---|---|
 | Local HTTP API | Works. Not yet a stable promise | [Reference](/api) |
+| Speech for any text | Works. Takes the same requests as OpenAI's speech service | [Example](/api#speech-for-any-text) |
 | Command line | Works | [Reference](/cli) |
 | MCP server | Works | [Reference](/mcp) |
 | Client library for TypeScript | Works. Part of the source code, not on npm | [Example](/api#from-typescript) |
-| Hosted API | Not available | |
+| Hosted API, with signed messages to your server | Built. Opens with [Audre Cloud](/cloud) | [Differences](/api#on-audre-cloud) |
 
 ## How it is put together
 

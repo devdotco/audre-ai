@@ -35,3 +35,4 @@ corepack pnpm audre bench
 - 2026-12-28: Articles come from Payload tenant 65. Sync, email, sign-up and plans built. Still no real Stripe, mail service or server.
 - 2026-12-28: Prices approved, and both plans created in live Stripe. Checkout is closed.
 - 2026-12-28: Feeds, folders, admin page, word marking and scanned pages built. What is left needs the owner: see `NEXT-STEPS.md`.
+- 2026-12-29: Hosted service live by invitation at app.audre.ai. Added offline listening, hosted scans, printed pages, Up next, search in every book, speech for any text and signed messages.

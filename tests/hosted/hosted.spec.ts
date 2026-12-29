@@ -12,7 +12,7 @@ async function join_(page: Page, n: number, email: string) {
   await page.goto(invites[n]!); await page.getByLabel('Email').fill(email); await page.getByLabel('Password').fill(PASSWORD); await page.getByLabel(/I understand/).check(); await page.getByLabel(/I accept/).check(); await page.getByRole('button', { name: 'Create account' }).click()
   await page.getByRole('heading', { name: 'What would you like to hear?' }).waitFor(); expect(page.url()).not.toContain('join')
 }
-async function addText(page: Page, title: string, text: string) { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByLabel('Paste text').fill(text); await page.getByLabel('Title (optional)').fill(title); await page.getByRole('button', { name: 'Add text' }).click(); await page.locator('.current').waitFor() }
+async function addText(page: Page, title: string, text: string) { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByLabel('Paste text').fill(text); await page.getByLabel('Title (optional)').fill(title); await page.getByRole('button', { name: 'Add text' }).click(); await page.locator('.current').waitFor({ timeout: 15_000 }) }
 
 test('join, listen with the real voice, export, sign out and back in, delete', async ({ page }) => {
   await join_(page, 0, 'ann@example.com'); await expect(page.getByText('Your files stay on this computer')).toHaveCount(0)

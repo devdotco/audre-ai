@@ -2,7 +2,7 @@
 
 Audre reads your books, papers and articles aloud in a natural voice, on your own computer. There is no account, no subscription and no tracking. Your files stay with you.
 
-**Status: early development (0.1.0).** The reader, command line and an unsigned Mac build work. There are no published downloads, mobile apps or cloud service yet.
+**Status: early development (0.1.0).** The reader, command line and an unsigned Mac build work. There are no published downloads or phone store apps yet, and the cloud service is by invitation only.
 
 ## What it does
 
@@ -12,6 +12,8 @@ Audre reads your books, papers and articles aloud in a natural voice, on your ow
 - Exports audiobooks with chapters as M4B or MP3 (needs FFmpeg), or as WAV
 - Fixes pronunciations, skips citations and web addresses, and leaves out PDF page numbers and running headers
 - Lets an AI assistant search your library through a local MCP server, read only unless you allow more
+- Saves books in a phone's browser for offline listening, when you run it on a server with HTTPS
+- Turns any text into speech through an API that takes OpenAI-style requests
 - Backs up your whole library to one file
 
 Voices are synthetic. Audre reads English only for now. It can read scanned PDFs with text recognition, which makes some mistakes.
@@ -51,7 +53,7 @@ pnpm audre export <book id> --format m4b
 
 `apps/marketing` is the audre.ai website: pages made ahead of time, articles from Payload, no tracking. `pnpm build:site`, then `node apps/marketing/scripts/serve.ts`.
 
-`apps/cloud` serves many people with separate accounts, and `apps/billing` adds plans to it. Neither has been deployed, and the reader needs neither. See [docs/HOSTED.md](docs/HOSTED.md) and [docs/BILLING.md](docs/BILLING.md).
+`apps/cloud` serves many people with separate accounts, and `apps/billing` adds plans to it. The reader needs neither. See [docs/HOSTED.md](docs/HOSTED.md) and [docs/BILLING.md](docs/BILLING.md).
 
 ## Privacy
 

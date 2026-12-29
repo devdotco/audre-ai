@@ -6,23 +6,24 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import { listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { findIn, listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, readFeed } from '@audre/ingest'
 import { ALL_VOICES } from '@audre/kokoro'
 import { SyncBooks, type DocumentSummary } from '@audre/library'
-import { pauseAfter, spokenText, toMp3 } from '@audre/narration'
+import { pauseAfter, SOUND_TYPES, soundStream, spokenText, toMp3 } from '@audre/narration'
 import { decodeWav, encodeWav, wordHeader } from '@audre/tts-contract'
-import { Details, FeedAddress, NewAnnotation, NewExport, NewText, NewUrl, Note, placedAt, Position, SettingsChange, SpeechQuery, VoiceQuery } from '@audre/server/openapi'
+import { Details, FeedAddress, NewAnnotation, NewExport, NewSpeech, NewText, NewUrl, Note, openapi, placedAt, Position, ROUTES, SearchQuery, SettingsChange, SpeechQuery, VoiceQuery, type Route } from '@audre/server/openapi'
 import { headers } from '@audre/server/security'
 import { Admin } from './admin.ts'
 import { Accounts, CloudError, noRoom, type Account } from './accounts.ts'
+import type { Hooks } from './hooks.ts'
 import type { Job, Jobs } from './jobs.ts'
 import type { Allowances } from './limits.ts'
 import { messages, type Mail, type Send } from './mail.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
-import { exportFolder, sampleName, speechKey, type HostedVoice, type Limits } from './worker.ts'
+import { exportFolder, sampleName, sayFolder, speechKey, type HostedVoice, type Limits } from './worker.ts'
 
-export * from './accounts.ts'; export * from './admin.ts'; export * from './db.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
+export * from './accounts.ts'; export * from './admin.ts'; export * from './db.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
 
 export interface CloudOptions {
   accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
@@ -41,8 +42,17 @@ export interface CloudOptions {
   /** What people accept when they join. The version is kept with their account. */
   legal?: { terms: string; privacy: string; version: string } | undefined
   billing?: Allowances | undefined
+  /** Lets people have their own server told when an audiobook is ready. */
+  hooks?: Hooks | undefined
 }
 type Env = { Variables: { account: Account; token: string }; Bindings: { incoming?: { socket: { remoteAddress?: string } } } }
+const NewHook = z.object({ url: z.url({ protocol: /^https?$/, message: 'Enter a full address, starting with https://.' }).max(500) }), Told = z.object({ id: z.string(), url: z.string(), createdAt: z.string(), lastStatus: z.number().nullable().describe('What your server answered last. 0 means it could not be reached'), lastAt: z.string().nullable() })
+const HOOKS: Record<string, Route> = {
+  'GET /hooks': { summary: 'The addresses that are told when an audiobook is done or fails', gives: z.array(Told) },
+  'POST /hooks': { summary: 'Add an address. Its signing secret is shown once', body: NewHook, status: 201, gives: Told.extend({ secret: z.string() }) },
+  'POST /hooks/:id/test': { summary: 'Send it a test message', status: 202 },
+  'DELETE /hooks/:id': { summary: 'Remove an address', status: 204 },
+}
 const MAX_UPLOAD = 100e6, Password = z.string().min(12, 'Use at least 12 characters.').max(200), Email = z.email('Enter a valid email address.').max(254).toLowerCase()
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' }
 
@@ -92,6 +102,9 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   })
   api.post('/account/forgot', json, async c => { const { email } = await body(c, z.object({ email: Email })); needMail(); await accounts.mayWrite(email, from(c)); later(async () => await accounts.has(email) ? { to: email, ...messages.reset(`${o.origin}/#/reset/${await accounts.resetLink(email)}`) } : undefined); return c.body(null, 204) })
   api.post('/account/email/confirm', json, async c => { const old = await accounts.finishEmail((await body(c, z.object({ link: z.string().max(100) }))).link, from(c)); if (o.mail) later(async () => ({ to: old, ...messages.addressChanged() })); return c.body(null, 204) })
+
+  let described: object | undefined
+  api.get('/openapi.json', c => c.json(described ??= openapi(o.version, { title: 'Audre hosted API', description: 'The same library API as the free app, for an account on this service. May change until version 1.0.', server: `${o.origin}/api/v1`, key: 'An access key from Settings', routes: { ...Object.fromEntries(Object.entries(ROUTES).filter(([k]) => PUBLIC.has(k) && k !== 'POST /session' && k !== 'DELETE /session')), ...HOOKS } })))
 
   api.use(async (c, next) => { const t = token(c), a = await accounts.who(t); if (!a) throw new CloudError(401, 'sign_in', 'Sign in to open your library.'); c.set('account', a); c.set('token', t!); await next() })
   const me = (c: Context<Env>) => c.get('account').id, bytes = async (c: Context<Env>) => (await o.limits(c.get('account'))).storageGigabytes * 1e9
@@ -193,6 +206,42 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     return c.body(encodeWav(out, sampleRate, words) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(cached) })
   })
 
+  // A proxy in front may give up on an answer that has not begun after 100 seconds, and a WAV file begins only when it is finished.
+  const LONGEST_WAV = 1000
+  api.post('/audio/speech', json, async c => {
+    const b = await body(c, NewSpeech), account = me(c), format = b.response_format, voice = hosted({ provider: PROVIDER, voice: b.voice ?? (await store.settings(account)).voice, rate: b.speed }), signal = c.req.raw.signal
+    if (format === 'wav' && b.input.length > LONGEST_WAV) throw new CloudError(422, 'too_long', `A WAV file can hold up to ${LONGEST_WAV.toLocaleString('en-US')} characters here. Ask for another format, or send less at a time.`)
+    await accounts.limit(`say ${account}`, 300, 900)
+    let folder = ''; const { id } = await jobs.add(account, 'say', { voice }, { before: async id => { folder = sayFolder(account, id); await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 hour')", [folder]); await store.objects.put(`${folder}text`, new TextEncoder().encode(b.input)) } })
+    let ended = false; const end = async () => { if (ended) return; ended = true; await jobs.cancel(account, id); await store.db.pool.query('UPDATE deletions SET created_at = now() WHERE prefix = $1', [folder]) }
+    const parts = async function* () {
+      try {
+        for (let i = 0; ; i++) {
+          const j = await jobs.wait(account, id, { seconds: 90, signal, ready: j => j.done > i }); if (j.done <= i) return
+          const wav = await store.objects.get(`${folder}${i}`); if (!wav) throw new CloudError(503, 'busy', 'Something went wrong. Try again.'); yield decodeWav(wav).samples
+        }
+      } finally { await end() }
+    }
+    const sound = await soundStream(parts(), 24000, format, () => void end().catch(() => {}))
+    return c.body(sound as ReadableStream<Uint8Array>, 200, { 'Content-Type': SOUND_TYPES[format] })
+  })
+  api.get('/search', async c => {
+    const { q } = SearchQuery.parse(c.req.query()), results: { documentId: string; title: string; sentence: number; text: string }[] = [], until = Date.now() + 8000; let more = false
+    await accounts.limit(`search ${me(c)}`, 60, 60)
+    for (const d of await store.list(me(c))) {
+      if (results.length >= 100 || Date.now() > until || c.req.raw.signal.aborted) { more = true; break }
+      const here = findIn(await store.content(me(c), d.id), q, 11); if (here.length > 10) more = true
+      results.push(...here.slice(0, 10).map(f => ({ documentId: d.id, title: d.title, ...f })))
+    }
+    return c.json({ results, more })
+  })
+
+  const hooks = () => { if (!o.hooks) throw new CloudError(501, 'unavailable', 'This server cannot send messages to yours.'); return o.hooks }, hook = async (c: Context<Env>) => { const id = c.req.param('id')!; if (!await hooks().has(me(c), id)) throw new CloudError(404, 'not_found', 'That address was not found.'); return id }
+  api.get('/hooks', async c => c.json(await hooks().list(me(c))))
+  api.post('/hooks', json, async c => { const { url } = await body(c, NewHook); return c.json(await hooks().add(me(c), url), 201) })
+  api.post('/hooks/:id/test', async c => { const id = await hook(c); await accounts.limit(`hook ${me(c)}`, 20, 900); await jobs.add(me(c), 'notify', { hook: id, event: 'test', data: {} }); return c.body(null, 202) })
+  api.delete('/hooks/:id', async c => { await hooks().remove(me(c), await hook(c)); return c.body(null, 204) })
+
   const shown = (j: Job) => ({ id: j.id, documentId: j.documentId, status: j.status, done: j.done, total: j.total, file: j.result?.file ?? null, error: j.error?.message ?? null, createdAt: j.createdAt, ...j.input })
   const exported = async (c: Context<Env>): Promise<Job> => { const j = await jobs.get(me(c), c.req.param('id')!); if (j?.kind !== 'export') throw new CloudError(404, 'not_found', 'That export was not found.'); return j }
   api.get('/exports', async c => c.json((await jobs.list(me(c), 'export')).map(shown)))
@@ -207,6 +256,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
 
   api.get('/backup', async c => { const only = c.req.query('book'), book = only ? (await store.get(me(c), only)).id : undefined, job = await jobs.add(me(c), 'backup', book ? { book } : {}, { same: `backup ${book ?? ''}`, before: async id => { await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING", [`a/${me(c)}/in/${id}`]) } }); await jobs.wait(me(c), job.id, { seconds: 600, signal: c.req.raw.signal }); return download(c, `a/${me(c)}/in/${job.id}`, `audre-backup-${new Date().toISOString().slice(0, 10)}.zip`) })
   api.post('/restore', big, async c => c.json((await jobs.wait(me(c), (await withFile(c, 'restore', {}, new Uint8Array(await c.req.arrayBuffer()))).id, { seconds: 600 })).result))
+  const PUBLIC = new Set(api.routes.filter(r => r.method !== 'ALL').map(r => `${r.method} ${r.path}`))
   api.all('*', () => { throw new CloudError(404, 'not_found', 'There is nothing at this address.') })
   app.route('/api/v1', api)
 

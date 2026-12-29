@@ -1,7 +1,7 @@
 ---
 title: What works today
 heading: What works today
-description: Audre is version 0.1.0. This list separates what has been tested from what has not. Last checked on December 28, 2026.
+description: Audre is version 0.1.0. This list separates what has been tested from what has not. Last checked on December 29, 2026.
 group: resources
 ---
 ## Tested and working
@@ -13,6 +13,11 @@ group: resources
 | Reading with no internet | Tests on a Mac with outgoing traffic blocked |
 | Marking each word as it is spoken | Tests with the real voice in a browser. A separate speech recognizer agreed within 0.03 seconds for a typical word, and 0.2 at worst, on a 43-word passage. Needs Safari 17.2, Chrome 105, Firefox 140 or newer |
 | Reading scanned PDFs, in English | Tests with made-up scans, and four pages of real ones from 1860 to 1915. Mostly right, with some wrong words. Handwriting is not supported |
+| Saving books in a browser and playing them offline | Browser tests with the real voice and the network switched off, in Chromium on a computer. Not tried on many real phones |
+| A PDF's printed pages beside the text | Browser tests |
+| Up next, and saving notes, text and sentence times | Browser tests |
+| Searching the text of every book | Automatic and browser tests |
+| Speech for any text through the API | Automatic tests, for six sound formats |
 | Audiobook export | All of *Alice’s Adventures in Wonderland*: 2 hours 13 minutes, with 12 chapter marks and no long silences |
 | Nothing skipped or repeated | Five minutes written down by a separate program and compared |
 | The Mac app | Tested on Apple silicon, unsigned |
@@ -34,12 +39,11 @@ group: resources
 
 - Ready-made downloads for Windows and Linux. The apps build and pass their tests
 - A signed Mac download
-- Phone apps
-- The cloud service. It is built and tested, but not open to anyone
-- Reading scanned pages in the cloud service. The app does it
+- Phone apps for the App Store and Google Play
+- A cloud service anyone can join. It is running, by invitation only
 - Languages other than English
 - A large catalog of books. The app offers eight classics
 
 ## Service status
 
-Audre runs on your computer, so there is no service of ours that could be down. Downloading the voice depends on Hugging Face, which has [its own status page](https://status.huggingface.co).
+The app runs on your computer, so there is no service of ours that could stop it. Downloading the voice depends on Hugging Face, which has [its own status page](https://status.huggingface.co).

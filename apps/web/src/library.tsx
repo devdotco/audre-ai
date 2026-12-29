@@ -5,6 +5,7 @@ import { api, ApiError, message, request, type AudreDocument, type DocumentSumma
 import type { SharedIn } from './main.tsx'
 import { setQueue as lineUp, UpNext } from './more.tsx'
 import { snapshot, subscribe, unkeep } from './offline.ts'
+import { Passages } from './passages.tsx'
 import { CHARACTERS_PER_SECOND } from './player.ts'
 import { Dialog, duration, Icon, Mark, megabytes } from './ui.tsx'
 
@@ -76,7 +77,7 @@ export function LibraryView({ status, settings, refresh, given, onGiven }: Share
               {b.hasCover ? <img className="cover" src={`/api/v1/documents/${b.id}/cover?v=${b.revision.slice(0, 6)}`} alt="" loading="lazy" /> : <div className={`cover drawn tone${hue(b.id)}`} aria-hidden="true"><span>{b.title}</span><small>{b.author}</small></div>}
               <div className="about"><h2>{b.title}</h2>{b.author && <p>{b.author}</p>}<p className="muted">{kept[b.id] && <span className="badge">{kept[b.id]!.done >= kept[b.id]!.total ? 'On this device' : 'Partly on this device'}</span>} {read >= 1 ? 'Finished' : read > 0 ? `${Math.max(1, Math.round(read * 100))}% · about ${duration(left)} left` : `About ${duration(left)}`}</p>{read > 0 && read < 1 && <div className="bar" aria-hidden="true"><i style={{ width: `${read * 100}%` }} /></div>}</div>
             </a><button className="icon more" aria-label={`Edit ${b.title}`} onClick={() => setEditing(b)}><Icon name="more" /></button></li>
-          })}</ul> : <p className="muted">Nothing matches that search.</p>}</>}
+          })}</ul> : <p className="muted">No title, author or tag matches that search.</p>}{query.trim().length > 1 && <Passages words={query.trim()} />}</>}
     </main>
     {next && <UpNext settings={settings} refresh={refresh} onClose={() => setNext(false)} />}
     {adding && <AddDialog hosted={hosted} given={given} onClose={() => { setAdding(false); onGiven?.() }} onFiles={f => void add(f)} />}

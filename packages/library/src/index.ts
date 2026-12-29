@@ -231,7 +231,8 @@ export class Library {
     const path = this.audioPath(key)
     if (!existsSync(path)) { this.#run('DELETE FROM audio WHERE key = ?', key); return undefined }
     this.#run('UPDATE audio SET used_at = ? WHERE key = ?', Date.now(), key)
-    this.#run('INSERT OR IGNORE INTO audio_use VALUES (?,?)', key, documentId)
+    // Voice samples and speech for loose text belong to no book.
+    this.#run('INSERT OR IGNORE INTO audio_use SELECT ?, id FROM documents WHERE id = ?', key, documentId)
     return { path, durationMs: Number(row['duration_ms']) }
   }
   saveAudio(key: string, documentId: string, wav: Uint8Array, durationMs: number): string {

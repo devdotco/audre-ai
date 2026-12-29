@@ -25,7 +25,7 @@ Set by the owner on 2026-12-28: articles from the content system, full legal pag
 - [x] Billing runs beside the hosted service in `infra/cloud`
 - [x] Create the plans in the live Stripe account
 - [x] Pricing page that follows Stripe. When the service is up, set `AUDRE_CLOUD_URL` for the website
-- [ ] Try it all with real Stripe: buy, change, fail, cancel
+- [ ] Try it all with real Stripe: buy, change, fail, cancel. Checkout was opened on 2026-12-29 for the owner's test. Close it afterwards
 - [ ] Decide on sales tax
 
 ## 4. Remaining features
@@ -37,14 +37,18 @@ In this order. Each is described as available only once it is tested.
 - [x] OPDS catalogs, versions 1 and 2
 - [x] An admin page for the hosted service
 - [x] Marking each word as it is spoken, at the voice's own times. Not in the website's demo, whose recordings have no times
-- [x] Reading scanned pages, in English, in the app and command line. Not in the hosted service, where it would need its own limits
+- [x] Reading scanned pages, in English, in the app, the command line and, with a monthly limit, the hosted service
+- [x] Saving books on a phone or tablet for offline listening, a home screen icon and the Share menu
+- [x] Printed PDF pages, Up next, search in every book, and notes and text as files
+- [x] Speech for any text in the OpenAI shape, and signed messages to a person's own server
+- [ ] Passkeys, and online voices with a person's own key, on the hosted service
 - [ ] More languages, after a listener who speaks each one has judged it
 - [ ] Signed installers for Mac and Windows
 - [ ] Phone apps. First settle eSpeak NG, see `docs/LICENSE-AUDIT.md`
 
 ## 5. Open the hosted service
 
-1. Choose a server and an address, run `audre bench` there, and put the result in `docs/COST-MODEL.md`
+1. Done: a server and app.audre.ai, by invitation only
 2. Try a private R2 or S3 bucket for real
 3. Keep backups 30 days, as the privacy policy says, and test a restore
 4. A security review by someone else
@@ -61,10 +65,10 @@ In this order. Each is described as available only once it is tested.
 | What | Why |
 |---|---|
 | Listen to a chapter in Heart and in Audre, and to a whole book | No person has judged the voice |
-| Customer portal write on the Stripe key, then an OK for a real charge | The plans exist in Stripe, but nobody has bought one |
+| Buy a plan with a real card, then cancel and refund it | Checkout is open for this, but nobody has bought one |
 | An address someone reads | The contact page, terms and privacy policy all point to it |
 | Counsel's review | Privacy, terms, copyright, `docs/CATALOG.md` and the AGPL choice |
-| A server and a private bucket | The hosted service has nowhere to run |
+| A private bucket | Files are on the server's own disk |
 | Apple and Windows signing certificates | Installers |
 | Whether the iPhone matters enough to replace eSpeak NG | Its license is a likely App Store obstacle |
 

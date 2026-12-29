@@ -53,3 +53,11 @@ test('a page shared from another app is ready to add, once', async ({ page }) =>
   await page.reload(); await expect(page.getByRole('heading', { name: 'What would you like to hear?' })).toBeVisible(); await expect(page.getByLabel('Web address')).toHaveCount(0)
   const m = await (await page.request.get('/app.webmanifest')).json() as { icons: { src: string }[] }; for (const i of m.icons) expect((await page.request.get(i.src)).headers()['content-type']).toMatch(/^image\//)
 })
+
+test('words are found inside every book, and a server can be told about audiobooks', async ({ page }) => {
+  await join_(page, 14, 'dev@example.com'); await addText(page, 'Boats', 'The boats left. Nine came home. The harbor slept.'); await addText(page, 'Lamp', 'The lamp was lit.'); await page.goto('/#/')
+  await page.getByLabel('Search the library').fill('came home'); await page.getByRole('button', { name: /inside every book/ }).click(); await expect(page.getByText('1 passage')).toBeVisible(); expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  await page.getByRole('link', { name: /Nine came home/ }).click(); await expect(page.locator('.current')).toHaveText('Nine came home.')
+  await page.goto('/#/settings'); await page.getByRole('textbox', { name: 'Web address' }).fill('https://example.com/audre'); await page.keyboard.press('Enter'); await expect(page.getByLabel('Signing secret')).toHaveValue(/^whsec_/); await expect(page.getByText('Nothing sent yet')).toBeVisible(); expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  await page.screenshot({ path: 'test-results/hosted-developers.png', fullPage: true }); await page.getByRole('button', { name: 'Remove https://example.com/audre' }).click(); await expect(page.getByText('Nothing sent yet')).toHaveCount(0)
+})

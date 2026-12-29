@@ -6,14 +6,15 @@ import { join } from 'node:path'
 import { listSentences, NORMALIZER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl } from '@audre/ingest'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
-import { buildAudiobook, combine, SAMPLE, spokenText, tidy, trim, type Take } from '@audre/narration'
+import { buildAudiobook, combine, pauseAfter, SAMPLE, spokenText, textDocument, tidy, trim, type Take } from '@audre/narration'
 import { cacheKey, decodeWav, encodeWav, SpeechError, type SpeechProvider } from '@audre/tts-contract'
 import { CloudError, noRoom } from './accounts.ts'
+import { NotTaken, type Hooks } from './hooks.ts'
 import type { Job, Jobs, Kind } from './jobs.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 
 export interface Limits { hours: number; storageGigabytes: number }
-export interface WorkerOptions { store: Store; jobs: Jobs; ledger: Ledger; engine: SpeechProvider; limits: (account: string) => Promise<Limits>; /** How often to clean up, in milliseconds. */ sweepEvery?: number; /** Scanned pages each account may have read in a month. */ scanPages?: number }
+export interface WorkerOptions { store: Store; jobs: Jobs; ledger: Ledger; engine: SpeechProvider; hooks?: Hooks | undefined; limits: (account: string) => Promise<Limits>; /** How often to clean up, in milliseconds. */ sweepEvery?: number; /** Scanned pages each account may have read in a month. */ scanPages?: number }
 export interface HostedVoice { voice: string; rate: number }
 const PER_SECOND = 15.9, SCAN_PAGES = 600
 
@@ -30,7 +31,7 @@ export class Worker {
   constructor(options: WorkerOptions) { this.#o = options }
 
   /** Each lane takes its own kinds, so a long audiobook never holds up a listener or an import. */
-  start(): void { for (const kinds of [['speech'], ['import', 'backup', 'restore'], ['export'], ['scan']] as Kind[][]) this.#lane(kinds); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep() }) }
+  start(): void { for (const kinds of [['speech'], ['say'], ['import', 'backup', 'restore'], ['export'], ['scan'], ['notify']] as Kind[][]) this.#lane(kinds); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep() }) }
   #lane(kinds: Kind[], chore?: () => Promise<void>): void {
     const run = async () => {
       while (!this.#closed) {
@@ -60,7 +61,7 @@ export class Worker {
       if (stop.signal.aborted) { if (this.#closed) await jobs.giveBack(job); return }
       const known = e instanceof CloudError ? e : e instanceof ImportError ? new CloudError(422, e.scan ? 'scanned' : 'import_failed', e.message) : e instanceof SpeechError && ['invalid_input', 'unknown_voice'].includes(e.code) ? new CloudError(422, e.code, e.message) : e
       // Only where it happened. The message could contain someone's text.
-      if (!(known instanceof CloudError)) console.error(`[audre] ${job.kind} ${job.id} failed: ${(e as Error).stack?.split('\n').slice(1, 4).join(' ')}`)
+      if (!(known instanceof CloudError || known instanceof NotTaken)) console.error(`[audre] ${job.kind} ${job.id} failed: ${(e as Error).stack?.split('\n').slice(1, 4).join(' ')}`)
       await jobs.fail(job, known)
     } finally { clearInterval(beat); this.#active.delete(stop) }
   }
@@ -77,6 +78,26 @@ export class Worker {
         if (!ref) throw new CloudError(404, 'not_found', 'That sentence was not found.')
         await this.#speak(account, job.documentId!, document, ref, voice, true, signal); return { result: null }
       }
+      case 'say': {
+        // The text is in a file of its own, never in the job, and is deleted with the sound.
+        const { voice } = job.input as { voice: HostedVoice }, { ledger } = this.#o, folder = sayFolder(account, job.id), text = await store.objects.get(`${folder}text`); if (!text) throw new CloudError(422, 'nothing', 'The text did not arrive. Try again.')
+        const document = textDocument(text.toString('utf8')), settings = await store.settings(account), parts = listSentences(document).flatMap(ref => { const said = spokenText(ref, document.language, settings); return said === null ? [] : [{ ref, said }] }), key = `say ${job.id}`, characters = parts.reduce((n, p) => n + p.said.length, 0); let ms = 0
+        if (!parts.length) throw new CloudError(422, 'nothing_to_say', 'There is nothing to say in that text.')
+        await ledger.hold(account, key, Math.ceil(characters / PER_SECOND / voice.rate * 1000), characters, (await limits(account)).hours * 3_600_000)
+        try {
+          for (const [i, { ref, said }] of parts.entries()) {
+            const { samples, sampleRate } = await this.#make(said, document.language, voice, false, signal), out = new Float32Array(samples.length + (i < parts.length - 1 ? Math.round(pauseAfter(ref) * sampleRate) : 0)); out.set(samples)
+            await store.objects.put(`${folder}${i}`, encodeWav(out, sampleRate), 'audio/wav'); ms += samples.length / sampleRate * 1000
+            if (!await jobs.progress(job, i + 1, parts.length)) throw new CloudError(409, 'cancelled', 'That was cancelled.')
+          }
+          await ledger.use(account, key, Math.round(ms), characters); return { result: { parts: parts.length } }
+        } catch (e) {
+          // Someone who stops half way has used what was made. A fault of ours costs nothing.
+          const left = ms > 0 && ((signal.aborted && !this.#closed) || (e instanceof CloudError && e.code === 'cancelled'))
+          await (left ? ledger.use(account, key, Math.round(ms), characters) : ledger.release(account, key)).catch(() => {}); throw e
+        }
+      }
+      case 'notify': await this.#o.hooks?.deliver(job); return { result: null }
       case 'import': {
         const { name, url, title, format } = job.input as { name: string; url?: string; title?: string; format?: 'text' }, incoming = `a/${account}/in/${job.id}`
         const page = url ? await importUrl(url, { maxBytes: 100e6, timeoutMs: 60_000 }) : undefined, file = page?.file ?? await store.objects.get(incoming)
@@ -156,11 +177,14 @@ export class Worker {
     const key = speechKey(account, engine.engineVersion(), text, document.language, voice), made = await store.speech(account, id, key); if (made) return decodeWav(made)
     await ledger.hold(account, key, Math.ceil(text.length / PER_SECOND / voice.rate * 1000), text.length, (await limits(account)).hours * 3_600_000)
     try {
-      const takes: Take[] = []; let sampleRate = 0
-      for (const part of splitLong(text, engine.info.maxInputCharacters)) { const r = await this.#turn(now, () => { signal.throwIfAborted(); return engine.synthesize({ text: part, voice: voice.voice, locale: document.language, rate: voice.rate, signal }) }); sampleRate = r.sampleRate; takes.push(trim(part, r.samples, sampleRate, r.words)) }
-      const { samples, words } = combine(text, takes, sampleRate), wav = encodeWav(samples, sampleRate, words); await store.saveSpeech(account, id, key, wav); await ledger.use(account, key, Math.round(samples.length / sampleRate * 1000), text.length)
+      const { samples, words, sampleRate } = await this.#make(text, document.language, voice, now, signal), wav = encodeWav(samples, sampleRate, words); await store.saveSpeech(account, id, key, wav); await ledger.use(account, key, Math.round(samples.length / sampleRate * 1000), text.length)
       return { samples: decodeWav(wav).samples, sampleRate }
     } catch (e) { await ledger.release(account, key).catch(() => {}); throw e }
+  }
+  async #make(text: string, locale: string, voice: HostedVoice, now: boolean, signal: AbortSignal) {
+    const { engine } = this.#o, takes: Take[] = []; let sampleRate = 0
+    for (const part of splitLong(text, engine.info.maxInputCharacters)) { const r = await this.#turn(now, () => { signal.throwIfAborted(); return engine.synthesize({ text: part, voice: voice.voice, locale, rate: voice.rate, signal }) }); sampleRate = r.sampleRate; takes.push(trim(part, r.samples, sampleRate, r.words)) }
+    return { ...combine(text, takes, sampleRate), sampleRate }
   }
   async #turn<T>(now: boolean, work: () => Promise<T>): Promise<T> {
     if (this.#busy) await new Promise<void>(go => { this.#line.push({ now, go }) })
@@ -168,4 +192,5 @@ export class Worker {
     try { return await work() } finally { const at = this.#line.findIndex(l => l.now), next = this.#line.splice(Math.max(at, 0), 1)[0]; if (next) next.go(); else this.#busy = false }
   }
 }
+export const sayFolder = (account: string, job: string) => `a/${account}/say/${job}/`
 export const exportFolder = (store: Store, job: Pick<Job, 'accountId' | 'documentId' | 'id'>) => `${store.folder(job.accountId, job.documentId!)}export/${job.id}/`

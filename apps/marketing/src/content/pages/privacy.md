@@ -48,6 +48,8 @@ This section applies only if you create an account.
 | Sign-ins: when, when last used, and the name you give an access key | Your use | To show you where you are signed in, and to let you end it |
 | Books and documents you add, with their titles, authors and pictures | You | To show them to you and read them aloud |
 | Your place, bookmarks, highlights, notes, tags, folders and settings | You | To keep them for you |
+| Text you send only to have it read, through the API | You | To make the speech. The text and the sound are deleted within about an hour |
+| Web addresses you ask us to notify about audiobooks | You | To send those messages |
 | Audio made from your books | Made by the service | To play it, and to avoid making it twice |
 | Minutes and characters of speech made, and storage used | Your use | To apply your plan's limits |
 | A list of changes our staff make to accounts, such as limits, locks and password links | Our staff | To check who did what. Your address leaves the list when you delete your account |
@@ -55,6 +57,8 @@ This section applies only if you create an account.
 | Counts of sign-in attempts, stored under a scrambled form of the address they came from | Your use | To stop password guessing |
 
 We never see or store your full card number. You give it to Stripe directly.
+
+If you save a book for offline listening, your browser keeps a copy on that device. Signing out there removes it.
 
 ### What we do not do
 

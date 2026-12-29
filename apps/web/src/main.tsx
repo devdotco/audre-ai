@@ -40,6 +40,6 @@ function App() {
   if (locked) return <SignIn onDone={() => { setLocked(false); void refresh() }} />
   if (!status || !settings) return <main className="signin" aria-busy={!error}><Mark />{error && <><p role="alert">{error}</p><button className="primary" onClick={() => void refresh()}>Try again</button></>}</main>
   const shared = { status, settings, refresh }
-  return <>{!online && status.hosted && <p className="offline" role="status">You are offline. Books saved on this device still play.</p>}{at.page === 'book' && at.id ? <Reader key={at.id} id={at.id} start={at.then === 'play'} {...shared} /> : at.page === 'settings' ? <SettingsView {...shared} /> : at.page === 'admin' && status.hosted?.admin ? <AdminView /> : at.page === 'feeds' ? <Feeds {...shared} /> : <LibraryView {...shared} given={sharedIn} onGiven={() => setSharedIn(undefined)} />}</>
+  return <>{!online && status.hosted && <p className="offline" role="status">You are offline. Books saved on this device still play.</p>}{at.page === 'book' && at.id ? <Reader key={at.id} id={at.id} start={at.then === 'play'} to={/^\d+$/.test(at.then) ? Number(at.then) : undefined} {...shared} /> : at.page === 'settings' ? <SettingsView {...shared} /> : at.page === 'admin' && status.hosted?.admin ? <AdminView /> : at.page === 'feeds' ? <Feeds {...shared} /> : <LibraryView {...shared} given={sharedIn} onGiven={() => setSharedIn(undefined)} />}</>
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

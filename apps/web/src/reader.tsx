@@ -18,14 +18,14 @@ export const applyTheme = (theme: Look['theme']) => { if (theme === 'auto') dele
 applyTheme(readLook().theme)
 const RATES = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
-export function Reader({ id, start = false, ...shared }: Shared & { id: string; /** Begin by itself, because the book before it ended. */ start?: boolean }) {
+export function Reader({ id, start = false, to, ...shared }: Shared & { id: string; /** Open at this sentence, because a search found it. */ to?: number | undefined; /** Begin by itself, because the book before it ended. */ start?: boolean }) {
   const [book, setBook] = useState<{ summary: DocumentSummary; document: AudreDocument; annotations: Annotation[] }>(), [error, setError] = useState('')
   useEffect(() => { let live = true; api.get<NonNullable<typeof book>>(`/documents/${id}`).then(b => { if (live) setBook(b) }, e => { if (live) setError(message(e)) }); return () => { live = false } }, [id])
   if (error) return <main className="signin"><p role="alert">{error}</p><a href="#/">Back to the library</a></main>
-  return book ? <OpenBook {...book} start={start} {...shared} /> : <main className="signin" aria-busy="true"><p className="muted">Opening…</p></main>
+  return book ? <OpenBook {...book} start={start} to={to} {...shared} /> : <main className="signin" aria-busy="true"><p className="muted">Opening…</p></main>
 }
 
-function OpenBook({ summary, document: doc, annotations: saved, start, status, settings, refresh }: Shared & { summary: DocumentSummary; document: AudreDocument; annotations: Annotation[]; start: boolean }) {
+function OpenBook({ summary, document: doc, annotations: saved, start, to, status, settings, refresh }: Shared & { to: number | undefined; summary: DocumentSummary; document: AudreDocument; annotations: Annotation[]; start: boolean }) {
   const flat = useMemo(() => { const out: Flat[] = []; let before = 0; for (const s of doc.sections) for (const block of s.blocks) for (const r of block.sentences) { const text = block.text.slice(r.start, r.end); out.push({ section: s.id, block, text, before }); before += text.length } return out }, [doc])
   const starts = useMemo(() => doc.sections.map(s => s.blocks.flatMap(b => b.sentences)[0]?.id ?? 0), [doc])
   const voice = useRef(settings); voice.current = settings
@@ -35,8 +35,8 @@ function OpenBook({ summary, document: doc, annotations: saved, start, status, s
       count: flat.length, characters: n => flat[n]!.text.length, sectionEnd: n => (starts.find(s => s > n) ?? flat.length) - 1,
       url: n => { const { provider, voice: v, generationRate } = voice.current; return `/api/v1/documents/${summary.id}/sentences/${n}/audio?${new URLSearchParams({ provider, voice: v, rate: String(generationRate) })}` },
     }, pendingPlace(summary.id) ?? summary.position, Number(localStorage.getItem('audre.rate')) || 1)
-    setPlayer(p); if (start) { history.replaceState(null, '', `#/book/${summary.id}`); void p.play(p.state.sentence >= flat.length - 1 ? 0 : undefined) } return () => p.destroy()
-  }, [flat, starts, summary.id, summary.position, start])
+    setPlayer(p); if (start) { history.replaceState(null, '', `#/book/${summary.id}`); void p.play(p.state.sentence >= flat.length - 1 ? 0 : undefined) } if (to !== undefined) { history.replaceState(null, '', `#/book/${summary.id}`); if (to < flat.length) p.goTo(to) } return () => p.destroy()
+  }, [flat, starts, summary.id, summary.position, start, to])
   return player ? <BookView {...{ player, summary, doc, flat, starts, saved, status, settings, refresh }} /> : null
 }
 

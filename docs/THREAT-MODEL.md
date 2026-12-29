@@ -41,6 +41,9 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Syncing more than a person agreed to | Off at first. Places-only mode compares on the computer and sends nothing about other books | Yes |
 | A stolen access key | HTTPS only, kept with the API keys, never shown again. It can be ended in the account | Yes |
 | An admin account in the wrong hands | Made only from the command line. Two-step sign-in and a browser are required. It cannot open books, change other admins or, with email set up, see password links. Every action is listed | Yes |
+| Private books left in a shared browser | The service worker stores only books a person chose to keep. Signing out, or another account signing in, removes them | Yes |
+| Using messages to reach the private network | Https only. The address is resolved, checked and used for the connection. Redirects are not followed and answers are not read | Yes |
+| Forged or repeated messages | Signed with a secret for each address, sealed in the database. The time and number are signed too | Yes |
 | Files left after deletion | Deletion list, written with the row changes | Yes |
 
 ## Known gaps

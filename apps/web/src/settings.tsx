@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useRef, useState } from 'react'
 import { AccountSection, SyncSection, type Session } from './account.tsx'
+import { Developers } from './developers.tsx'
 import { api, message, request, type Settings } from './api.ts'
 import { Header, ModelNotice, type Shared } from './library.tsx'
 import { forget, needsKeeping } from './offline.ts'
@@ -33,6 +34,7 @@ export function SettingsView({ status, settings, refresh }: Shared) {
         <label className="check"><input type="checkbox" name="consent" required />I understand that the text I listen to with these voices is sent to this service.</label><small className="muted">{status.keychain ? "The key is encrypted with this computer's own key store." : "The key is kept in a private file in Audre's data folder on this computer."}</small><p className="row"><button className="primary">Add service</button><button type="button" onClick={() => setService(false)}>Cancel</button></p></form> : <button onClick={() => setService(true)}>Connect a service</button>}</section>}
     {needsKeeping(hosted) && <section><h2>On your phone</h2><p>Open this address in your phone’s browser and add it to the home screen. Audre then opens like an app, keeps playing with the screen locked, and can be offered when you share a page.</p><p className="muted">iPhone: Share, then Add to Home Screen. Android: the browser menu, then Install app. To listen without a connection, open a book there and choose More, then Save to this device.</p></section>}
     {hosted ? <AccountSection /> : <SyncSection />}
+    <Developers hosted={hosted} />
     <section><h2>About</h2><p>Audre.ai - Free AI Audio Reader, version {status.version}. Copyright 2026 Nead, LLC. Free software under the GNU AGPL, version 3. <a href={status.source} target="_blank" rel="noreferrer">Source code</a></p><p>Audre claims no rights in your books, notes or audio. You are responsible for having permission to use what you import and share.</p><p className="muted">{hosted ? 'No tracking, and nothing you add is used to train models. The people who run this service could technically reach what is stored here. For full privacy, use Audre on your own computer.' : 'No account, no tracking. Audre connects to the internet only to download the voice, fetch a web address you enter, or use a service or account you connect.'}</p>{signedIn && !hosted && <button onClick={() => void api.delete('/session').then(forget).then(() => location.reload())}>Sign out</button>}</section>
   </main>{voices && <VoicePicker settings={settings} onClose={() => setVoices(false)} onPick={async (provider, voice) => act(api.patch('/settings', { provider, voice }))} />}</div>
 }

@@ -20,6 +20,8 @@ You can put Audre on a computer at home and reach it from other devices. The pag
 
 [[narrow:reader|The browser version in a narrow window. This is a web page, not a phone app.]]
 
+If you reach it over an encrypted connection, you can add Audre to the phone's home screen, and save books on the phone to play without a connection. [How that works](/mobile)
+
 Audre refuses to open itself to a network without a password of at least 12 characters. Anything beyond your home network also needs an encrypted connection. [The self-hosting guide](/self-hosted) covers both.
 
 ## What is different from the desktop app
@@ -35,6 +37,6 @@ The unit tests pass on Mac, Windows and Linux. The browser tests, which use the 
 
 ## A hosted version
 
-There is no version of Audre that runs on our servers. If there is one later, it will be a separate choice with its own terms, described on [the Cloud page](/cloud).
+A version that runs on our servers is being tested by invitation. It is not open yet. It will be a separate choice with its own terms, described on [the Cloud page](/cloud).
 
 [[get]]

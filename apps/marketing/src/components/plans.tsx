@@ -27,11 +27,11 @@ export function Compare({ offers }: { offers: Offer[] }) {
       ['Voices', '29, in English', ...same('The same 29')],
       ['Marks each word as it is spoken', Yes, ...same(Yes)],
       ['Your own key for an online voice', Yes, ...same(No)],
-      ['Works offline', Yes, ...same(No)],
+      ['Works offline', Yes, ...same('Books you save on a device')],
     ]],
     ['Books', [
       ['EPUB, PDF, Word, web pages, text', Yes, ...same(Yes)],
-      ['Scanned PDFs, printed in English', Yes, ...same('No, only in the app')],
+      ['Scanned PDFs, printed in English', 'No limit', ...same('600 pages a month')],
       ['RSS feeds and book catalogs', Yes, ...same(Yes)],
       ['Largest file', '250 MB', ...same('100 MB')],
       ['Space', 'Your own disk', ...each(o => `${o.storageGigabytes} GB`)],
@@ -43,6 +43,7 @@ export function Compare({ offers }: { offers: Offer[] }) {
       ['Sync with the app', 'With a server you run', ...same(Yes)],
       ['Notes, highlights, folders and tags', Yes, ...same(Yes)],
       ['Take everything with you', Yes, ...same('Yes, as a backup the app opens')],
+      ['API', 'On your computer', ...same('Yes, and messages to your server')],
       ['Account', 'None', ...same('Email and password, with optional two-step sign-in')],
     ]],
   ]

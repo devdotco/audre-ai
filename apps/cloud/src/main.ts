@@ -7,7 +7,7 @@ import { serve } from '@hono/node-server'
 import { KokoroProvider, ModelStore } from '@audre/kokoro'
 import { findFfmpeg } from '@audre/narration'
 import { SOURCE_URL, VERSION } from '@audre/server'
-import { Accounts, Admin, Allowances, createCloud, Database, FileStore, Jobs, Ledger, S3Store, Seal, smtp, Store, Worker } from './index.ts'
+import { Accounts, Admin, Allowances, createCloud, Database, FileStore, Hooks, Jobs, Ledger, S3Store, Seal, smtp, Store, Worker } from './index.ts'
 
 const HELP = `Audre hosted service
 
@@ -53,6 +53,7 @@ async function main(): Promise<void> {
     }
     const objects = env.AUDRE_S3_ENDPOINT ? new S3Store({ endpoint: env.AUDRE_S3_ENDPOINT, bucket: need('AUDRE_S3_BUCKET'), region: env.AUDRE_S3_REGION ?? 'auto', accessKeyId: need('AUDRE_S3_KEY'), secretAccessKey: need('AUDRE_S3_SECRET') }) : new FileStore(resolve(need('AUDRE_FILES_DIR')))
     const store = new Store(db, objects), jobs = new Jobs(db), ledger = new Ledger(db), allowances = new Allowances(db, env.AUDRE_BILLING_URL ? { url: env.AUDRE_BILLING_URL, token: need('AUDRE_BILLING_TOKEN') } : undefined)
+    const hooks = env.AUDRE_SECRET ? new Hooks(db, new Seal(env.AUDRE_SECRET)) : undefined
     const models = new ModelStore(resolve(env.AUDRE_MODEL_DIR ?? join(env.AUDRE_FILES_DIR ?? '.', 'model'))), 
       // The app leaves a core for its reader. A server's worker has nobody in front of it, and on two cores that would halve its speed.
       engine = new KokoroProvider(models, { threads: Number(env.AUDRE_THREADS) || Math.min(4, availableParallelism()) })
@@ -61,13 +62,13 @@ async function main(): Promise<void> {
       if (!(await engine.health()).ready) { console.log('Downloading the voice…'); await models.install('standard') }
       if (!findFfmpeg()) throw new Error('Install FFmpeg. Audiobooks need it.')
       if (env.AUDRE_WORK_DIR) { const dir = resolve(env.AUDRE_WORK_DIR); for (const left of readdirSync(dir)) if (left.startsWith('audre-')) rmSync(join(dir, left), { recursive: true, force: true }); env.TMPDIR = dir }
-      const worker = new Worker({ store, jobs, ledger, engine, limits: allowances.of, ...(env.AUDRE_SCAN_PAGES ? { scanPages: Number(env.AUDRE_SCAN_PAGES) } : {}) }); worker.start(); console.log('Audre worker is ready.')
+      const worker = new Worker({ store, jobs, ledger, engine, hooks, limits: allowances.of, ...(env.AUDRE_SCAN_PAGES ? { scanPages: Number(env.AUDRE_SCAN_PAGES) } : {}) }); worker.start(); console.log('Audre worker is ready.')
       stop = async () => { await worker.close(); await engine.unload() }
     } else {
       const address = origin(); if (!address.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(address)) throw new Error('AUDRE_ORIGIN must start with https://, because people send their passwords to it.')
       const mail = env.AUDRE_SMTP_URL ? smtp(env.AUDRE_SMTP_URL, need('AUDRE_MAIL_FROM')) : undefined, legal = env.AUDRE_TERMS_VERSION ? { terms: need('AUDRE_TERMS_URL'), privacy: need('AUDRE_PRIVACY_URL'), version: env.AUDRE_TERMS_VERSION } : undefined
       const amount = (name: string) => { const n = Number(env[name] || 0); if (!(n >= 0)) throw new Error(`${name} needs a number.`); return n }
-      const app = createCloud({ mail, legal, billing: allowances, signUp: env.AUDRE_SIGNUP === '1' ? { hours: amount('AUDRE_SIGNUP_HOURS'), storageGigabytes: amount('AUDRE_SIGNUP_GB') } : undefined, accounts, store, jobs, ledger, limits: a => allowances.of(a.id), paying: allowances.paying, engine: engine.engineVersion(), origin: address, version: VERSION, source: SOURCE_URL, trustProxy: env.AUDRE_TRUST_PROXY === '1', webDir: resolve(env.AUDRE_WEB_DIR ?? join(import.meta.dirname, '../../web/dist')) })
+      const app = createCloud({ hooks, mail, legal, billing: allowances, signUp: env.AUDRE_SIGNUP === '1' ? { hours: amount('AUDRE_SIGNUP_HOURS'), storageGigabytes: amount('AUDRE_SIGNUP_GB') } : undefined, accounts, store, jobs, ledger, limits: a => allowances.of(a.id), paying: allowances.paying, engine: engine.engineVersion(), origin: address, version: VERSION, source: SOURCE_URL, trustProxy: env.AUDRE_TRUST_PROXY === '1', webDir: resolve(env.AUDRE_WEB_DIR ?? join(import.meta.dirname, '../../web/dist')) })
       const server = serve({ fetch: app.fetch, hostname: env.AUDRE_HOST ?? '127.0.0.1', port: Number(env.AUDRE_PORT ?? 4748) }, i => console.log(`Audre is ready on port ${i.port}`))
       const tell = mail && allowances.sells ? setInterval(() => void allowances.deliver(mail, address).catch((e: Error) => console.error(`[audre] payment messages wait: ${e.name}`)), Number(env.AUDRE_NOTICE_SECONDS || 60) * 1000) : undefined
       stop = async () => { clearInterval(tell); server.close(); if ('closeIdleConnections' in server) server.closeIdleConnections(); await new Promise(r => setTimeout(r, 1000)); if ('closeAllConnections' in server) server.closeAllConnections() }

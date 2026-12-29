@@ -59,6 +59,11 @@ const MIGRATIONS = [`
   CREATE TABLE scan_pages (account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, month text NOT NULL, job uuid NOT NULL, pages integer NOT NULL CHECK (pages >= 0), PRIMARY KEY (account_id, month, job));
   ALTER TABLE scan_pages ENABLE ROW LEVEL SECURITY; ALTER TABLE scan_pages FORCE ROW LEVEL SECURITY;
   CREATE POLICY own ON scan_pages USING (account_id = nullif(current_setting('audre.account', true), '')::uuid);
+`, `
+  ALTER TABLE jobs DROP CONSTRAINT jobs_kind_check, ADD CONSTRAINT jobs_kind_check CHECK (kind IN ('speech','say','import','scan','export','backup','restore','notify'));
+  CREATE TABLE hooks (account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, id uuid NOT NULL, url text NOT NULL, secret text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), last_status integer, last_at timestamptz, PRIMARY KEY (account_id, id));
+  ALTER TABLE hooks ENABLE ROW LEVEL SECURITY; ALTER TABLE hooks FORCE ROW LEVEL SECURITY;
+  CREATE POLICY own ON hooks USING (account_id = nullif(current_setting('audre.account', true), '')::uuid);
 `]
 
 export type Query = pg.PoolClient

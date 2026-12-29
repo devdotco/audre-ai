@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-/** A small client for Audre's local API. It has no dependencies and works in Node.js, Deno and Bun. */
+/** A small client for Audre's API, on your own computer or, with an access key as the password, on the hosted service. It has no dependencies and works in Node.js, Deno and Bun. */
 export interface Book { id: string; title: string; author: string; language: string; sentenceCount: number; characterCount: number; position: number; tags: string[]; folder: string; createdAt: string; openedAt: string | null }
 export interface Note { id: string; documentId: string; kind: 'bookmark' | 'highlight'; sentence: number; endSentence: number; note: string; createdAt: string }
 export interface Block { id: number; kind: string; text: string; sentences: { id: number; start: number; end: number }[] }
@@ -45,6 +45,10 @@ export class Audre {
     const r = await this.#request('GET', `/documents/${encodeURIComponent(id)}/sentences/${sentence}/audio?${new URLSearchParams(Object.entries(Audre.#query(voice)).map(([k, v]) => [k, String(v)]))}`, undefined, signal)
     return r.status === 204 ? null : new Uint8Array(await r.arrayBuffer())
   }
+  /** Speech for any text, without adding it to the library. The body arrives while it is being made. */
+  say(text: string, { voice, rate = 1, format = 'mp3', signal }: { voice?: string; rate?: number; format?: 'mp3' | 'opus' | 'aac' | 'flac' | 'wav' | 'pcm'; signal?: AbortSignal } = {}): Promise<Response> { return this.#request('POST', '/audio/speech', { input: text, response_format: format, speed: rate, ...(voice ? { voice } : {}) }, signal) }
+  /** Sentences in any book that contain these words. */
+  search(words: string): Promise<{ results: { documentId: string; title: string; sentence: number; text: string }[]; more: boolean }> { return this.#json('GET', `/search?q=${encodeURIComponent(words)}`) }
   exports(): Promise<ExportJob[]> { return this.#json('GET', '/exports') }
   /** Makes an audiobook and waits for it. Chapters are counted from zero. Aborting stops the work and keeps finished sentences. */
   async audiobook(id: string, { format, chapters, onProgress, signal, every = 1000, ...voice }: Voice & { format: ExportFormat; chapters?: number[]; onProgress?: (done: number, total: number) => void; signal?: AbortSignal; every?: number }): Promise<{ name: string; response: Response }> {

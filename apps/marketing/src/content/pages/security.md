@@ -6,7 +6,7 @@ group: cloud
 ---
 ## What stays, and what can leave
 
-Your books, notes, places and audio are kept in one folder on your computer. Audre has no server that receives them.
+Your books, notes, places and audio are kept in one folder on your computer. The app has no server of ours that receives them. If you save a book for offline listening in a phone's browser, that browser keeps a copy until you remove it.
 
 Three things use the internet, and you start each one:
 

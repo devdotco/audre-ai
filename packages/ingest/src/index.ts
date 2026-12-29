@@ -2,10 +2,10 @@
 import { Worker } from 'node:worker_threads'
 import type { RawDocument } from '@audre/document-format'
 import { ImportError } from './error.ts'
-import { fetchPublic, reach, type FetchOptions } from './fetch.ts'
+import { fetchPublic, postPublic, reach, type FetchOptions } from './fetch.ts'
 import type { ParseInput } from './parse.ts'
 
-export { ImportError, fetchPublic, reach }
+export { ImportError, fetchPublic, postPublic, reach }
 export { parseFeed, readFeed, type Feed, type FeedEntry } from './feed.ts'
 export const MAX_FILE_BYTES = 250e6
 

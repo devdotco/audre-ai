@@ -1,7 +1,7 @@
 ---
 title: Audre on phones
 heading: Audre on your phone
-description: There is no phone app yet. This is what you can do today, and what has to be settled first.
+description: There is no app in the stores yet. You can put Audre on your home screen, save books for offline listening, or export an audiobook.
 group: product
 ---
 ## What works today
@@ -10,7 +10,13 @@ group: product
 
 **Open your own Audre from the phone.** If Audre runs on a computer at home, a phone on the same network can use it in the browser, with a password. [How to set that up](/self-hosted)
 
-## Why there is no app yet
+**Put it on your home screen.** Open your Audre in the phone's browser and choose **Add to Home Screen**. It then opens like an app. This needs an encrypted address, one that starts with `https://`.
+
+**Save a book on the phone.** In the book, choose **More**, then **Save to this device**. The text and the speech are kept on the phone, about 21 MB for each hour, and play without a connection. Your place is sent back when you are connected again. Signing out of an account removes the saved books.
+
+We tested saving and offline playing in a desktop browser with its network switched off. Nobody has tried it on a wide range of real phones yet, and a phone that runs low on space may delete what a web page saved.
+
+## Why there is no app in the stores yet
 
 Two questions come first.
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { createHmac } from 'node:crypto'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -52,6 +53,48 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
   test('speech can be sent as a small file, with its words’ times, and is counted once', async () => {
     const { person, made } = await setup(), a = await person('ann@example.com'), id = await a.add(), at = `/documents/${id}/sentences/1/audio?${V}`
     const wav = await a.call('GET', at), mp3 = await a.call('GET', `${at}&compact=1`); expect(mp3.headers.get('content-type')).toBe('audio/mpeg'); expect(mp3.headers.get('x-audre-words')).toBe(''); expect(mp3.headers.get('x-audre-cached')).toBe('true'); expect(mp3.bytes.length).toBeLessThan(wav.bytes.length / 4); expect(made).toHaveLength(1)
+  })
+
+  test('any text becomes speech while it is being made, counted, and kept nowhere', async () => {
+    const { person, ledger, files, made, db, engineState, app } = await setup({ allow: { hours: 0.01, storageGigabytes: 1 } }), a = await person('ann@example.com'), say = (b: object) => a.call('POST', '/audio/speech', b)
+    const mp3 = await say({ model: 'tts-1', voice: 'af_heart', input: 'The lamp was lit. The kettle was on.' }); expect(mp3.status, JSON.stringify(mp3.json)).toBe(200); expect(mp3.headers.get('content-type')).toBe('audio/mpeg'); expect(mp3.bytes.length).toBeGreaterThan(5000); expect(made).toEqual(['The lamp was lit.', 'The kettle was on.'])
+    // Two seconds of tone, and the pause between the sentences, which is not counted.
+    const pcm = await say({ input: 'The lamp was lit. The kettle was on.', response_format: 'pcm' }); expect(pcm.bytes.length / 48_000).toBeCloseTo(2.2, 1); expect(await ledger.usedMs(a.id)).toBeGreaterThan(3000); expect(await ledger.usedMs(a.id)).toBeLessThanOrEqual(4000)
+    const wav = await say({ input: 'One.', response_format: 'wav' }); expect(wav.bytes.subarray(0, 4)).toEqual(new Uint8Array([82, 73, 70, 70]))
+    for (const [b, code] of [[{ input: ' ' }, 'invalid_request'], [{ input: 'a'.repeat(4097) }, 'invalid_request'], [{ input: 'One.', voice: 'nobody' }, 'unknown_voice'], [{ input: '***' }, 'nothing_to_say'], [{ input: 'a '.repeat(600), response_format: 'wav' }, 'too_long'], [{ input: 'a word '.repeat(400) }, 'allowance_used']] as const) { const r = await say(b); expect(r.json?.error.code, JSON.stringify(b).slice(0, 60)).toBe(code) }
+    const used = await ledger.usedMs(a.id); engineState.fail = 1; expect((await say({ input: 'It works the second time.', response_format: 'pcm' })).status).toBe(200); expect(await ledger.usedMs(a.id)).toBeGreaterThan(used)
+    // Leaving half way stops the work.
+    engineState.slow = 150; const before = made.length, gone = new AbortController(), r = await app.request('https://app.test/api/v1/audio/speech', { method: 'POST', signal: gone.signal, headers: { host: 'app.test', cookie: a.cookie() }, body: JSON.stringify({ input: 'One went. Two went. Three went. Four went. Five went. Six went.', response_format: 'pcm' }) })
+    const reader = r.body!.getReader(); await reader.read(); await reader.cancel(); gone.abort(); await until(async () => (await db.system(q => q.query("SELECT count(*)::int AS n FROM jobs WHERE kind = 'say' AND status IN ('queued','running')"))).rows[0].n === 0); await new Promise(r => setTimeout(r, 400)); expect(made.length - before).toBeLessThan(5)
+    // The text and the sound are gone, and the text was never in a job.
+    await until(() => folder(files, a.id) === 0); expect(JSON.stringify((await db.system(q => q.query('SELECT * FROM jobs'))).rows)).not.toContain('lamp')
+  }, 30_000)
+
+  test('words are found in every book, and only in one’s own', async () => {
+    const { person } = await setup(), a = await person('ann@example.com'), b = await person('bob@example.com'), id = await a.add()
+    expect((await a.call('GET', '/search?q=NINE%20came')).json).toEqual({ results: [{ documentId: id, title: expect.any(String), sentence: 2, text: 'Nine came home.' }], more: false })
+    expect((await b.call('GET', '/search?q=nine')).json.results).toEqual([]); expect((await a.call('GET', '/search?q=n')).status).toBe(422)
+  })
+
+  test('a person’s own server is told when an audiobook is done, with a signature it can check', async () => {
+    const got: { headers: Record<string, unknown>; body: string }[] = []; let answer = 500
+    const server = createServer((q, r) => { let body = ''; q.on('data', d => { body += d }); q.on('end', () => { got.push({ headers: q.headers, body }); r.writeHead(answer).end(); answer = 200 }) }); await new Promise<void>(r => server.listen(0, '127.0.0.1', r)); closers.push(async () => { server.close() })
+    const { person, db } = await setup(), a = await person('ann@example.com'), b = await person('bob@example.com'), id = await a.add(), url = `http://127.0.0.1:${(server.address() as { port: number }).port}/audre`
+    const hook = await a.call('POST', '/hooks', { url }); expect(hook.status).toBe(201); expect(hook.json.secret).toMatch(/^whsec_/); expect(JSON.stringify((await a.call('GET', '/hooks')).json)).not.toContain('secret')
+    expect((await b.call('GET', '/hooks')).json).toEqual([]); expect((await b.call('DELETE', `/hooks/${hook.json.id}`)).status).toBe(404); expect((await b.call('POST', `/hooks/${hook.json.id}/test`)).status).toBe(404)
+    const job = await a.call('POST', `/documents/${id}/exports`, { provider: 'audre-cloud', voice: 'af_heart', format: 'wav' }); expect(job.status).toBe(202); await until(() => got.length === 2)
+    // Refused once, so it came again with the same number.
+    const { headers: h, body } = got[1]!; expect(got[0]!.headers['webhook-id']).toBe(h['webhook-id']); expect(JSON.parse(body)).toEqual({ type: 'export.done', timestamp: expect.any(String), data: { id: job.json.id, documentId: id, format: 'wav' } })
+    const mac = createHmac('sha256', Buffer.from(hook.json.secret.slice(6), 'base64')).update(`${h['webhook-id']}.${h['webhook-timestamp']}.${body}`).digest('base64'); expect(h['webhook-signature']).toBe(`v1,${mac}`); expect(Math.abs(Number(h['webhook-timestamp']) - Date.now() / 1000)).toBeLessThan(5)
+    await until(async () => (await a.call('GET', '/hooks')).json[0].lastStatus === 200); expect((await db.as(a.id, q => q.query('SELECT secret FROM hooks'))).rows[0].secret).not.toContain(hook.json.secret.slice(6))
+    expect((await a.call('POST', `/hooks/${hook.json.id}/test`)).status).toBe(202); await until(() => got.length === 3); expect(JSON.parse(got[2]!.body).type).toBe('test')
+    for (let i = 0; i < 4; i++) expect((await a.call('POST', '/hooks', { url })).status).toBe(201); expect((await a.call('POST', '/hooks', { url })).status).toBe(409)
+    expect((await a.call('DELETE', `/hooks/${hook.json.id}`)).status).toBe(204)
+  }, 30_000)
+
+  test('the hosted API describes itself', async () => {
+    const { app } = await setup({ worker: false }), d = await (await app.request('https://app.test/api/v1/openapi.json', { headers: { host: 'app.test' } })).json() as any
+    expect(d.servers).toEqual([{ url: 'https://app.test/api/v1' }]); for (const p of ['/audio/speech', '/hooks', '/documents/{id}/exports', '/search']) expect(d.paths[p], p).toBeTruthy(); for (const p of ['/model', '/providers', '/sync/x']) expect(d.paths[p], p).toBeUndefined()
   })
 
   test('feeds are read for people who signed in, and never from a private network', async () => {

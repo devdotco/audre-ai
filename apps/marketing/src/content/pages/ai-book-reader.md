@@ -14,6 +14,7 @@ Press play and Audre starts from the sentence you are on. It prepares the next f
 - **Skip** back 15 seconds, ahead 30, or sentence by sentence with the arrow keys.
 - **Sleep timer** stops after 10 to 60 minutes, or at the end of the chapter.
 - **Media keys** and headphone buttons work, as they do in a music app.
+- **Up next** starts another book when one ends.
 
 Click any sentence to hear it. If you scroll away to look something up, Audre keeps reading and offers a button to take you back.
 
@@ -21,7 +22,7 @@ Click any sentence to hear it. If you scroll away to look something up, Audre ke
 
 Every sentence is marked as it is spoken. Very long ones are divided at a comma or semicolon, so they start sooner. With the built-in voices, the word being spoken is marked too, at the moment the voice says it. You can turn that off under **Text and display**.
 
-You can change the text size, line spacing, line length and typeface, and widen the space between letters and words. Themes follow your computer or stay light or dark. None of this touches the original file.
+You can change the text size, line spacing, line length and typeface, and widen the space between letters and words. Themes follow your computer, or stay light, dark or sepia. A PDF can also be shown as it was printed. None of this touches the original file.
 
 ## Finding your way back
 
@@ -32,7 +33,8 @@ Audre remembers your place in every book. The library shows how far you have rea
 - Press **B** to drop a bookmark, or **H** to highlight the sentence you are hearing.
 - Select a longer passage first to highlight all of it.
 - Add a note to any bookmark or highlight.
-- Search the whole book and jump to the result.
+- Search the book you are in, or every book at once, and jump to the result.
+- Save your notes, or the whole text, as a file.
 
 ## What it leaves out
 
@@ -47,6 +49,6 @@ Names are the hardest part for any synthetic voice. When Audre gets one wrong, w
 - **Scanned pages.** Audre can read them with text recognition, in English, but some words come out wrong.
 - **Other languages.** The voices speak English, with American and British accents.
 - **Kindle files and DRM.** Audre does not open protected books, and will not help remove the protection.
-- **Syncing between devices.** Your library lives in one place. You can back it up to a single file and restore it elsewhere.
+- **Syncing without a server.** Two devices stay in step only through [an Audre server](/self-hosted). Without one, back up your library to a single file and restore it elsewhere.
 
 [[get]]

@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, test } from 'vitest'
 import type { RawDocument } from '@audre/document-format'
-import { fetchPublic, importFile, importUrl } from '../src/index.ts'
+import { fetchPublic, importFile, importUrl, postPublic } from '../src/index.ts'
 import { resolvePath } from '../src/epub.ts'
 import { isPublicAddress } from '../src/fetch.ts'
 import { epub, pdf, type Run } from './fixtures.ts'
@@ -112,4 +112,7 @@ describe('web import', () => {
       await expect(fetchPublic(`${base}/big`, { allow, maxBytes: 1000 })).rejects.toThrow('too large')
     } finally { server.close() }
   })
+})
+test('messages are never sent to a private network, without encryption, or with a password in the address', async () => {
+  for (const [url, why] of [['https://127.0.0.1/', 'private network'], ['https://169.254.169.254/latest', 'private network'], ['https://localhost/', 'private network'], ['http://example.com/', 'Only https'], ['https://u:p@example.com/', 'Only https']] as const) await expect(postPublic(url, '{}', {})).rejects.toThrow(why)
 })

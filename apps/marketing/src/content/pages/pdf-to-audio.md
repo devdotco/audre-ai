@@ -28,6 +28,10 @@ pnpm audre add report.pdf
 pnpm audre export <book id> --format mp3
 ```
 
+## Seeing the printed page
+
+Tables, figures and formulas are sometimes easier to look at. Choose **More**, then **Show the original pages**, and Audre shows the PDF as it was printed and turns the pages as it reads. You can start listening from any page.
+
 ## Papers and reports
 
 Academic writing is full of marks made for the eye. By default Audre leaves out citation numbers such as [3, 7] and web addresses, and reads "Fig. 2" as "figure 2" and "pp. 40–44" as "pages 40 to 44". Try it:

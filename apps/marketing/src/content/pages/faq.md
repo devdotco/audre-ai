@@ -21,7 +21,7 @@ Yes, at no charge. [What the license asks](/open-source#the-license)
 From source or with Docker, yes. The tests pass on Windows, but there is no ready-made app yet.
 
 ### Does it work on a phone?
-Not as an app. You can export an audiobook and play it there, or open your own Audre in the phone's browser. [More](/mobile)
+There is no app in the stores. You can open your own Audre in the phone's browser, put it on the home screen and save books there for offline listening. Or export an audiobook. [More](/mobile)
 
 ### Do I need a graphics card?
 No. The voice runs on the ordinary processor.
@@ -54,6 +54,12 @@ Yes, if it is printed in English. Audre tells you the file is a scan and offers 
 
 ### Is there a limit on length?
 250 MB for each file, and 5,000 pages for a PDF.
+
+### Can it go on to the next book by itself?
+Yes. Put books in **Up next**, and each one starts when the one before it ends.
+
+### Can I get my notes out?
+Yes. Save a book's bookmarks, highlights and notes as a Markdown file, or its whole text as a text file.
 
 ## Privacy and rights
 

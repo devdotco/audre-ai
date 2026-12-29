@@ -158,3 +158,17 @@ test('an older reading place never replaces a newer one, and a wrong clock canno
   await call('PUT', `/documents/${id}/position`, { sentence: 2 }); await call('PUT', `/documents/${id}/position`, { sentence: 1, at: new Date(Date.now() - 60_000).toISOString() }); expect(await place()).toBe(2)
   await call('PUT', `/documents/${id}/position`, { sentence: 3, at: new Date(Date.now() + 86_400_000).toISOString() }); expect(await place()).toBe(3); await new Promise(r => setTimeout(r, 5)); await call('PUT', `/documents/${id}/position`, { sentence: 0 }); expect(await place()).toBe(0)
 })
+test('any text becomes speech in the shape other programs expect, and nothing is added to the library', async () => {
+  const { call } = start(), say = (b: object) => call('POST', '/audio/speech', { model: 'tone', voice: 'v', ...b })
+  const mp3 = await say({ input: 'The lamp was lit.\n\nThe kettle was on.' }); expect(mp3.status).toBe(200); expect(mp3.headers.get('content-type')).toBe('audio/mpeg'); expect(mp3.bytes.length).toBeGreaterThan(5000)
+  for (const [format, type, start] of [['opus', 'audio/ogg', 'OggS'], ['flac', 'audio/flac', 'fLaC'], ['wav', 'audio/wav', 'RIFF'], ['aac', 'audio/aac', ''], ['pcm', 'audio/pcm', '']] as const) { const r = await say({ input: 'One.', response_format: format }); expect(r.headers.get('content-type')).toBe(type); expect(Buffer.from(r.bytes.subarray(0, 4)).toString('latin1')).toContain(start); expect(r.bytes.length, format).toBeGreaterThan(300) }
+  expect((await call('GET', '/documents')).json).toEqual([]); for (let i = 0; i < 2; i++) expect((await call('GET', `/voices/sample?${voice}`)).status).toBe(200)
+  for (const [b, code] of [[{ input: '' }, 'invalid_request'], [{ input: '* * *' }, 'nothing_to_say'], [{ input: 'One.', response_format: 'ogg' }, 'invalid_request'], [{ input: 'One.', model: 'gpt-4o-mini-tts', voice: 'alloy' }, 'not_ready']] as const) expect((await say(b)).json.error.code).toBe(code)
+})
+test('words are found inside every book', async () => {
+  const { call } = start(), add = async (title: string, text: string) => (await call('POST', '/documents/text', { title, text })).json.document.id as string
+  const a = await add('Boats', 'The boats left. Nine came home.'), b = await add('Lamp', `${'word '.repeat(60)}and nine lamps were lit ${'again '.repeat(60)}`), many = await add('Many', 'It was nine. '.repeat(30))
+  const { results, more } = (await call('GET', '/search?q=NINE')).json; expect(more).toBe(true); expect(results.filter((r: { documentId: string }) => r.documentId === many)).toHaveLength(10)
+  expect(results.find((r: { documentId: string }) => r.documentId === a)).toEqual({ documentId: a, title: 'Boats', sentence: 1, text: 'Nine came home.' }); expect(results.find((r: { documentId: string }) => r.documentId === b).text).toMatch(/^….*nine lamps.*…$/)
+  expect((await call('GET', '/search?q=zebra')).json).toEqual({ results: [], more: false })
+})

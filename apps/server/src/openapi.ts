@@ -2,7 +2,7 @@
 /** Describes the API in OpenAPI form. The request shapes are the ones the server checks, so they cannot drift apart. */
 import { z } from 'zod'
 import { RemoteProvider, Settings } from '@audre/library'
-import { EXPORT_FORMATS } from '@audre/narration'
+import { EXPORT_FORMATS, SOUND_TYPES, type SoundFormat } from '@audre/narration'
 
 export const Session = z.object({ password: z.string().max(1000) })
 export const ModelChoice = z.object({ variant: z.enum(['standard', 'high']) })
@@ -25,6 +25,15 @@ export const Note = z.object({ note: z.string().max(10_000) })
 export const SpeechQuery = VoiceQuery.extend({ compact: z.literal('1').optional().describe('A small MP3 in place of WAV. Word times are then in the X-Audre-Words header') })
 export const NewExport = VoiceQuery.extend({ format: z.enum(EXPORT_FORMATS), sections: z.array(z.number().int().min(0)).max(10_000).optional() })
 
+/** The shape other speech services use, so programs made for them can use Audre by changing the address. */
+export const NewSpeech = z.object({
+  input: z.string().max(4096, 'Send up to 4,096 characters at a time.').refine(s => s.trim(), 'Send some text.'), voice: z.string().max(100).optional().describe('A voice from /voices. The one in Settings, unless you name another'),
+  model: z.string().max(100).optional().describe('The id of a voice service from /voices. Any other name means the built-in voices'),
+  response_format: z.enum(Object.keys(SOUND_TYPES) as [SoundFormat, ...SoundFormat[]]).default('mp3').describe('pcm is 24 kHz, 16-bit, mono'), speed: z.number().min(0.5).max(2).default(1), stream_format: z.literal('audio').optional(),
+})
+export const SearchQuery = z.object({ q: z.string().trim().min(2, 'Type at least two letters.').max(200) })
+const Found = z.object({ results: z.array(z.object({ documentId: z.string(), title: z.string(), sentence: z.number(), text: z.string() })), more: z.boolean().describe('There may be more than these') })
+
 const id = z.string(), Summary = z.object({ id, revision: z.string(), title: z.string(), author: z.string(), language: z.string(), sourceName: z.string(), sourceUrl: z.string().nullable(), hasCover: z.boolean(), sentenceCount: z.number(), characterCount: z.number(), createdAt: z.string(), openedAt: z.string().nullable(), position: z.number().describe('The sentence last read'), tags: z.array(z.string()), folder: z.string().describe('Empty when it is in no folder') })
 const Annotation = NewAnnotation.extend({ id, documentId: id, createdAt: z.string() })
 const Export = z.object({ id, documentId: id, status: z.enum(['queued', 'running', 'done', 'failed', 'cancelled']), done: z.number(), total: z.number(), file: z.string().nullable(), error: z.string().nullable(), format: z.enum(EXPORT_FORMATS), createdAt: z.string() })
@@ -33,7 +42,7 @@ const Scan = z.object({ id, name: z.string(), state: z.enum(['reading', 'done', 
 const Sentence = z.object({ id: z.number(), start: z.number(), end: z.number() }).describe('Offsets into the text of its block')
 const Book = z.object({ summary: Summary, annotations: z.array(Annotation), document: z.object({ title: z.string(), language: z.string(), warnings: z.array(z.string()), sections: z.array(z.object({ id: z.number(), title: z.string(), blocks: z.array(z.object({ id: z.number(), kind: z.string(), text: z.string(), sentences: z.array(Sentence) }).loose()) })) }).loose() })
 
-interface Route { summary: string; query?: z.ZodObject; body?: z.ZodType; upload?: string; status?: number; gives?: z.ZodType | string; also?: Record<number, string> }
+export interface Route { summary: string; query?: z.ZodObject; body?: z.ZodType; upload?: string; status?: number; gives?: z.ZodType | string; also?: Record<number, string> }
 const any = z.looseObject({}), WAV = 'audio/wav', FILE = 'application/octet-stream'
 export const ROUTES: Record<string, Route> = {
   'GET /health': { summary: 'Whether Audre is running, and its version', gives: z.object({ ok: z.boolean(), version: z.string() }) },
@@ -71,6 +80,8 @@ export const ROUTES: Record<string, Route> = {
   'PATCH /documents/:id/annotations/:annotation': { summary: 'Change a note', body: Note, status: 204 },
   'DELETE /documents/:id/annotations/:annotation': { summary: 'Delete a bookmark or highlight', status: 204 },
   'GET /documents/:id/sentences/:n/audio': { summary: 'Speech for one sentence, counted from zero', query: SpeechQuery, gives: WAV, also: { 204: 'The sentence has nothing to say' } },
+  'POST /audio/speech': { summary: 'Speech for any text, sent as it is made. Nothing is added to the library', body: NewSpeech, gives: 'audio/mpeg' },
+  'GET /search': { summary: 'Find words in the text of every book', query: SearchQuery, gives: Found },
   'DELETE /documents/:id/audio': { summary: 'Delete the saved audio of one book', status: 204 },
   'DELETE /audio': { summary: 'Delete all saved audio', status: 204 },
   'GET /exports': { summary: 'All audiobook exports and their progress', gives: z.array(Export.loose()) },
@@ -89,9 +100,11 @@ export const ROUTES: Record<string, Route> = {
 }
 
 const schema = (s: z.ZodType, io: 'input' | 'output') => { const { $schema: _, ...rest } = z.toJSONSchema(s, { io }) as Record<string, unknown>; return rest }
-export function openapi(version: string): object {
+export interface About { title: string; description: string; server: string; key: string; routes: Record<string, Route> }
+const LOCAL: About = { title: 'Audre local API', description: 'Runs on your own computer. May change until version 1.0.', server: 'http://localhost:4747/api/v1', key: 'The password you set with AUDRE_PASSWORD. Not needed without one.', routes: ROUTES }
+export function openapi(version: string, about: About = LOCAL): object {
   const paths: Record<string, Record<string, object>> = {}, problem = { description: 'What went wrong, in words a person can read', content: { 'application/json': { schema: schema(z.object({ error: z.object({ code: z.string(), message: z.string() }) }), 'output') } } }
-  for (const [key, r] of Object.entries(ROUTES)) {
+  for (const [key, r] of Object.entries(about.routes)) {
     const [method, path] = key.split(' ') as [string, string], fields = r.query ? schema(r.query, 'input') as { properties: Record<string, object>; required?: string[] } : undefined
     const type = typeof r.gives === 'string' ? r.gives : 'application/json'
     ;(paths[path.replace(/:(\w+)/g, '{$1}')] ??= {})[method.toLowerCase()] = {
@@ -101,5 +114,5 @@ export function openapi(version: string): object {
       responses: { [r.status ?? 200]: { description: r.status === 204 ? 'Done' : 'OK', ...(r.gives ? { content: { [type]: { schema: typeof r.gives === 'string' ? { type: 'string', format: 'binary' } : schema(r.gives, 'output') } } } : {}) }, ...Object.fromEntries(Object.entries(r.also ?? {}).map(([code, description]) => [code, { description }])), default: problem },
     }
   }
-  return { openapi: '3.1.0', info: { title: 'Audre local API', version, description: 'Runs on your own computer. May change until version 1.0.', license: { name: 'AGPL-3.0-only', identifier: 'AGPL-3.0-only' } }, servers: [{ url: 'http://localhost:4747/api/v1' }], security: [{}, { password: [] }], components: { securitySchemes: { password: { type: 'http', scheme: 'bearer', description: 'The password you set with AUDRE_PASSWORD. Not needed without one.' } } }, paths }
+  return { openapi: '3.1.0', info: { title: about.title, version, description: about.description, license: { name: 'AGPL-3.0-only', identifier: 'AGPL-3.0-only' } }, servers: [{ url: about.server }], security: [...(about === LOCAL ? [{}] : []), { password: [] }], components: { securitySchemes: { password: { type: 'http', scheme: 'bearer', description: about.key } } }, paths }
 }

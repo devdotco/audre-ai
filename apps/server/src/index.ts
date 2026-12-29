@@ -9,14 +9,14 @@ import { pipeline } from 'node:stream/promises'
 import { createWriteStream } from 'node:fs'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { findIn, listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl, MAX_FILE_BYTES, reach, readFeed } from '@audre/ingest'
 import { KokoroProvider, ModelStore, VARIANTS, type Progress, type Variant } from '@audre/kokoro'
 import { Library, type RemoteProvider, restoreBackup, writeBackup, type DocumentSummary } from '@audre/library'
-import { Exporter, exportFile, findFfmpeg, Narrator, pauseAfter, SAMPLE, toMp3 } from '@audre/narration'
+import { Exporter, exportFile, findFfmpeg, Narrator, needsFfmpeg, pauseAfter, SAMPLE, SOUND_TYPES, soundStream, textDocument, toMp3 } from '@audre/narration'
 import { MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
 import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider, wordHeader } from '@audre/tts-contract'
-import { Details, FeedAddress, ModelChoice, NewAnnotation, NewExport, NewProvider, NewSync, NewText, NewUrl, Note, openapi, placedAt, Position, Session, SettingsChange, SpeechQuery, SyncInclude, VoiceQuery } from './openapi.ts'
+import { Details, FeedAddress, ModelChoice, NewAnnotation, NewExport, NewProvider, NewSpeech, NewSync, NewText, NewUrl, Note, openapi, placedAt, Position, SearchQuery, Session, SettingsChange, SpeechQuery, SyncInclude, VoiceQuery } from './openapi.ts'
 import { AccountSync, SyncError } from './sync.ts'
 import { access, fail, headers, type AccessOptions, type Status } from './security.ts'
 
@@ -244,6 +244,27 @@ export function createApp(options: AppOptions) {
     const out = new Float32Array(spoken.samples.length + Math.round(pauseAfter(ref) * spoken.sampleRate)); out.set(spoken.samples)
     if (compact) return c.body(await toMp3(out, spoken.sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/mpeg', 'X-Audre-Words': wordHeader(spoken.words) })
     return c.body(encodeWav(out, spoken.sampleRate, spoken.words) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(spoken.cached) })
+  })
+  api.post('/audio/speech', async c => {
+    const b = await body(c, NewSpeech), s = library.settings(), provider = registry.list().find(p => p.info.id === b.model)?.info.id ?? 'kokoro-local', voice = { provider, voice: b.voice ?? (s.provider === provider ? s.voice : 'audre'), rate: b.speed }, format = b.response_format
+    if (!(await registry.get(provider).health()).ready) return fail(c, 503, 'not_ready', 'Download the voice first.')
+    if (needsFfmpeg(format) && !findFfmpeg()) return fail(c, 422, 'ffmpeg_missing', 'This format needs FFmpeg. Install it, or ask for wav or pcm.')
+    const document = textDocument(b.input), sentences = listSentences(document), stop = new AbortController(), signal = AbortSignal.any([c.req.raw.signal, stop.signal]); let sampleRate = 24000
+    const parts = async function* () { for (const [i, ref] of sentences.entries()) { const spoken = await narrator.sentence('', document, ref, voice, { signal }); if (!spoken) continue; sampleRate = spoken.sampleRate; const out = new Float32Array(spoken.samples.length + (i < sentences.length - 1 ? Math.round(pauseAfter(ref) * sampleRate) : 0)); out.set(spoken.samples); yield out } }
+    const all = parts(), first = await all.next(); if (first.done) return fail(c, 422, 'nothing_to_say', 'There is nothing to say in that text.')
+    const sound = await soundStream((async function* () { yield first.value; yield* all })(), sampleRate, format, () => stop.abort())
+    return c.body(sound as ReadableStream<Uint8Array>, 200, { 'Content-Type': SOUND_TYPES[format] })
+  })
+  api.get('/search', async c => {
+    const { q } = SearchQuery.parse(c.req.query()), results: { documentId: string; title: string; sentence: number; text: string }[] = []; let more = false
+    for (const d of library.list()) {
+      if (results.length >= 100) { more = true; break }
+      const here = findIn(library.content(d.id)!, q, 11); if (here.length > 10) more = true
+      results.push(...here.slice(0, 10).map(f => ({ documentId: d.id, title: d.title, ...f })))
+      // Lets speech and page requests in between books.
+      await new Promise(r => setImmediate(r)); c.req.raw.signal.throwIfAborted()
+    }
+    return c.json({ results, more })
   })
   api.delete('/documents/:id/audio', c => { library.purgeAudio(book(c).id); return c.body(null, 204) })
   api.delete('/audio', c => { library.purgeAudio(); return c.body(null, 204) })

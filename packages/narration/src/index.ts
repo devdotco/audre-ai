@@ -5,6 +5,7 @@ import type { Library, Settings } from '@audre/library'
 import { cacheKey, decodeWav, encodeWav, SpeechError, wordsOf, type ProviderRegistry, type SpeechProvider, type WordTime } from '@audre/tts-contract'
 
 export * from './export.ts'
+export * from './speech.ts'
 
 /** Our own sentence, for trying a voice. */
 export const SAMPLE = 'The lamp was lit, the kettle was on, and there was nothing left to do but read.'

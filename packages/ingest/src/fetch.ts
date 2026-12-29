@@ -54,6 +54,18 @@ export async function fetchPublic(input: string, { maxBytes = 25e6, timeoutMs = 
   throw new ImportError('That address redirects too many times.')
 }
 
+/** Sends JSON to a public address and returns the status. Redirects are not followed, and the answer is not read. */
+export async function postPublic(input: string, body: string, headers: Record<string, string>, { timeoutMs = 10_000, allow = isPublicAddress, plain = false }: { timeoutMs?: number; allow?: (address: string) => boolean; /** Allow http, for tests. */ plain?: boolean } = {}): Promise<number> {
+  const url = new URL(input), host = url.hostname.replace(/^\[|\]$/g, ''), signal = AbortSignal.timeout(timeoutMs)
+  if (!(url.protocol === 'https:' || (plain && url.protocol === 'http:')) || url.username || url.password) throw new ImportError('Only https addresses can be used.')
+  const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await dnsLookup(host, { all: true }).catch(() => { throw new ImportError('That address could not be found.') })
+  if (!addresses.length || !addresses.every(a => allow(a.address))) throw new ImportError('That address points to a private network, so nothing was sent.')
+  return new Promise((resolve, reject) => {
+    const lookup = (_h: string, options: { all?: boolean }, done: (...a: unknown[]) => void) => options.all ? done(null, [addresses[0]]) : done(null, addresses[0]!.address, addresses[0]!.family)
+    ;(url.protocol === 'https:' ? https : http).request(url, { method: 'POST', signal, lookup: lookup as never, agent: false, headers: { 'user-agent': 'Audre', 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), ...headers } }, r => { r.destroy(); resolve(r.statusCode ?? 0) }).on('error', () => reject(new ImportError(signal.aborted ? 'It took too long to answer.' : 'It could not be reached.'))).end(body)
+  })
+}
+
 function request(url: URL, pinned: { address: string; family: number }, signal: AbortSignal, accept: string): Promise<http.IncomingMessage> {
   return new Promise((resolve, reject) => {
     const lookup = (_h: string, options: { all?: boolean }, done: (...a: unknown[]) => void) => options.all ? done(null, [pinned]) : done(null, pinned.address, pinned.family)

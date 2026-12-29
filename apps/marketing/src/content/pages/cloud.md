@@ -9,6 +9,9 @@ group: cloud
 - Keeps one library for your phone, tablet and computer, in the browser.
 - Makes the audio on our servers, so an old laptop is no obstacle.
 - Remembers your place everywhere, and can sync with the app.
+- Installs on your phone's home screen, and saves books there to play without a connection.
+- Reads scanned pages in English, up to 600 a month.
+- Answers the same [API](/api) as the app, and can tell your own server when an audiobook is done.
 
 The free app stays complete and works without it. [How the two fit together](/open-source)
 
@@ -24,11 +27,11 @@ The free app stays complete and works without it. [How the two fit together](/op
 
 ## What has to happen first
 
-Accounts that keep each person's files apart are built and tested, the prices are set, and we have measured what an hour of speech costs. Still to do:
+The service runs on its own server, by invitation only while we test it. The prices are set, and we have measured what an hour of speech costs. Still to do:
 
-1. Put the service on its server, and test it there.
-2. Take a first real payment, and refund it.
-3. A lawyer's review of the terms and privacy policy.
+1. Take a first real payment, and refund it.
+2. A lawyer's review of the terms and privacy policy.
+3. A security review by someone outside the project.
 
 We have no date to give. We are not collecting names for a waiting list, because we would have nothing to tell you yet.
 

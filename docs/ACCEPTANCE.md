@@ -41,7 +41,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 
 ## Billing: plans created in live Stripe, no payment ever made
 
-22 tests run the real Stripe library against a local stand-in. On 2026-12-28 `setup` created the two plans in the live account, and they were read back with the right prices. The customer portal is **not created yet**: the key lacks Customer portal write. **No checkout, payment, failed payment or cancellation has run against real Stripe.**
+22 tests run the real Stripe library against a local stand-in. On 2026-12-28 `setup` created the two plans in the live account, and they were read back with the right prices. The customer portal was created on 2026-12-29, and billing runs on the server with the live key. **No checkout, payment, failed payment or cancellation has run against real Stripe.**
 
 ## Developer tools
 
@@ -53,14 +53,22 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Scanned pages | Made-up scans word for word, one page each of four real books from the Internet Archive, and one 29-page book in 62 s on an M4. **No error rate has been measured** |
 | API description | A test fails if an address is missing from it, or listed but not served |
 | Client library | Tested against the real server |
+| Speech for any text | Six formats in tests, on both servers. Hosted: sent as it is made, counted, given back after a fault, stopped when the listener leaves, and nothing kept. **No program made for OpenAI has been tried with it** |
+| Messages to a person's own server | Signature checked, repeated after a refusal with the same number, closed to other accounts and to private addresses. Delivery itself was tested only to a server on the same computer |
+| Search in every book | Both servers and a browser. Hosted stops after 8 seconds and says there may be more |
 | MCP server | Unit tests, a test as a separate program, and one session with Claude Code in read-only mode |
 | Keys in the system keychain | Passed in the packaged Mac app: encrypted on disk, and still working after a restart |
 
-## Phase 2, hosted reader: built, not deployed
+## Phase 2, hosted reader: running by invitation at app.audre.ai
 
 | Gate | State |
 |---|---|
 | Real hosted Kokoro | Passed on this Mac: join, import, listen, export and delete in a browser, with separate web, worker and PostgreSQL processes |
+| Listening offline | Real voice in Chromium with the network off: opens, plays, sends the place back, and is removed at sign-out. **Not tried on a real phone** |
+| Installing on a home screen, and the Share menu | The manifest, icons and the address it opens are tested. **Not installed on a real phone** |
+| Scanned pages | Made-up scans, with the monthly limit and other accounts refused |
+| Printed PDF pages | Drawn in a browser and checked for ink, not compared by eye with many real files |
+| Up next, notes and text as files | Real browser |
 | Accounts kept apart | Passed: every address tried from another account, and queries without a filter |
 | No double counting | Passed for usage. **No money has been involved.** Plans have only met a stand-in for Stripe |
 | Deletion | Passed: rows and files of a deleted book and account are gone, another account's stay |
@@ -72,7 +80,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Docker | Passed in CI on x64: all three containers, joining, speech, an M4B and deletion |
 | Cost | Real-time factor through the whole service: 0.17 on an M4, 0.34 on a shared GitHub runner. The engine alone: 0.55 to 0.68 on the CX23 meant to run it, enough for one listener at a time. See [COST-MODEL.md](COST-MODEL.md) |
 | Sync with the local app | Passed: two app libraries and an account disagreeing, notes deleted, books deleted, keys ended, and a check that nothing about unshared books is sent. Also in real browsers. **Only on one computer,** so two clocks have not been tried |
-| Email, open sign-up, password resets, address changes | Passed with the real mail library and a small local mail server. **No real mail service has been used** |
+| Email, open sign-up, password resets, address changes | Passed with the real mail library and a small local mail server. On 2026-12-29 a password link sent through SendGrid arrived and worked |
 | Admin page | Passed, on PostgreSQL and in a real browser: refused without two-step sign-in, for access keys and for everyone else. Inviting, limits, locking and the list of actions |
 | Buying, managing and losing a plan | Passed in a real browser with the real billing service and Stripe library: sign up, buy, a failed payment, cancel, and a message for each. **Stripe's side was a stand-in** |
 

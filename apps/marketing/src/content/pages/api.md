@@ -4,7 +4,7 @@ heading: The local API
 description: Everything the Audre interface does goes through an HTTP API on your own computer. Your scripts can use it too.
 group: dev
 ---
-The address is `http://localhost:4747/api/v1` while Audre is running. There is no hosted API. The interface may change until version 1.0.
+The address is `http://localhost:4747/api/v1` while Audre is running. The interface may change until version 1.0.
 
 ## A first request
 
@@ -43,6 +43,23 @@ curl -o first.wav "http://localhost:4747/api/v1/documents/ID/sentences/0/audio?p
 ```
 
 The answer is a WAV file. Status 204 means the sentence has nothing to say, such as a row of stars.
+
+## Speech for any text
+
+This takes the same requests as OpenAI's speech service, so many programs made for that can use Audre. Give them `http://localhost:4747/api/v1` as the base address, and any API key.
+
+```
+curl -H "Content-Type: application/json" \
+  -d '{"input":"The kettle is on.","voice":"audre"}' \
+  -o kettle.mp3 http://localhost:4747/api/v1/audio/speech
+```
+
+- `input` holds up to 4,096 characters.
+- `voice` is an id from `/voices`. OpenAI's own voice names do not work.
+- `response_format` is `mp3`, `opus`, `aac`, `flac`, `wav` or `pcm`. All but the last two need FFmpeg.
+- `speed` goes from 0.5 to 2.
+
+Sound is sent while it is being made, except for WAV. Nothing is added to your library.
 
 ## Make an audiobook
 
@@ -90,10 +107,29 @@ The full description, in OpenAPI 3.1 form, is at `/openapi.json`. It includes ev
 | `PUT /documents/:id/position` | Save the place |
 | `POST /documents/:id/annotations` | Add a bookmark or highlight |
 | `GET /documents/:id/sentences/:n/audio` | Speech for one sentence |
+| `POST /audio/speech` | Speech for any text |
+| `GET /search?q=` | Find words in every book |
 | `POST /documents/:id/exports` | Start an audiobook |
 | `GET /exports` | Progress of all exports |
 | `GET /exports/:id/file` | The finished file |
 | `GET /backup` and `POST /restore` | Back up and restore |
+
+## On Audre Cloud
+
+[Audre Cloud](/cloud) is not open yet. It answers the same addresses for books, speech and audiobooks. The differences:
+
+- Each request needs an access key from your account, sent as `Authorization: Bearer YOUR_KEY`.
+- Speech counts toward your monthly hours. A WAV of loose text holds up to 1,000 characters.
+- `POST /hooks` adds a web address that is told when an audiobook is done or fails, so you need not keep asking.
+
+A message looks like this. It holds ids, never a title or any text:
+
+```
+{ "type": "export.done", "timestamp": "2026-12-29T10:15:00.000Z",
+  "data": { "id": "…", "documentId": "…", "format": "m4b" } }
+```
+
+Messages are signed the way [Standard Webhooks](https://www.standardwebhooks.com) describes, so its ready-made libraries can check them. Compare the time in `webhook-timestamp` with your clock, and ignore a `webhook-id` you have already handled. Any answer from 200 to 299 counts as received. Otherwise Audre tries again, eight times over about three hours.
 
 ## Errors
 

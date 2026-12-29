@@ -2,7 +2,7 @@
 
 `apps/cloud` serves many people from one address, with separate accounts. It is for operators. For your own library, use the local app or the ordinary Docker setup in [DEPLOYMENT.md](DEPLOYMENT.md), which need none of this.
 
-> It has not been deployed for anyone yet. See [ACCEPTANCE.md](ACCEPTANCE.md) for what was tested.
+> One copy runs at app.audre.ai, by invitation only. See [ACCEPTANCE.md](ACCEPTANCE.md) for what was tested.
 
 ## Parts
 
@@ -104,9 +104,21 @@ A person makes an access key in their account, and enters it in the app under Se
 
 It runs every minute while the app is open. For each place, note and title, the newest change wins. Deleting a note deletes it everywhere. Deleting a book deletes it only where it was done, and sync does not bring it back. To get it back, add it again or reconnect. Audio is never sent.
 
+## Scanned pages, loose text and messages to other servers
+
+| Feature | Limit |
+|---|---|
+| Reading scanned pages | `AUDRE_SCAN_PAGES` a month for each account. 600, unless set. One scan at a time, on its own line, so it never holds up a listener's place in the queue, though both use the same processor |
+| `POST /audio/speech` | 4,096 characters, counted against the monthly hours. The text and sound are files, never part of a job, and go within an hour |
+| `/hooks` | Five addresses for each account. Needs `AUDRE_SECRET`, which seals the signing secrets. Only https, never a private address, and redirects are not followed. Eight tries over about three hours |
+
+## Offline listening
+
+The interface installs a service worker. It stores only books a person asks to keep, never other private answers. Signing out, deleting the account or someone else signing in on that browser removes them.
+
 ## Not built
 
-An admin page, and team accounts.
+Team accounts, passkeys, and online voices with a person's own key.
 
 ## The admin page
 
