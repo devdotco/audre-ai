@@ -2,7 +2,7 @@
 
 `apps/billing` is a small service for a future hosted Audre. The reader never contacts it. It uses the Stripe account of Nead, LLC, which is shared with other products.
 
-**It has never been connected to Stripe.** Tests run the real Stripe library against a local stand-in.
+**No one has ever paid through it.** The two plans were created in the live Stripe account on 2026-12-28, with prices the owner approved. Checkout is closed. Buying, switching, failed payments and canceling have only run against a local stand-in, with the real Stripe library.
 
 ## Safeguards
 
@@ -24,7 +24,7 @@ After a failed payment, a plan lasts 7 more days.
 
 `STRIPE_SECRET_KEY`, `STRIPE_ACCOUNT_ID`, `AUDRE_BILLING_TOKEN` (32 characters or more, shared with the hosted service), `AUDRE_BILLING_DATA_DIR`, `AUDRE_BILLING_RETURN_URL`. Optional: `STRIPE_WEBHOOK_SECRET`, `AUDRE_BILLING_HOST`, `AUDRE_BILLING_PORT`, `AUDRE_BILLING_LIVE`, `AUDRE_BILLING_OPEN`, `AUDRE_BILLING_TAX`.
 
-Use a restricted key with only these permissions: write for Customers, Subscriptions, Products, Prices, Checkout Sessions and Customer portal, and read for Events and the account.
+Use a restricted key with only these permissions: write for Customers, Subscriptions, Products, Prices, Checkout Sessions and Customer portal, and read for Events and Accounts (`connected_account_read`, which may be listed under Connect). Prices may be listed as Plans.
 
 ## What people see
 
@@ -32,11 +32,10 @@ In the hosted service, under Settings, Account: the plans with prices, and once 
 
 ## Connecting it
 
-1. Create a restricted **test** key
+1. Create a restricted key. One from a Stripe sandbox can be tried with test cards; a sandbox has its own account ID. With a live key, set `AUDRE_BILLING_LIVE=1`. Test cards do not work there, so every test is a real charge
 2. `node apps/billing/src/main.ts setup` lists what is missing. Add `--apply` to create it
 3. `node apps/billing/src/main.ts` starts the service. In `infra/cloud`, use `docker compose --profile billing up -d` and set `AUDRE_BILLING_URL=http://billing:4760`
-4. Buy, change, fail and cancel a plan with Stripe's test cards
-5. Only then consider a live key
+4. Buy, change, fail and cancel a plan before opening it to anyone
 
 ## Not done
 

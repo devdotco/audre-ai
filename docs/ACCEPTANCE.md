@@ -39,9 +39,9 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Working reader | The app's own interface with recorded audio. Plays, moves on, changes voice, keeps notes, searches. Leaves nothing in the browser |
 | Live server | Password, blocked indexing and HTTPS redirect checked on the preview server. Speed **not measured** |
 
-## Billing: written, never connected to Stripe
+## Billing: plans created in live Stripe, no payment ever made
 
-22 tests run the real Stripe library against a local stand-in. **No request has been sent to Stripe,** in test or live mode.
+22 tests run the real Stripe library against a local stand-in. On 2026-12-28 `setup` created the two plans in the live account, and they were read back with the right prices. The customer portal is **not created yet**: the key lacks Customer portal write. **No checkout, payment, failed payment or cancellation has run against real Stripe.**
 
 ## Developer tools
 

@@ -29,7 +29,7 @@ At the measured 55,500 characters per audio hour:
 | Cloud plan, all 50 h used (2.78 M characters) | $1.72 | $2.75 |
 | Pro plan, all 100 h used (5.55 M characters) | $3.44 | $5.49 |
 
-After a 15% store fee, $7.99 leaves $6.79 and $14.99 leaves $12.74, before storage, failed requests, support and tax. **Plan prices are ideas, not offers.**
+After a 15% store fee, $7.99 leaves $6.79 and $14.99 leaves $12.74, before storage, failed requests, support and tax. The owner approved these prices on 2026-12-28. Nothing is on sale yet.
 
 ## Not measured
 

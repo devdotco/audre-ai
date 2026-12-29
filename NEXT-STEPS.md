@@ -23,7 +23,8 @@ Set by the owner on 2026-12-28: articles from the content system, full legal pag
 - [x] Terms and privacy accepted at sign-up, with the version recorded
 - [x] Messages for a failed payment and an ended plan
 - [x] Billing runs beside the hosted service in `infra/cloud`
-- [ ] Try it all with a Stripe test key: buy, change, fail, cancel
+- [x] Create the plans in the live Stripe account
+- [ ] Try it all with real Stripe: buy, change, fail, cancel
 - [ ] Decide on sales tax
 
 ## 4. Remaining features
@@ -59,8 +60,7 @@ In this order. Each is described as available only once it is tested.
 | What | Why |
 |---|---|
 | Listen to a chapter in Heart and in Audre, and to a whole book | No person has judged the voice |
-| A Stripe restricted **test** key. Permissions are in `docs/BILLING.md` | Nothing has touched Stripe yet |
-| Prices. $7.99 and $14.99 are ideas in `apps/billing/src/plans.ts` | Live prices cannot be made until `approved` is true |
+| Customer portal write on the Stripe key, then an OK for a real charge | The plans exist in Stripe, but nobody has bought one |
 | An address someone reads | The contact page, terms and privacy policy all point to it |
 | Counsel's review | Privacy, terms, copyright, `docs/CATALOG.md` and the AGPL choice |
 | A server and a private bucket | The hosted service has nowhere to run |

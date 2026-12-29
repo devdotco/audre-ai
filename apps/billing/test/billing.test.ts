@@ -35,7 +35,7 @@ describe('setup', () => {
     for (const t of ['products', 'prices', 'billing_portal/configurations']) for (const row of tables[t]!) expect(row.metadata.app).toBe('audre')
     expect((await run(true)).every(l => l.startsWith('Already'))).toBe(true); expect(tables.products).toHaveLength(2)
   })
-  it('will not create live prices that nobody approved', async () => { await expect(setup(stripe, { apply: true, live: true, returnUrl: 'https://example.test' })).rejects.toThrow(/not approved/); expect(seen).toHaveLength(0) })
+  it('will not create live prices that nobody approved', async () => { PLANS[0]!.approved = false; try { await expect(setup(stripe, { apply: true, live: true, returnUrl: 'https://example.test' })).rejects.toThrow(/not approved/) } finally { PLANS[0]!.approved = true } expect(seen).toHaveLength(0) })
 })
 describe('webhooks', () => {
   it('grants a plan, once per event', async () => {
