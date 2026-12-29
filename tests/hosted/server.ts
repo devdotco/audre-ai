@@ -14,7 +14,7 @@ const env = { ...process.env, AUDRE_DATABASE_URL: await postgres.database(), AUD
 // Real mail and billing code, talking to stand-ins for the mail server and for Stripe.
 const box = join(root, 'test-results/mail.jsonl'), TOKEN = 'only-for-these-tests-0123456789abcdef'; mkdirSync(join(root, 'test-results'), { recursive: true }); writeFileSync(box, '')
 const mail = await startMail(m => appendFileSync(box, `${JSON.stringify(m)}\n`)), stopBilling = await startBilling(4795, TOKEN, 'http://localhost:4793/#/settings')
-Object.assign(env, { AUDRE_SMTP_URL: mail.url, AUDRE_MAIL_FROM: 'Audre <hello@localhost>', AUDRE_BILLING_URL: 'http://127.0.0.1:4795', AUDRE_BILLING_TOKEN: TOKEN, AUDRE_NOTICE_SECONDS: '0.5', AUDRE_SIGNUP: '1', AUDRE_TERMS_URL: 'https://example.com/terms', AUDRE_PRIVACY_URL: 'https://example.com/privacy', AUDRE_TERMS_VERSION: 'test-1' })
+Object.assign(env, { AUDRE_SMTP_URL: mail.url, AUDRE_MAIL_FROM: 'Audre <hello@localhost>', AUDRE_BILLING_URL: 'http://127.0.0.1:4795', AUDRE_BILLING_TOKEN: TOKEN, AUDRE_NOTICE_SECONDS: '0.5', AUDRE_LEAKED_PASSWORDS: 'off', AUDRE_SIGNUP: '1', AUDRE_TERMS_URL: 'https://example.com/terms', AUDRE_PRIVACY_URL: 'https://example.com/privacy', AUDRE_TERMS_VERSION: 'test-1' })
 const run = (...args: string[]) => { const r = spawnSync(process.execPath, [main, ...args], { env, encoding: 'utf8' }); if (r.status) throw new Error(r.stderr); return r.stdout.trim() }
 run('migrate')
 // So that a test can use the operator's commands.

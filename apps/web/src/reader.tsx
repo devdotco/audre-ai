@@ -140,7 +140,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
       <button className="icon" aria-label="Contents" onClick={() => setPanel('contents')}><Icon name="list" /></button><button className="icon" aria-label="Search in this book" onClick={() => setPanel('search')}><Icon name="search" /></button><button className="icon" aria-label="Bookmarks and notes" onClick={() => setPanel('notes')}><Icon name="bookmark" /></button><button className="icon" aria-label="Text and display" onClick={() => setPanel('look')}><Icon name="type" /></button><button className="icon" aria-label="Export audio" onClick={() => setPanel('export')}><Icon name="download" /></button><button className="icon" aria-label="More" onClick={() => setPanel('more')}><Icon name="more" /></button></header>
     {!here && settings.provider === 'kokoro-local' && !status.model.ready && <div className="reader-notice"><ModelNotice status={status} refresh={refresh} /></div>}
     {original && <main className="original" aria-label="Pages"><Suspense fallback={<p className="muted">Opening the pages…</p>}><Pages id={summary.id} title={summary.title} page={pageAt(state.sentence)} onListen={p => { const n = flat.findIndex(f => (f.block.page ?? 0) >= p); if (n >= 0) void player.play(n) }} /></Suspense></main>}
-    {!original && <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} dir="auto" style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
+    {!original && <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
       {viewing === 0 && doc.warnings.map(w => <p key={w} className="warning">{w}</p>)}
       {page?.blocks.map(b => <BlockView key={b.id} block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} />)}
       <nav className="turn" aria-label="Chapters">{viewing > 0 && <button onClick={() => setViewing(viewing - 1)}><Icon name="back" size={16} />{doc.sections[viewing - 1]!.title}</button>}<div className="spacer" />{viewing < doc.sections.length - 1 && <button onClick={() => setViewing(viewing + 1)}>{doc.sections[viewing + 1]!.title}<Icon name="next" size={16} /></button>}</nav>
@@ -174,6 +174,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   </div>
 }
 
+/** Each paragraph finds its own direction, so an Arabic quotation in an English book reads from the right, and the other way round. */
 function BlockView({ block, id, current, lit, peek }: { block: Block; id: string; current: number; lit: Set<number>; peek: Peek | undefined }) {
   if (block.kind === 'image') return <figure><img src={`/api/v1/documents/${id}/assets/${encodeURIComponent(block.asset!)}`} alt={block.text} loading="lazy" /></figure>
   const parts: React.ReactNode[] = []
@@ -184,11 +185,11 @@ function BlockView({ block, id, current, lit, peek }: { block: Block; id: string
   }
   if (at < block.text.length) parts.push(block.text.slice(at))
   switch (block.kind) {
-    case 'heading': { const Tag = (['h1', 'h2', 'h3', 'h4'] as const)[Math.min(block.level ?? 1, 4) - 1]!; return <Tag>{parts}</Tag> }
-    case 'quote': return <blockquote>{parts}</blockquote>
-    case 'listItem': return <p className="item">{parts}</p>
-    case 'code': case 'table': return <pre>{parts}</pre>
-    default: return <p>{parts}</p>
+    case 'heading': { const Tag = (['h1', 'h2', 'h3', 'h4'] as const)[Math.min(block.level ?? 1, 4) - 1]!; return <Tag dir="auto">{parts}</Tag> }
+    case 'quote': return <blockquote dir="auto">{parts}</blockquote>
+    case 'listItem': return <p dir="auto" className="item">{parts}</p>
+    case 'code': case 'table': return <pre dir="auto">{parts}</pre>
+    default: return <p dir="auto">{parts}</p>
   }
 }
 

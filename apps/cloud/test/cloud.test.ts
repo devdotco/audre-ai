@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { Library, restoreBackup, writeBackup } from '@audre/library'
-import { createApp } from '@audre/server'
 import { codeFor, Database, S3Store, Seal, stepAt } from '../src/index.ts'
 import { havePostgres } from './postgres.ts'
 import { SCAN, scan } from '../../../packages/ingest/test/fixtures.ts'
-import { BOOK, PASSWORD, service } from './service.ts'
+import { PASSWORD, service } from './service.ts'
 
 const V = 'provider=audre-cloud&voice=audre'
 describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {

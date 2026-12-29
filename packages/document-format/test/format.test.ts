@@ -18,6 +18,12 @@ describe('sentences', () => {
     expect(cut('今日は晴れ。明日は雨。', 'ja')).toEqual(['今日は晴れ。', '明日は雨。'])
     expect(cut('مرحبا بالعالم. كيف حالك؟', 'ar')).toHaveLength(2)
   })
+  test('long sentences pause at the marks of their own script', () => {
+    const arabic = `${'كانت القوارب تعود إلى الميناء ببطء شديد، والرجل يعدها واحدا بعد الآخر؛ '.repeat(8)}ثم أطفأ المصباح.`, parts = cut(arabic, 'ar')
+    expect(parts.length).toBeGreaterThan(1); expect(parts.join(' ')).toBe(arabic); expect(parts.slice(0, -1).every(p => /[،؛]$/.test(p))).toBe(true); expect(Math.max(...parts.map(p => p.length))).toBeLessThan(450)
+    const chinese = `${'船慢慢地回到港口，老人一艘一艘地数着；'.repeat(20)}然后他熄了灯。`, pieces = cut(chinese, 'zh'); expect(pieces.length).toBeGreaterThan(1); expect(pieces.join('')).toBe(chinese); expect(pieces.slice(0, -1).every(p => /[，；]$/.test(p))).toBe(true)
+    expect(splitLong(arabic, 200).join('')).toBe(arabic); expect(splitLong(arabic, 200).slice(0, -1).every(p => /[،؛] $/.test(p))).toBe(true)
+  })
   test('a very long sentence is read in parts, divided at a pause', () => {
     const long = 'When the rain had stopped and the lamps were lit along the harbor wall, the keeper walked down to the water; he counted the boats twice, as he did every night, and wrote the number in a small green book, which he had kept since the winter of the great storm, when eleven of them went out before dawn and only nine came home again.'
     const parts = cut(long); expect(parts.length).toBe(2); expect(parts.join(' ')).toBe(long); expect(parts[0]).toMatch(/[;,]$/); expect(Math.min(...parts.map(p => p.length))).toBeGreaterThan(60)

@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - run: corepack enable && pnpm install --frozen-lockfile
-      - run: pnpm exec tsc
+      - run: pnpm lint && pnpm exec tsc
       - run: pnpm test
         # GitHub's Linux machines have PostgreSQL. Elsewhere the hosted tests are skipped.
         env: { AUDRE_REQUIRE_POSTGRES: "${{ matrix.os == 'ubuntu-latest' && '1' || '' }}" }
@@ -68,8 +68,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: AUDRE_PASSWORD=correct-horse-battery docker compose up -d --build --wait
-      - run: curl -fsS http://localhost:4747/api/v1/health && test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:4747/api/v1/documents)" = 401
+      - run: tests/docker.sh
+  docker-arm:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tests/docker.sh
+  # Every commit there has ever been, because a key stays in the history after its line is gone.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - run: |
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact -v .
   # Builds the real app on each system and uses it: opens books, plays, quits and starts again.
   desktop:
     strategy: { fail-fast: false, matrix: { include: [{ os: ubuntu-latest, app: Audre-linux-x64/Audre, run: xvfb-run -a }, { os: windows-latest, app: Audre-win32-x64/Audre.exe }] } }

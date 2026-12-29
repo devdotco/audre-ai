@@ -2,7 +2,7 @@
 
 This covers one person or household running their own copy. To serve many people with separate accounts, see [HOSTED.md](HOSTED.md).
 
-> CI builds and starts the Docker setup on x64 for every push. It has not been run on arm64 or used day to day.
+> CI builds the Docker setup on x64 and arm64 for every push, starts it and has it make speech. Nobody has used it day to day.
 
 ## Settings
 

@@ -14,6 +14,7 @@
     "@playwright/test": "1.66.1",
     "@types/node": "^24.19.5",
     "ffmpeg-static": "5.3.0",
+    "oxlint": "^1.100.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
@@ -23,11 +24,12 @@
     "dev": "pnpm --filter @audre/web dev",
     "build": "node apps/web/build.mjs",
     "typecheck": "tsc && tsc -p apps/marketing",
+    "lint": "oxlint",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:hosted": "playwright test -c playwright.hosted.config.ts",
     "licenses:check": "node scripts/licenses.mjs",
-    "check": "tsc && tsc -p apps/marketing && vitest run && node apps/web/build.mjs && node scripts/licenses.mjs",
+    "check": "oxlint && tsc && tsc -p apps/marketing && vitest run && node apps/web/build.mjs && node scripts/licenses.mjs",
     "build:desktop": "node apps/desktop/build.mjs",
     "build:site": "node apps/web/demo/build.mjs && cd apps/marketing && node node_modules/next/dist/bin/next build",
     "test:site": "playwright test -c playwright.site.config.ts"

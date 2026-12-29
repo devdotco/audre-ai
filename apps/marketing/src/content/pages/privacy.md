@@ -49,7 +49,9 @@ This section applies only if you create an account.
 | The key and address of a voice service you connect. The key is stored encrypted | You | To ask that service for speech |
 | The key and address of an AI service you connect for questions. The key is stored encrypted | You | To ask that service your questions |
 | Characters sent to those services each month | Your use | To stop at the limits you set |
-| Sign-ins: when, when last used, and the name you give an access key | Your use | To show you where you are signed in, and to let you end it |
+| Sign-ins: when, when last used, the kind of browser and system, such as "Firefox on Windows", and the name you give an access key | Your use | To show you where you are signed in, and to let you end it |
+| A list of recent sign-ins and changes to your password, address, passkeys and access keys. It holds no internet address | Your use | So that you can see whether someone else has been in |
+| A mark for each browser that opened your account, stored in a scrambled form that differs for each account | Your browser | To write to you when a new one signs in |
 | Books and documents you add, with their titles, authors and pictures | You | To show them to you and read them aloud |
 | Your place, bookmarks, highlights, notes, tags, folders and settings | You | To keep them for you |
 | Text you send only to have it read, through the API | You | To make the speech. The text and the sound are deleted within about an hour |
@@ -62,6 +64,10 @@ This section applies only if you create an account.
 | Counts of sign-in attempts, stored under a scrambled form of the address they came from | Your use | To stop password guessing |
 
 We never see or store your full card number. You give it to Stripe directly.
+
+Audre Cloud uses two cookies, both needed for it to work and neither for advertising. One keeps you signed in for up to 30 days. The other holds a random mark that tells a browser you have used before from a new one. It stays for up to 400 days, also after you sign out, unless you clear it.
+
+When you choose a password, we check it against the public list of leaked passwords at [Have I Been Pwned](https://haveibeenpwned.com/Passwords). Our server sends that service the first 5 of the 40 characters of a scrambled form of the password, which hundreds of other passwords share. It never sends the password, your address or anything else about you.
 
 If you save a book for offline listening, your browser keeps a copy on that device. Signing out there removes it.
 
@@ -112,6 +118,8 @@ We may also disclose information if a valid legal demand requires it, to protect
 | Your account and everything in it | You delete the account. The records go at once, and files normally within minutes |
 | Backups that may still hold deleted information | 30 days after the backup was made |
 | Sign-in attempt counts | Their time limit passes, normally within a day |
+| The list of recent sign-ins and changes | 90 days |
+| The mark of a browser | You change your password, or 400 days after its last sign-in |
 | Server connection records | 30 days, unless needed to investigate a security problem |
 | Invoices and payment records | As long as tax and accounting law requires, normally 7 years |
 

@@ -34,6 +34,8 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Password guessing | Limits per address and per account, kept in the database. IPv6 visitors count by network. Few passwords are checked at once, so guessing cannot use up the processor. Unknown emails answer the same way after the same work | Yes |
 | Stolen password | Optional two-step sign-in. Each code works once, even if sent twice at the same moment. Its keys are encrypted in the database. A reset link does not get around it, and a session that began without a second step cannot change it | Yes |
 | Stolen session | HttpOnly, Secure, SameSite=Strict cookie. Listed and revocable. A new password ends all of them | Yes |
+| A leaked or reused password | New ones are compared with the public list at Have I Been Pwned. Only 5 of 40 characters of a hash are sent. If the list does not answer within 3 seconds, the password is allowed. Older passwords are not checked | Yes |
+| Someone else signing in unnoticed | An email when a browser that has not opened the account before signs in, at most 10 a day, and a list of 90 days of sign-ins and changes. Neither holds an internet address or the full browser line | Yes |
 | Surprise cost, or using more than allowed | Speech is held against a hard limit first, under a lock. Uploads reserve their space before they are written | Yes, many at once |
 | Paying twice, or after leaving | One open checkout for each person. An account cannot be deleted while Stripe would still charge for it | Yes, against a stand-in |
 | One person slowing everyone | Turns between people, and limits on waiting work, storage, notes, feeds and backups | Yes, except under heavy real load |

@@ -19,6 +19,7 @@ group: resources
 | Up next, and saving notes, text and sentence times | Browser tests |
 | Searching the text of every book | Automatic and browser tests |
 | Speech for any text through the API | Automatic tests, for six sound formats |
+| Noticing a stranger on the hosted service: a list of recent sign-ins, and an email when a new browser signs in | Automatic and browser tests |
 | Passkeys on the hosted service | Automatic tests with made-up attacks, and a simulated device in a browser. Not tried with many real phones and keys |
 | Your own online voice on the hosted service | Automatic tests with a stand-in service |
 | Questions about a book | Automatic and browser tests with a stand-in service, and by hand with one real model and all of *Frankenstein*. Most answers were right. One misread its passage |
@@ -28,8 +29,11 @@ group: resources
 | The Windows and Linux apps | Built and used by an automatic test: open, listen, quit and resume. Not tried by a person |
 | Following RSS and Atom feeds, and OPDS book catalogs | Automatic tests, in a browser, and by hand with real feeds and Project Gutenberg’s catalog. Not tried with a real Calibre server |
 | Sync between the app and an Audre server you run | Automatic tests, in browsers and with two libraries |
-| MCP server | Automatic tests, and one session with Claude Code |
-| Docker | Built and started on x64 for every change |
+| MCP server on your computer | Automatic tests, and one session with Claude Code |
+| Assistants connected to a hosted account, with a key or by signing in | Automatic and browser tests, and by hand with Claude Code and the official MCP client. Not tried on the Claude or ChatGPT websites |
+| Very long books | A browser test with a book of three million characters: it opens, jumps and is searched in under four seconds |
+| Text that runs from right to left | Browser tests with Arabic and Hebrew. Audre’s own voices do not speak them |
+| Docker | Built, started and made to speak on x64 and ARM for every change |
 | Accessibility | Automatic WCAG 2.2 AA checks, light and dark, wide and narrow |
 
 ## Works, but not proven
@@ -37,7 +41,7 @@ group: resources
 - **Hearing a whole book.** One has been made, but nobody has listened to it from start to finish.
 - **Voice quality.** So far it has been checked by machines, not by a panel of listeners.
 - **Screen readers.** Nobody has tested Audre with VoiceOver or NVDA yet.
-- **Docker on ARM,** such as a Raspberry Pi.
+- **Docker on a Raspberry Pi.** It runs on ARM servers, but nobody has tried a small computer.
 
 ## Not built
 

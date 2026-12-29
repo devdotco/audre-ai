@@ -61,6 +61,8 @@ services:
       # Email, through any SMTP service. Without it, you hand out links yourself. Only this part sends any.
       AUDRE_SMTP_URL: ${AUDRE_SMTP_URL:-}
       AUDRE_MAIL_FROM: ${AUDRE_MAIL_FROM:-}
+      # New passwords are compared with a public list of leaked ones. Set to off to stop that.
+      AUDRE_LEAKED_PASSWORDS: ${AUDRE_LEAKED_PASSWORDS:-}
     # This computer only. A proxy with TLS goes in front.
     ports: ["127.0.0.1:4748:4748"]
     volumes: [files:/data, reader:/reader:ro]

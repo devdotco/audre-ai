@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
-import { SCAN, scan } from '../../packages/ingest/test/fixtures.ts'
+import { epub, SCAN, scan } from '../../packages/ingest/test/fixtures.ts'
 
 // Opening of Alice's Adventures in Wonderland (1865), public domain worldwide.
 const BOOK = `# Down the Rabbit-Hole
@@ -152,4 +152,22 @@ test('ask about a book: connect a service, get an answer, look at its passage wi
 test('typefaces made for easier reading come with the app', async ({ page, request }) => {
   const { document } = await (await request.post('/api/v1/documents?name=type.md', { data: Buffer.from(`${BOOK}\n\nType.`) })).json(); await page.goto(`/#/book/${document.id}`)
   for (const [value, family] of [['clear', 'Atkinson Hyperlegible'], ['dyslexic', 'OpenDyslexic']] as const) { await page.getByRole('button', { name: 'Text and display' }).click(); await page.getByLabel('Typeface').selectOption(value); await page.keyboard.press('Escape'); await expect.poll(() => page.evaluate(f => [...document.fonts].some(x => x.family.replace(/["']/g, '') === f && x.status === 'loaded'), family)).toBe(true); await page.screenshot({ path: `.data/type-${value}.png` }) }
+})
+
+test('each paragraph reads in its own direction', async ({ page, request }) => {
+  const text = '# Harbor\n\nThe lamp was lit.\n\nكانت القوارب تعود إلى الميناء ببطء. ثم أطفأ الرجل المصباح.\n\n> הסירות חזרו לנמל. הזקן ספר אותן.\n\nNobody spoke, and he wrote “مصباح” in the book.\n'
+  const { document: { id } } = await (await request.post('/api/v1/documents?name=directions.md', { data: Buffer.from(text) })).json(); await page.goto(`/#/book/${id}`)
+  const way = (words: string) => page.getByText(words).first().evaluate(e => { const block = e.closest('p, blockquote, h1')!, s = getComputedStyle(block); return [s.direction, parseFloat(s.borderRightWidth) > 0] })
+  expect(await way('The lamp was lit.')).toEqual(['ltr', false]); expect(await way('كانت القوارب')).toEqual(['rtl', false]); expect(await way('הסירות חזרו')).toEqual(['rtl', true]); expect(await way('Nobody spoke')).toEqual(['ltr', false])
+  // Two sentences each, so the marks of the script were understood.
+  await expect(page.locator('p', { hasText: 'كانت' }).locator('[data-s]')).toHaveCount(2); await page.screenshot({ path: 'test-results/directions.png' }); await request.delete(`/api/v1/documents/${id}`)
+})
+test('a book of three million characters opens, jumps and is searched without a wait', async ({ page, request }) => {
+  const lines = ['The harbor was quiet, and the lamps were lit along the wall.', 'He counted the boats twice, as he did every night, and wrote the number in a small green book.', '“One is still out,” she said.', 'Mr. Hale paid $3.50 for it in 1884.'], filler = `<p>${lines.join(' ')}</p>`.repeat(40)
+  const file = epub(Object.fromEntries(Array.from({ length: 360 }, (_, i) => [`c${String(i).padStart(3, '0')}.xhtml`, `<html><body><h1>Chapter ${i + 1}</h1><p>This is evening ${i + 1}.</p>${filler}</body></html>`])))
+  const { document: book } = await (await request.post('/api/v1/documents?name=long.epub', { data: Buffer.from(file) })).json(); expect(book.characterCount).toBeGreaterThan(3e6)
+  const quick = async (what: () => Promise<unknown>) => { const from = Date.now(); await what(); expect(Date.now() - from).toBeLessThan(4000) }
+  await quick(async () => { await page.goto(`/#/book/${book.id}`); await page.locator('[data-s]').first().waitFor() }); const place = Math.floor(book.sentenceCount * 0.7)
+  await quick(async () => { await page.getByLabel('Position in book').fill(String(place)); await expect(page.locator('.current')).toHaveAttribute('data-s', String(place)) })
+  await quick(async () => { await page.getByRole('button', { name: 'Search in this book' }).click(); await page.getByRole('searchbox').fill('evening 299'); await expect(page.getByText('This is evening 299.').last()).toBeVisible() }); await request.delete(`/api/v1/documents/${book.id}`)
 })

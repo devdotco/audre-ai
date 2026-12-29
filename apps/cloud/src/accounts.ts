@@ -59,7 +59,7 @@ export class Accounts {
     return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb, twoStep: r.two_step, strong: r.strong, passkeys: r.passkeys, key: r.name !== null, admin: r.admin }
   }
   async signOut(t: string): Promise<void> { await this.#db.pool.query('DELETE FROM sessions WHERE hash = $1', [hash(t)]) }
-  async sessions(account: string, current: string): Promise<object[]> { return (await this.#db.pool.query('SELECT left(hash, 16) AS id, name, reading, created_at, used_at, hash = $2 AS current FROM sessions WHERE account_id = $1 AND expires_at > now() ORDER BY used_at DESC', [account, hash(current)])).rows.map(r => ({ id: r.id, name: r.name, reading: r.reading, createdAt: r.created_at, usedAt: r.used_at, current: r.current })) }
+  async sessions(account: string, current: string): Promise<object[]> { return (await this.#db.pool.query('SELECT left(hash, 16) AS id, name, device, reading, created_at, used_at, hash = $2 AS current FROM sessions WHERE account_id = $1 AND expires_at > now() ORDER BY used_at DESC', [account, hash(current)])).rows.map(r => ({ id: r.id, name: r.name, device: r.device, reading: r.reading, createdAt: r.created_at, usedAt: r.used_at, current: r.current })) }
   async revoke(account: string, id: string): Promise<boolean> { return ((await this.#db.pool.query('DELETE FROM sessions WHERE account_id = $1 AND left(hash, 16) = $2', [account, id])).rowCount ?? 0) > 0 }
   /** After the passkey itself was checked. */
   passkeySession(account: string): Promise<string> { return this.#session(account, { strong: true }) }
@@ -92,35 +92,35 @@ export class Accounts {
     const { rows: [a] } = await this.#db.pool.query('SELECT password FROM accounts WHERE id = $1', [account])
     if (!a || !await opens(password, a.password)) throw new CloudError(403, 'wrong_password', 'That is not your current password.'); return a.password
   }
-  /** Signs out everywhere, tokens included. The password changes first, so that a sign-in going on at that moment either sees the new one or is ended here. */
+  /** Signs out everywhere, tokens included, and forgets which browsers were known. The password changes first, so that a sign-in going on at that moment either sees the new one or is ended here. */
   async #change(account: string, password: string): Promise<void> {
     const sealed = await seal(password), c = await this.#db.pool.connect()
-    try { await c.query('BEGIN'); await c.query('UPDATE accounts SET password = $2 WHERE id = $1', [account, sealed]); await c.query('DELETE FROM sessions WHERE account_id = $1', [account]); await c.query('DELETE FROM connections WHERE account_id = $1', [account]); await c.query('DELETE FROM links WHERE account_id = $1', [account]); await c.query('COMMIT') } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e } finally { c.release() }
+    try { await c.query('BEGIN'); await c.query('UPDATE accounts SET password = $2 WHERE id = $1', [account, sealed]); await c.query('DELETE FROM sessions WHERE account_id = $1', [account]); await c.query('DELETE FROM connections WHERE account_id = $1', [account]); await c.query('DELETE FROM links WHERE account_id = $1', [account]); await c.query("SELECT set_config('audre.account', $1, true)", [account]); await c.query('DELETE FROM devices WHERE account_id = $1', [account]); await c.query('COMMIT') } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e } finally { c.release() }
   }
   /** Then starts one new session, as strong as the one that asked. */
   async setPassword(account: string, password: string, strong = false): Promise<string> { await this.#change(account, password); return this.#session(account, { strong }) }
   async resetLink(email: string): Promise<string> { const t = token(), r = await this.#db.pool.query("INSERT INTO links (hash, kind, account_id, expires_at) SELECT $1, 'reset', id, now() + interval '1 hour' FROM accounts WHERE email = $2", [hash(t), email.trim().toLowerCase()]); if (!r.rowCount) throw new Error('No account has that email address.'); return t }
   /** Nothing changes until the new address opens its link. */
   async startEmail(account: string, email: string): Promise<string> { const t = token(); await this.#db.pool.query("WITH old AS (DELETE FROM links WHERE account_id = $2 AND kind = 'email') INSERT INTO links (hash, kind, account_id, email, expires_at) VALUES ($1, 'email', $2, $3, now() + interval '1 day')", [hash(t), account, email.trim().toLowerCase()]); return t }
-  /** Returns the address that was replaced. */
-  async finishEmail(t: string, from: string): Promise<string> {
+  /** `old` is the address that was replaced. */
+  async finishEmail(t: string, from: string): Promise<{ account: string; old: string }> {
     await this.limit(`from ${from}`, 30, 900)
     const { rows: [l] } = await this.#db.pool.query("DELETE FROM links WHERE hash = $1 AND kind = 'email' AND expires_at > now() RETURNING account_id, email", [hash(t)]); if (!l) throw new CloudError(403, 'invalid_link', 'This link has expired or was already used.')
     const { rows: [old] } = await this.#db.pool.query('SELECT email FROM accounts WHERE id = $1', [l.account_id])
     // A reset link sent to the old address must stop working too.
     try { await this.#db.pool.query("WITH old AS (DELETE FROM links WHERE account_id = $1) UPDATE accounts SET email = $2 WHERE id = $1", [l.account_id, l.email]) } catch (e) { if ((e as { code?: string }).code === '23505') throw new CloudError(409, 'exists', 'Another account uses that address.'); throw e }
-    return old.email
+    return { account: l.account_id, old: old.email }
   }
   /** Someone with two-step sign-in still needs their code, so for them a reset ends at the sign-in page. */
-  async reset(t: string, password: string, from: string): Promise<string | undefined> {
+  async reset(t: string, password: string, from: string): Promise<{ account: string; email: string; session?: string }> {
     await this.limit(`from ${from}`, 30, 900)
     const { rows: [l] } = await this.#db.pool.query("DELETE FROM links WHERE hash = $1 AND kind = 'reset' AND expires_at > now() RETURNING account_id", [hash(t)])
     if (!l) throw new CloudError(403, 'invalid_link', 'This link has expired or was already used.')
     // Whoever lost control of an account gets all of it back, including from a passkey someone else added.
     await this.#change(l.account_id, password); await this.#db.pool.query('DELETE FROM passkeys WHERE account_id = $1', [l.account_id])
     // An email address alone must not lead to the admin page.
-    const { rows: [a] } = await this.#db.pool.query('UPDATE accounts SET admin = admin AND totp IS NOT NULL WHERE id = $1 RETURNING totp IS NOT NULL AS two_step', [l.account_id])
-    return a?.two_step ? undefined : this.#session(l.account_id)
+    const { rows: [a] } = await this.#db.pool.query('UPDATE accounts SET admin = admin AND totp IS NOT NULL WHERE id = $1 RETURNING email, totp IS NOT NULL AS two_step', [l.account_id])
+    return { account: l.account_id, email: a.email, ...(a.two_step ? {} : { session: await this.#session(l.account_id) }) }
   }
   /** Checks a code and uses it up in one statement, so the same code cannot pass twice at the same moment. */
   async #passes(account: string, code: string): Promise<boolean> {
