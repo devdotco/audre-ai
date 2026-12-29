@@ -11,7 +11,7 @@ Work in this order: stop the harm, keep the evidence, repair, tell people, learn
 | One account is in the wrong hands | `audre disable <email>`. It ends every session and access key of that account |
 | An admin account is in the wrong hands | The same, then `audre admin-off <email>`. Read the list of actions on the admin page. A password reset also takes admin away, unless two-step sign-in is on |
 | Many accounts, or you do not know | `docker compose stop web worker`. The site goes down, and nothing is lost |
-| Everyone must sign in again | `docker compose exec -T database psql -U postgres -d audre -c 'DELETE FROM sessions'`. This also ends access keys used for sync |
+| Everyone must sign in again | `docker compose exec -T database psql -U postgres -d audre -c 'DELETE FROM sessions; DELETE FROM connections'`. This also ends access keys used for sync, and assistants |
 | Wrong charges | Remove `AUDRE_BILLING_OPEN` from `.env` and run `docker compose --profile billing up -d --no-build billing`. Refund in Stripe |
 | The server itself | Turn on the host's firewall for everything but your own address. Do not delete the server |
 

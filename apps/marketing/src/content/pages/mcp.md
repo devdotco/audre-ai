@@ -33,13 +33,20 @@ It uses the same library as the app. Set `AUDRE_DATA_DIR` in the assistant's set
 
 This is for people with an account on an Audre server, which for our own is by invitation only.
 
+**With an assistant that asks you to sign in.** This is how remote connections work on the Claude website and in ChatGPT, if your plan there lets you add your own.
+
+1. In the assistant, add a custom connector with the address of your Audre server followed by `/api/v1/mcp`. For ours that is `https://app.audre.ai/api/v1/mcp`.
+2. It sends you to Audre. Sign in, check which website is asking, and choose **Allow**.
+
+**With an assistant that takes a key,** or for your own scripts:
+
 1. In Audre, open **Settings** and choose **Create an access key** under Account.
 2. Choose **An AI assistant, only to read**.
 3. Give the assistant the address and key that Audre shows. For Claude Code, copy the whole command.
 
-The key can read your books and notes. It cannot add, change or delete anything, and it opens nothing else in your account. End it at any time in the list of places where you are signed in. It ends by itself after a year.
+Either way, the assistant can read your books and notes. It cannot add, change or delete anything, and it opens nothing else in your account. End it at any time in the list of places where you are signed in. A new password ends it too. A key ends by itself after a year, and a connection after 90 days without use.
 
-This works with assistants that let you enter a key. Some, such as the Claude and ChatGPT websites, ask you to sign in instead, and Audre does not support that yet.
+We have tested the key with Claude Code, and signing in with the official MCP client library. **Nobody has tried it on the Claude or ChatGPT websites yet.**
 
 ## What an assistant can do
 

@@ -91,6 +91,14 @@ const MIGRATIONS = [`
 `, `
   -- A key for an assistant reads books at one address, and opens nothing else.
   ALTER TABLE sessions ADD COLUMN reading boolean NOT NULL DEFAULT false;
+`, `
+  -- Assistants a person let in on our own page. Like sessions, they are looked up before anyone is known, so they stand beside the accounts. Only hashes of codes and passes are kept.
+  CREATE TABLE clients (id text PRIMARY KEY, name text NOT NULL, redirects text[] NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), used_at timestamptz NOT NULL DEFAULT now());
+  CREATE TABLE connections (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, client text NOT NULL, name text NOT NULL, host text NOT NULL, redirect text NOT NULL, challenge text NOT NULL,
+    code text NOT NULL UNIQUE, code_until timestamptz NOT NULL, started boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(), used_at timestamptz NOT NULL DEFAULT now());
+  CREATE INDEX connections_account ON connections (account_id); CREATE INDEX connections_client ON connections (client);
+  CREATE TABLE passes (hash text PRIMARY KEY, connection_id uuid NOT NULL REFERENCES connections ON DELETE CASCADE, refresh boolean NOT NULL, expires_at timestamptz NOT NULL, spent_at timestamptz);
+  CREATE INDEX passes_connection ON passes (connection_id);
 `]
 
 export type Query = pg.PoolClient

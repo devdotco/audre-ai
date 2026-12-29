@@ -44,6 +44,9 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Harmful text in a website article from the shared content system | Only listed tags survive, scripts and frames are dropped, pictures come through our own address | Yes |
 | Syncing more than a person agreed to | Off at first. Places-only mode compares on the computer and sends nothing about other books | Yes |
 | A stolen access key | HTTPS only, kept with the API keys, never shown again. It can be ended in the account | Yes |
+| A trick to connect a stranger's assistant | A signed-in person must say yes on our page, which cannot be framed or answered from elsewhere. It leads with the address they will be sent to. Only addresses named beforehand are used. The account's owner gets a message | Yes. Someone who chooses Allow for a site they do not know has let it in |
+| A copied code or pass | One use, PKCE, bound to the asker and return address. A second use ends the connection. Only hashes are stored | Yes |
+| Our server made to fetch private addresses, by an assistant's own description | Only for signed-in people, with the same checks as web pages, 20 KB at most | Yes, the shared checks |
 | A misled assistant, or its stolen key | The key works at one address, reads one account and can change nothing. A full key is refused there, so nobody hands one over by habit. What the assistant does with what it read is beyond Audre | Yes |
 | An admin account in the wrong hands | Made only from the command line. Two-step sign-in and a browser are required. It cannot open books, change other admins or, with email set up, see password links. Every action is listed | Yes |
 | Private books left in a shared browser | The service worker stores only books a person chose to keep. Signing out, or another account signing in, removes them | Yes |
