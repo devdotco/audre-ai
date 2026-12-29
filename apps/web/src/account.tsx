@@ -2,6 +2,7 @@
 /** Everything that only exists when Audre is a hosted service: accounts, invitations and usage. */
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, message, request } from './api.ts'
+import { forget } from './offline.ts'
 import { Dialog, Mark, megabytes } from './ui.tsx'
 
 interface Legal { terms: string; privacy: string; version: string }
@@ -67,7 +68,7 @@ export function AccountSection() {
     <label>Storage: {megabytes(usage.bytes)} of {megabytes(limits.storageGigabytes * 1e9)}<progress value={usage.bytes} max={limits.storageGigabytes * 1e9 || 1} /></label></>}
     <h3>Where you are signed in</h3>
     <ul className="jobs">{sessions.map(s => <li key={s.id}><div><strong>{s.name ?? 'Browser'}</strong> <span className="muted">{s.current ? 'This one' : `Last used ${day(s.usedAt)}`}</span></div>{!s.current && <button aria-label={`Sign out ${s.name ?? 'browser'}, last used ${day(s.usedAt)}`} onClick={() => void act(api.delete(`/account/sessions/${s.id}`), 'Signed out there.')}>Sign out</button>}</li>)}</ul>
-    <p className="row"><button onClick={() => void api.delete('/session').then(() => location.reload())}>Sign out</button><button onClick={() => { setNote(undefined); setPanel('password') }}>Change password</button>{mail && <button onClick={() => { setNote(undefined); setPanel('email') }}>Change email</button>}{account.twoStep.available && <button onClick={() => { setNote(undefined); setPanel('two-step') }}>{account.twoStep.on ? 'Turn off two-step sign-in' : 'Turn on two-step sign-in'}</button>}<button onClick={() => { setNote(undefined); setSecret(''); setPanel('token') }}>Create an access key</button><button className="destructive" onClick={() => { setNote(undefined); setPanel('delete') }}>Delete account…</button></p>
+    <p className="row"><button onClick={() => void api.delete('/session').then(forget).then(() => location.reload())}>Sign out</button><button onClick={() => { setNote(undefined); setPanel('password') }}>Change password</button>{mail && <button onClick={() => { setNote(undefined); setPanel('email') }}>Change email</button>}{account.twoStep.available && <button onClick={() => { setNote(undefined); setPanel('two-step') }}>{account.twoStep.on ? 'Turn off two-step sign-in' : 'Turn on two-step sign-in'}</button>}<button onClick={() => { setNote(undefined); setSecret(''); setPanel('token') }}>Create an access key</button><button className="destructive" onClick={() => { setNote(undefined); setPanel('delete') }}>Delete account…</button></p>
     {panel === 'password' && <Dialog title="Change password" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); void act(api.post('/account/password', { current: f('current'), password: f('password') }), 'Password changed. You are signed out everywhere else.') }}>
       <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label><NewPassword label="New password" />{inUse}<button className="primary">Change password</button></form></Dialog>}
     {panel === 'email' && <Dialog title="Change your email address" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); void act(api.post('/account/email', { email: f('email').trim(), password: f('password') }), 'Check your new address for a link. Until you open it, nothing changes.') }}>
@@ -77,7 +78,7 @@ export function AccountSection() {
     {panel === 'two-step' && <TwoStep on={account.twoStep.on} onClose={() => { setPanel(undefined); void load() }} />}
     {panel === 'delete' && <Dialog title="Delete your account" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); removeAccount(f('password')) }}><p>This deletes your books, notes, places and audio from this service for good. Back up your library first if you want to keep it.</p><label>Current password<input name="password" type="password" autoComplete="current-password" required /></label>{inUse}<button className="destructive">Delete everything</button></form></Dialog>}
   </section>
-  function removeAccount(password: string) { api.remove('/account', { password }).then(() => { location.hash = '#/'; location.reload() }, x => setNote({ text: message(x), bad: true })) }
+  function removeAccount(password: string) { api.remove('/account', { password }).then(forget).then(() => { location.hash = '#/'; location.reload() }, x => setNote({ text: message(x), bad: true })) }
 }
 
 interface Plan { id: string; name: string; cents: number; hours: number; storageGigabytes: number }

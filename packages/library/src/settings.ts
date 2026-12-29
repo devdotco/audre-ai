@@ -29,6 +29,8 @@ export const Settings = z.object({
   remoteProviders: z.array(RemoteProvider).max(10).default([]),
   /** Websites and book catalogs the person follows. Read only when they open one. */
   feeds: z.array(z.object({ url: z.url({ protocol: /^https?$/ }).max(2000), title: z.string().trim().min(1).max(200) })).max(200).default([]),
+  /** What to play after this book, by document number. */
+  queue: z.array(z.string().max(60)).max(100).default([]),
   /** Off until the person connects an account. `places` never reveals a book the account does not already have. */
   sync: z.object({ url: z.url({ protocol: /^https?$/ }).max(500), include: z.enum(['places', 'books']), consentedAt: z.iso.datetime() }).nullable().default(null),
 })

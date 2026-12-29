@@ -6,7 +6,7 @@ import type { ProviderInfo, VoiceInfo } from '../../../packages/tts-contract/src
 export type { Annotation, AudreDocument, DocumentSummary, Settings }
 export interface Status {
   /** Set when Audre is a hosted service, and not a program on this computer. */
-  hosted?: { hoursUsed: number; hours: number; admin?: boolean }
+  hosted?: { hoursUsed: number; hours: number; admin?: boolean; account?: string }
   version: string; source: string; ffmpeg: boolean; keychain: boolean; audio: { files: number; bytes: number }
   model: { selected: string; ready: boolean; installing?: { variant: string; done: number; total: number }; error?: string; variants: { id: 'standard' | 'high'; label: string; installed: boolean }[] }
   providers: (ProviderInfo & { ready: boolean; detail?: string; charactersThisMonth?: number })[]

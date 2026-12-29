@@ -17,9 +17,12 @@ export const NewUrl = z.object({ url: z.string().max(2000), feed: z.string().max
 export const FeedAddress = z.object({ url: z.string().max(2000) })
 export const NewText = z.object({ title: z.string().trim().max(200).default(''), text: z.string().min(1).max(20e6) })
 export const Details = z.object({ title: z.string().trim().min(1).max(300), author: z.string().trim().max(300), tags: z.array(z.string().trim().min(1).max(50)).max(30), folder: z.string().trim().max(100).describe('Empty takes the book out of its folder') }).partial().strict()
-export const Position = z.object({ sentence: z.number().int().min(0) })
+export const Position = z.object({ sentence: z.number().int().min(0), at: z.iso.datetime().optional().describe('When the person was there, if that was earlier. An older place never replaces a newer one') })
+/** Never in the future, or a wrong clock would hold the place there. */
+export const placedAt = (at: string | undefined) => new Date(Math.min(Date.now(), at ? Date.parse(at) : Infinity))
 export const NewAnnotation = z.object({ kind: z.enum(['bookmark', 'highlight']), sentence: z.number().int().min(0), endSentence: z.number().int().min(0), note: z.string().max(10_000).default('') })
 export const Note = z.object({ note: z.string().max(10_000) })
+export const SpeechQuery = VoiceQuery.extend({ compact: z.literal('1').optional().describe('A small MP3 in place of WAV. Word times are then in the X-Audre-Words header') })
 export const NewExport = VoiceQuery.extend({ format: z.enum(EXPORT_FORMATS), sections: z.array(z.number().int().min(0)).max(10_000).optional() })
 
 const id = z.string(), Summary = z.object({ id, revision: z.string(), title: z.string(), author: z.string(), language: z.string(), sourceName: z.string(), sourceUrl: z.string().nullable(), hasCover: z.boolean(), sentenceCount: z.number(), characterCount: z.number(), createdAt: z.string(), openedAt: z.string().nullable(), position: z.number().describe('The sentence last read'), tags: z.array(z.string()), folder: z.string().describe('Empty when it is in no folder') })
@@ -67,7 +70,7 @@ export const ROUTES: Record<string, Route> = {
   'POST /documents/:id/annotations': { summary: 'Add a bookmark or highlight', body: NewAnnotation, status: 201, gives: Annotation },
   'PATCH /documents/:id/annotations/:annotation': { summary: 'Change a note', body: Note, status: 204 },
   'DELETE /documents/:id/annotations/:annotation': { summary: 'Delete a bookmark or highlight', status: 204 },
-  'GET /documents/:id/sentences/:n/audio': { summary: 'Speech for one sentence, counted from zero', query: VoiceQuery, gives: WAV, also: { 204: 'The sentence has nothing to say' } },
+  'GET /documents/:id/sentences/:n/audio': { summary: 'Speech for one sentence, counted from zero', query: SpeechQuery, gives: WAV, also: { 204: 'The sentence has nothing to say' } },
   'DELETE /documents/:id/audio': { summary: 'Delete the saved audio of one book', status: 204 },
   'DELETE /audio': { summary: 'Delete all saved audio', status: 204 },
   'GET /exports': { summary: 'All audiobook exports and their progress', gives: z.array(Export.loose()) },

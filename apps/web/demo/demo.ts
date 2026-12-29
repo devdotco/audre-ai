@@ -8,7 +8,7 @@ import type { Annotation, AudreDocument, DocumentSummary, Settings, Status } fro
 import data from './data.json' with { type: 'json' }
 
 const books = data.books as unknown as { summary: DocumentSummary; document: AudreDocument; annotations: Annotation[] }[]
-let settings = { ...data.settings, provider: 'kokoro-local', voice: 'audre', feeds: [] } as unknown as Settings
+let settings = { ...data.settings, provider: 'kokoro-local', voice: 'audre', feeds: [], queue: [] } as unknown as Settings
 const LIMIT = 'This demo has only a few pages and four voices.'
 const status: Status = {
   version: data.version, source: '/open-source', ffmpeg: true, keychain: false, audio: { files: 0, bytes: 0 },

@@ -1,28 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { placesOf } from '../../../packages/document-format/src/words.ts'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, ApiError, message, type Annotation, type AudreDocument, type DocumentSummary, type ExportInfo, type VoiceGroup } from './api.ts'
 import { ModelNotice, type Shared } from './library.tsx'
+import { KeepHere, plainText, saveText, setQueue, Shortcuts, UpNext } from './more.tsx'
+import { pendingPlace, savePlace } from './offline.ts'
 import { CHARACTERS_PER_SECOND, Player } from './player.ts'
 import { Dialog, duration, Icon, megabytes, plural, voiceName } from './ui.tsx'
 
+const Pages = lazy(() => import('./pages.tsx'))
 type Block = AudreDocument['sections'][number]['blocks'][number]
 interface Flat { section: number; block: Block; text: string; before: number }
-interface Look { size: number; font: 'serif' | 'sans'; leading: number; width: number; spaced: boolean; theme: 'auto' | 'light' | 'dark'; follow: boolean; words: boolean }
+interface Look { size: number; font: 'serif' | 'sans'; leading: number; width: number; spaced: boolean; theme: 'auto' | 'light' | 'sepia' | 'dark'; follow: boolean; words: boolean }
 const DEFAULT_LOOK: Look = { size: 20, font: 'serif', leading: 1.65, width: 38, spaced: false, theme: 'auto', follow: true, words: true }
 const readLook = (): Look => { try { return { ...DEFAULT_LOOK, ...JSON.parse(localStorage.getItem('audre.look') ?? '{}') } } catch { return DEFAULT_LOOK } }
 export const applyTheme = (theme: Look['theme']) => { if (theme === 'auto') delete document.documentElement.dataset['theme']; else document.documentElement.dataset['theme'] = theme }
 applyTheme(readLook().theme)
 const RATES = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
-export function Reader({ id, ...shared }: Shared & { id: string }) {
+export function Reader({ id, start = false, ...shared }: Shared & { id: string; /** Begin by itself, because the book before it ended. */ start?: boolean }) {
   const [book, setBook] = useState<{ summary: DocumentSummary; document: AudreDocument; annotations: Annotation[] }>(), [error, setError] = useState('')
   useEffect(() => { let live = true; api.get<NonNullable<typeof book>>(`/documents/${id}`).then(b => { if (live) setBook(b) }, e => { if (live) setError(message(e)) }); return () => { live = false } }, [id])
   if (error) return <main className="signin"><p role="alert">{error}</p><a href="#/">Back to the library</a></main>
-  return book ? <OpenBook {...book} {...shared} /> : <main className="signin" aria-busy="true"><p className="muted">Opening…</p></main>
+  return book ? <OpenBook {...book} start={start} {...shared} /> : <main className="signin" aria-busy="true"><p className="muted">Opening…</p></main>
 }
 
-function OpenBook({ summary, document: doc, annotations: saved, status, settings, refresh }: Shared & { summary: DocumentSummary; document: AudreDocument; annotations: Annotation[] }) {
+function OpenBook({ summary, document: doc, annotations: saved, start, status, settings, refresh }: Shared & { summary: DocumentSummary; document: AudreDocument; annotations: Annotation[]; start: boolean }) {
   const flat = useMemo(() => { const out: Flat[] = []; let before = 0; for (const s of doc.sections) for (const block of s.blocks) for (const r of block.sentences) { const text = block.text.slice(r.start, r.end); out.push({ section: s.id, block, text, before }); before += text.length } return out }, [doc])
   const starts = useMemo(() => doc.sections.map(s => s.blocks.flatMap(b => b.sentences)[0]?.id ?? 0), [doc])
   const voice = useRef(settings); voice.current = settings
@@ -31,16 +34,16 @@ function OpenBook({ summary, document: doc, annotations: saved, status, settings
     const p = new Player({
       count: flat.length, characters: n => flat[n]!.text.length, sectionEnd: n => (starts.find(s => s > n) ?? flat.length) - 1,
       url: n => { const { provider, voice: v, generationRate } = voice.current; return `/api/v1/documents/${summary.id}/sentences/${n}/audio?${new URLSearchParams({ provider, voice: v, rate: String(generationRate) })}` },
-    }, summary.position, Number(localStorage.getItem('audre.rate')) || 1)
-    setPlayer(p); return () => p.destroy()
-  }, [flat, starts, summary.id, summary.position])
+    }, pendingPlace(summary.id) ?? summary.position, Number(localStorage.getItem('audre.rate')) || 1)
+    setPlayer(p); if (start) { history.replaceState(null, '', `#/book/${summary.id}`); void p.play(p.state.sentence >= flat.length - 1 ? 0 : undefined) } return () => p.destroy()
+  }, [flat, starts, summary.id, summary.position, start])
   return player ? <BookView {...{ player, summary, doc, flat, starts, saved, status, settings, refresh }} /> : null
 }
 
-type Panel = 'contents' | 'search' | 'notes' | 'look' | 'voice' | 'export' | 'sleep'
+type Panel = 'more' | 'next' | 'keys' | 'contents' | 'search' | 'notes' | 'look' | 'voice' | 'export' | 'sleep'
 function BookView({ player, summary, doc, flat, starts, saved, status, settings, refresh }: Shared & { player: Player; summary: DocumentSummary; doc: AudreDocument; flat: Flat[]; starts: number[]; saved: Annotation[] }) {
   const state = useSyncExternalStore(player.subscribe, player.snapshot), current = flat[state.sentence], section = current?.section ?? 0
-  const [viewing, setViewing] = useState(section), [panel, setPanel] = useState<Panel>(), [notes, setNotes] = useState(saved), [look, setLook] = useState(readLook), [toast, setToast] = useState('')
+  const [viewing, setViewing] = useState(section), [panel, setPanel] = useState<Panel>(), [notes, setNotes] = useState(saved), [look, setLook] = useState(readLook), [toast, setToast] = useState(''), [original, setOriginal] = useState(false)
   const text = useRef<HTMLElement>(null), say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast(''), 3500) }, [])
   const saveLook = (c: Partial<Look>) => { const next = { ...look, ...c }; setLook(next); localStorage.setItem('audre.look', JSON.stringify(next)); applyTheme(next.theme) }
 
@@ -72,7 +75,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   const first = useRef(true)
   useEffect(() => {
     if (first.current) { first.current = false; return }
-    const save = (keepalive: boolean) => void fetch(`/api/v1/documents/${summary.id}/position`, { method: 'PUT', keepalive, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentence: state.sentence }) }).catch(() => {})
+    const save = (keepalive: boolean) => savePlace(summary.id, state.sentence, keepalive)
     const t = setTimeout(() => save(false), 400), leave = () => save(true)
     addEventListener('pagehide', leave); return () => { clearTimeout(t); removeEventListener('pagehide', leave); save(true) }
   }, [state.sentence, summary.id])
@@ -105,7 +108,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
-      const act: Record<string, () => void> = { ' ': () => player.toggle(), k: () => player.toggle(), ArrowLeft: () => player.goTo(player.state.sentence - 1), ArrowRight: () => player.goTo(player.state.sentence + 1), j: () => player.skip(-15), l: () => player.skip(30), b: () => void mark('bookmark'), h: () => void mark('highlight'), '/': () => setPanel('search'), c: () => setPanel('contents') }
+      const act: Record<string, () => void> = { ' ': () => player.toggle(), k: () => player.toggle(), ArrowLeft: () => player.goTo(player.state.sentence - 1), ArrowRight: () => player.goTo(player.state.sentence + 1), j: () => player.skip(-15), l: () => player.skip(30), b: () => void mark('bookmark'), h: () => void mark('highlight'), '/': () => setPanel('search'), '?': () => setPanel('keys'), c: () => setPanel('contents') }
       if (e.key === ' ' && /^(BUTTON|A)$/.test(t.tagName)) return
       if (act[e.key]) { e.preventDefault(); act[e.key]!() }
     }
@@ -115,18 +118,24 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   const lit = useMemo(() => { const s = new Set<number>(); for (const a of notes) if (a.kind === 'highlight') for (let i = a.sentence; i <= a.endSentence; i++) s.add(i); return s }, [notes])
   const total = summary.characterCount || 1, done = current ? current.before : 0, remaining = (total - done) / CHARACTERS_PER_SECOND / state.rate
   const go = (n: number) => { player.goTo(n); setViewing(flat[n]!.section); setPanel(undefined) }
+  const printed = flat.some(f => f.block.page) && /\.pdf$/i.test(summary.sourceName), pageAt = (n: number) => flat[n]?.block.page ?? 1
+  // The next book on the list, once this one has ended.
+  const upNext = settings.queue.filter(x => x !== summary.id)[0]
+  useEffect(() => { if (state.finished && upNext) void setQueue({ settings, refresh }, settings.queue.filter(x => x !== upNext && x !== summary.id)).then(() => { location.hash = `#/book/${upNext}/play` }, e => say(message(e))) }, [state.finished])
+  const notesText = () => `# ${summary.title}\n${summary.author ? `\n${summary.author}\n` : ''}${notes.map(a => `\n## ${doc.sections[flat[a.sentence]!.section]!.title}\n\n> ${flat.slice(a.sentence, a.endSentence + 1).map(f => f.text).join(' ')}\n${a.note ? `\n${a.note}\n` : ''}`).join('')}`
   const page = doc.sections[viewing], selected = status.providers.find(p => p.id === settings.provider)
   const press = (e: React.MouseEvent) => { if (!getSelection()?.isCollapsed) return; const s = (e.target as HTMLElement).closest<HTMLElement>('[data-s]')?.dataset['s']; if (s) void player.play(Number(s)) }
 
   return <div className="reader">
     <header className="top" aria-label="Book"><a className="icon" href="#/" aria-label="Back to the library"><Icon name="back" /></a><div className="now"><strong>{summary.title}</strong><span>{page?.title}</span></div>
-      <button className="icon" aria-label="Contents" onClick={() => setPanel('contents')}><Icon name="list" /></button><button className="icon" aria-label="Search in this book" onClick={() => setPanel('search')}><Icon name="search" /></button><button className="icon" aria-label="Bookmarks and notes" onClick={() => setPanel('notes')}><Icon name="bookmark" /></button><button className="icon" aria-label="Text and display" onClick={() => setPanel('look')}><Icon name="type" /></button><button className="icon" aria-label="Export audio" onClick={() => setPanel('export')}><Icon name="download" /></button></header>
+      <button className="icon" aria-label="Contents" onClick={() => setPanel('contents')}><Icon name="list" /></button><button className="icon" aria-label="Search in this book" onClick={() => setPanel('search')}><Icon name="search" /></button><button className="icon" aria-label="Bookmarks and notes" onClick={() => setPanel('notes')}><Icon name="bookmark" /></button><button className="icon" aria-label="Text and display" onClick={() => setPanel('look')}><Icon name="type" /></button><button className="icon" aria-label="Export audio" onClick={() => setPanel('export')}><Icon name="download" /></button><button className="icon" aria-label="More" onClick={() => setPanel('more')}><Icon name="more" /></button></header>
     {settings.provider === 'kokoro-local' && !status.model.ready && <div className="reader-notice"><ModelNotice status={status} refresh={refresh} /></div>}
-    <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} dir="auto" style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
+    {original && <main className="original" aria-label="Pages"><Suspense fallback={<p className="muted">Opening the pages…</p>}><Pages id={summary.id} title={summary.title} page={pageAt(state.sentence)} onListen={p => { const n = flat.findIndex(f => (f.block.page ?? 0) >= p); if (n >= 0) void player.play(n) }} /></Suspense></main>}
+    {!original && <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} dir="auto" style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
       {viewing === 0 && doc.warnings.map(w => <p key={w} className="warning">{w}</p>)}
       {page?.blocks.map(b => <BlockView key={b.id} block={b} id={summary.id} current={state.sentence} lit={lit} />)}
       <nav className="turn" aria-label="Chapters">{viewing > 0 && <button onClick={() => setViewing(viewing - 1)}><Icon name="back" size={16} />{doc.sections[viewing - 1]!.title}</button>}<div className="spacer" />{viewing < doc.sections.length - 1 && <button onClick={() => setViewing(viewing + 1)}>{doc.sections[viewing + 1]!.title}<Icon name="next" size={16} /></button>}</nav>
-    </main>
+    </main>}
     <footer className="player" aria-label="Player">
       {state.error && <p className="error" role="alert">{state.error}</p>}
       {viewing !== section && <button className="return" onClick={() => setViewing(section)}>Return to where you are</button>}
@@ -140,14 +149,17 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
 
     {panel === 'contents' && <Dialog side title="Contents" onClose={() => setPanel(undefined)}><ol className="contents">{doc.sections.map((s, i) => { const length = ((starts[i + 1] !== undefined ? flat[starts[i + 1]!]!.before : total) - (flat[starts[i]!]?.before ?? 0)) / CHARACTERS_PER_SECOND; return <li key={s.id}><button aria-current={i === section || undefined} onClick={() => go(starts[i]!)}><span>{s.title}</span><small>{duration(length)}</small></button></li> })}</ol></Dialog>}
     {panel === 'search' && <Search flat={flat} doc={doc} onGo={go} onClose={() => setPanel(undefined)} />}
-    {panel === 'notes' && <Dialog side title="Bookmarks and notes" onClose={() => setPanel(undefined)}>{!notes.length && <p className="muted">Nothing yet. While reading, press B to add a bookmark or H to highlight. Select text first to highlight a longer passage.</p>}<ul className="notes">{notes.map(a => <li key={a.id}><button className="passage" onClick={() => go(a.sentence)}><small>{a.kind === 'bookmark' ? 'Bookmark' : 'Highlight'} · {doc.sections[flat[a.sentence]!.section]!.title}</small>{flat.slice(a.sentence, a.endSentence + 1).map(f => f.text).join(' ').slice(0, 240)}</button>
+    {panel === 'notes' && <Dialog side title="Bookmarks and notes" onClose={() => setPanel(undefined)}>{notes.length > 0 && <p><button onClick={() => saveText(`${summary.title} notes.md`, notesText())}>Save as a file</button></p>}{!notes.length && <p className="muted">Nothing yet. While reading, press B to add a bookmark or H to highlight. Select text first to highlight a longer passage.</p>}<ul className="notes">{notes.map(a => <li key={a.id}><button className="passage" onClick={() => go(a.sentence)}><small>{a.kind === 'bookmark' ? 'Bookmark' : 'Highlight'} · {doc.sections[flat[a.sentence]!.section]!.title}</small>{flat.slice(a.sentence, a.endSentence + 1).map(f => f.text).join(' ').slice(0, 240)}</button>
       <textarea rows={1} aria-label="Note" placeholder="Add a note" defaultValue={a.note} onBlur={e => { const note = e.target.value; if (note !== a.note) api.patch(`/documents/${summary.id}/annotations/${a.id}`, { note }).then(() => setNotes(n => n.map(x => x.id === a.id ? { ...x, note } : x)), x => say(message(x))) }} /><button className="icon" aria-label="Delete" onClick={() => void api.delete(`/documents/${summary.id}/annotations/${a.id}`).then(() => setNotes(n => n.filter(x => x.id !== a.id)), x => say(message(x)))}><Icon name="trash" size={17} /></button></li>)}</ul></Dialog>}
     {panel === 'look' && <Dialog side title="Text and display" onClose={() => setPanel(undefined)}><div className="form">
       <label>Text size<input type="range" min={14} max={36} value={look.size} onChange={e => saveLook({ size: +e.target.value })} /></label><label>Line spacing<input type="range" min={1.3} max={2.4} step={0.05} value={look.leading} onChange={e => saveLook({ leading: +e.target.value })} /></label><label>Line length<input type="range" min={24} max={56} value={look.width} onChange={e => saveLook({ width: +e.target.value })} /></label>
-      <label>Typeface<select value={look.font} onChange={e => saveLook({ font: e.target.value as Look['font'] })}><option value="serif">Serif</option><option value="sans">Sans serif</option></select></label><label>Theme<select value={look.theme} onChange={e => saveLook({ theme: e.target.value as Look['theme'] })}><option value="auto">Match this device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <label>Typeface<select value={look.font} onChange={e => saveLook({ font: e.target.value as Look['font'] })}><option value="serif">Serif</option><option value="sans">Sans serif</option></select></label><label>Theme<select value={look.theme} onChange={e => saveLook({ theme: e.target.value as Look['theme'] })}><option value="auto">Match this device</option><option value="light">Light</option><option value="sepia">Sepia</option><option value="dark">Dark</option></select></label>
       <label className="check"><input type="checkbox" checked={look.spaced} onChange={e => saveLook({ spaced: e.target.checked })} />Wider letter and word spacing</label><label className="check"><input type="checkbox" checked={look.follow} onChange={e => saveLook({ follow: e.target.checked })} />Scroll along with the voice</label>{'highlights' in CSS && selected?.timestamps === 'word' && <label className="check"><input type="checkbox" checked={look.words} onChange={e => saveLook({ words: e.target.checked })} />Mark each word as it is spoken</label>}</div></Dialog>}
     {panel === 'voice' && <VoicePicker settings={settings} onClose={() => setPanel(undefined)} onPick={async (provider, v) => { try { await api.patch('/settings', { provider, voice: v }); await refresh() } catch (e) { say(message(e)) } }} />}
     {panel === 'sleep' && <Dialog title="Stop playing after" onClose={() => setPanel(undefined)}><div className="choices">{[10, 20, 30, 45, 60].map(m => <button key={m} onClick={() => { player.sleep(m); setPanel(undefined) }}>{m} minutes</button>)}<button onClick={() => { player.sleep('chapter'); setPanel(undefined) }}>This chapter</button>{state.sleepAt && <button onClick={() => { player.sleep(undefined); setPanel(undefined) }}>Turn off timer</button>}</div></Dialog>}
+    {panel === 'more' && <Dialog side title="More" onClose={() => setPanel(undefined)}><div className="menu">{printed && <button onClick={() => { setOriginal(!original); setPanel(undefined) }}><Icon name="pages" />{original ? 'Show the text' : 'Show the original pages'}</button>}<button onClick={() => setPanel('next')}><Icon name="list" />Up next{upNext ? ` (${settings.queue.filter(x => x !== summary.id).length})` : ''}</button><button onClick={() => saveText(`${summary.title}.txt`, plainText(doc, summary.title))}><Icon name="download" />Save the text</button><button onClick={() => setPanel('keys')}><Icon name="type" />Keyboard shortcuts</button></div><KeepHere {...{ summary, doc, starts, section, status, settings }} count={flat.length} /></Dialog>}
+    {panel === 'next' && <UpNext settings={settings} refresh={refresh} current={summary.id} onClose={() => setPanel(undefined)} />}
+    {panel === 'keys' && <Shortcuts onClose={() => setPanel(undefined)} />}
     {panel === 'export' && <ExportDialog summary={summary} doc={doc} section={section} status={status} settings={settings} onClose={() => setPanel(undefined)} />}
   </div>
 }
@@ -195,16 +207,17 @@ function ExportDialog({ summary, doc, section, status, settings, onClose }: { su
   const load = useCallback(() => api.get<ExportInfo[]>('/exports').then(j => setJobs(j.filter(x => x.documentId === summary.id)), e => setError(message(e))), [summary.id])
   const active = jobs.some(j => j.status === 'running' || j.status === 'queued')
   useEffect(() => { void load() }, [load]); useEffect(() => { if (!active) return; const t = setInterval(() => void load(), 1000); return () => clearInterval(t) }, [active, load])
-  const characters = scope === 'all' ? summary.characterCount : doc.sections[section]!.blocks.reduce((n, b) => n + (b.kind === 'image' ? 0 : b.text.length), 0), seconds = characters / CHARACTERS_PER_SECOND, provider = status.providers.find(p => p.id === settings.provider)
+  const characters = scope === 'all' ? summary.characterCount : doc.sections[section]!.blocks.reduce((n, b) => n + (b.kind === 'image' ? 0 : b.text.length), 0), seconds = characters / CHARACTERS_PER_SECOND, provider = status.providers.find(p => p.id === settings.provider), left = status.hosted ? Math.max(0, status.hosted.hours - status.hosted.hoursUsed) * 3600 : 0
   const act = (work: Promise<unknown>) => void work.then(load, e => setError(message(e)))
   return <Dialog title="Export audio" onClose={onClose}><div className="form">
     <label>Read<select value={scope} onChange={e => setScope(e.target.value)}><option value="all">The whole book</option><option value="chapter">This chapter: {doc.sections[section]!.title.slice(0, 50)}</option></select></label>
     <label>Format<select value={format} onChange={e => setFormat(e.target.value)}><option value="m4b" disabled={!status.ffmpeg}>M4B audiobook with chapters</option><option value="mp3" disabled={!status.ffmpeg}>MP3 with chapters</option><option value="m4a" disabled={!status.ffmpeg}>M4A</option><option value="opus" disabled={!status.ffmpeg}>Opus</option><option value="wav">WAV (large)</option></select></label>
     {!status.ffmpeg && <p className="muted">Install FFmpeg to export M4B or MP3, then reopen Audre.</p>}
-    <p className="muted">About {duration(seconds)} of audio{format === 'wav' ? `, ${megabytes(seconds * 48000)}` : ''}.{status.hosted && ' What is not made yet counts toward this month’s speech.'}{provider && !provider.local && !status.hosted && <> Up to {characters.toLocaleString()} characters will be sent to {provider.name}{provider.usdPerMillionCharacters !== undefined && `, about $${(characters / 1e6 * provider.usdPerMillionCharacters).toFixed(2)}`}.</>} Export only what you have the right to copy.</p>
+    <p className="muted">About {duration(seconds)} of audio{format === 'wav' ? `, ${megabytes(seconds * 48000)}` : ''}.{status.hosted && ` What is not made yet counts toward this month’s speech. You have ${left ? duration(left) : 'nothing'} left.`}{provider && !provider.local && !status.hosted && <> Up to {characters.toLocaleString()} characters will be sent to {provider.name}{provider.usdPerMillionCharacters !== undefined && `, about $${(characters / 1e6 * provider.usdPerMillionCharacters).toFixed(2)}`}.</>} Export only what you have the right to copy.</p>
+    {status.hosted && seconds > left && <p className="error">That is more than you have left this month. Parts you have already heard do not count again.</p>}
     {error && <p className="error" role="alert">{error}</p>}
     <button className="primary" onClick={() => act(api.post(`/documents/${summary.id}/exports`, { provider: settings.provider, voice: settings.voice, rate: settings.generationRate, format, ...(scope === 'chapter' ? { sections: [section] } : {}) }))}>Export</button></div>
     {jobs.length > 0 && <ul className="jobs">{jobs.map(j => <li key={j.id}><div><strong>{j.format.toUpperCase()}</strong> <span className="muted">{j.status === 'running' ? (j.done < j.total || !j.total ? `${j.done} of ${plural(j.total, 'sentence')}` : 'Saving the file…') : { queued: 'Waiting', done: 'Ready', failed: j.error, cancelled: 'Cancelled' }[j.status]}</span>{j.status === 'running' && <progress value={j.done} max={j.total || 1} aria-label="Export progress" />}</div>
-      {j.status === 'done' && <a className="button" href={`/api/v1/exports/${j.id}/file`} download>Save</a>}{(j.status === 'failed' || j.status === 'cancelled') && <button onClick={() => act(api.post(`/exports/${j.id}/retry`))}>Resume</button>}{j.status === 'running' || j.status === 'queued' ? <button onClick={() => act(api.post(`/exports/${j.id}/cancel`))}>Cancel</button> : <button className="icon" aria-label="Delete export" onClick={() => act(api.delete(`/exports/${j.id}`))}><Icon name="trash" size={17} /></button>}</li>)}</ul>}
+      {j.status === 'done' && <a className="button" href={`/api/v1/exports/${j.id}/file`} download>Save</a>}{j.status === 'done' && <a href={`/api/v1/exports/${j.id}/file?part=timings`} download aria-label="Times of each sentence, as a file">Times</a>}{(j.status === 'failed' || j.status === 'cancelled') && <button onClick={() => act(api.post(`/exports/${j.id}/retry`))}>Resume</button>}{j.status === 'running' || j.status === 'queued' ? <button onClick={() => act(api.post(`/exports/${j.id}/cancel`))}>Cancel</button> : <button className="icon" aria-label="Delete export" onClick={() => act(api.delete(`/exports/${j.id}`))}><Icon name="trash" size={17} /></button>}</li>)}</ul>}
   </Dialog>
 }

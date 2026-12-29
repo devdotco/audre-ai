@@ -54,6 +54,11 @@ const MIGRATIONS = [`
 `, `
   ALTER TABLE accounts ADD admin boolean NOT NULL DEFAULT false;
   CREATE TABLE admin_log (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), admin_id uuid REFERENCES accounts ON DELETE SET NULL, action text NOT NULL, target_id uuid REFERENCES accounts ON DELETE SET NULL, detail text NOT NULL DEFAULT '');
+`, `
+  ALTER TABLE jobs DROP CONSTRAINT jobs_kind_check, ADD CONSTRAINT jobs_kind_check CHECK (kind IN ('speech','import','scan','export','backup','restore'));
+  CREATE TABLE scan_pages (account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, month text NOT NULL, job uuid NOT NULL, pages integer NOT NULL CHECK (pages >= 0), PRIMARY KEY (account_id, month, job));
+  ALTER TABLE scan_pages ENABLE ROW LEVEL SECURITY; ALTER TABLE scan_pages FORCE ROW LEVEL SECURITY;
+  CREATE POLICY own ON scan_pages USING (account_id = nullif(current_setting('audre.account', true), '')::uuid);
 `]
 
 export type Query = pg.PoolClient

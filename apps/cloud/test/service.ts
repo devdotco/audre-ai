@@ -15,12 +15,12 @@ export function service() {
   const closers: (() => Promise<void>)[] = []
   afterEach(async () => { for (const c of closers.splice(0).reverse()) await c() })
 
-  async function setup({ worker = true, allow = { hours: 1, storageGigabytes: 0.01 }, options = {} }: { worker?: boolean; allow?: Limits; options?: Partial<CloudOptions> } = {}) {
+  async function setup({ worker = true, allow = { hours: 1, storageGigabytes: 0.01 }, options = {}, scanPages }: { worker?: boolean; scanPages?: number; allow?: Limits; options?: Partial<CloudOptions> } = {}) {
     const db = new Database(await server.database(), 10); await db.migrate()
     const files = mkdtempSync(join(tmpdir(), 'audre-cloud-')), store = new Store(db, new FileStore(files)), jobs = new Jobs(db, 0.1), ledger = new Ledger(db), accounts = new Accounts(db, new Seal('x'.repeat(32))), made: string[] = [], engineState = { fail: 0, slow: 0 }
     const engine: SpeechProvider = { info: { id: 'tone', name: 'Tone', local: true, timestamps: 'none', streaming: false, maxInputCharacters: 500, license: 't' }, engineVersion: () => 'e1', health: async () => ({ ready: true }), voices: async () => [],
       synthesize: async ({ text, signal }) => { if (engineState.slow) await new Promise(r => setTimeout(r, engineState.slow)); signal?.throwIfAborted(); if (engineState.fail-- > 0) throw new Error('engine trouble'); made.push(text); return { samples: new Float32Array(24000).fill(0.2), sampleRate: 24000, engine: 'e1', characters: text.length, generationMs: 1 } } }
-    const startWorker = () => { const w = new Worker({ store, jobs, ledger, engine, limits: async () => allow, sweepEvery: 200 }); w.start(); return w }
+    const startWorker = () => { const w = new Worker({ store, jobs, ledger, engine, limits: async () => allow, sweepEvery: 200, ...(scanPages ? { scanPages } : {}) }); w.start(); return w }
     const running = worker ? startWorker() : undefined
     closers.push(async () => { await running?.close(); await jobs.close(); await db.close() })
     const app = createCloud({ accounts, store, jobs, ledger, limits: async () => allow, engine: 'e1', origin: 'https://app.test', version: 't', source: 's', trustProxy: true, ...options })

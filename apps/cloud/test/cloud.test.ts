@@ -9,6 +9,7 @@ import { Library, restoreBackup, writeBackup } from '@audre/library'
 import { createApp } from '@audre/server'
 import { codeFor, Database, S3Store, Seal, stepAt } from '../src/index.ts'
 import { havePostgres } from './postgres.ts'
+import { SCAN, scan } from '../../../packages/ingest/test/fixtures.ts'
 import { BOOK, PASSWORD, service } from './service.ts'
 
 const V = 'provider=audre-cloud&voice=audre'
@@ -35,6 +36,23 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
     expect(existsSync(join(files, 'a', a.id, 'd', id))).toBe(true); expect((await a.call('DELETE', `/documents/${id}`)).status).toBe(204)
     expect((await a.call('GET', `/documents/${id}`)).status).toBe(404); await until(() => !existsSync(join(files, 'a', a.id, 'd', id)))
   }, 30_000)
+
+  test('scanned pages are read within a monthly limit, and nobody else can see the scan', async () => {
+    const { person, db } = await setup({ scanPages: 3, allow: { hours: 1, storageGigabytes: 1 } }), a = await person('ann@example.com'), b = await person('bob@example.com'), file = scan(SCAN)
+    const wait = async (id: string) => { for (;;) { const { json } = await a.call('GET', `/scans/${id}`); if (json.state !== 'reading') return json; await new Promise(r => setTimeout(r, 100)) } }
+    expect((await a.call('POST', '/documents?name=a.pdf', file)).json.error.code).toBe('scanned')
+    const begun = await a.call('POST', '/scans?name=a.pdf', file); expect(begun.status).toBe(202); expect((await b.call('GET', `/scans/${begun.json.id}`)).status).toBe(404); expect((await b.call('DELETE', `/scans/${begun.json.id}`)).status).toBe(404); expect((await a.call('POST', '/scans?name=b.pdf', file)).status).toBe(429)
+    const done = await wait(begun.json.id); expect(done).toMatchObject({ state: 'done', done: 2, total: 2, document: { title: 'a' } })
+    const pages = async () => (await db.as(a.id, q => q.query('SELECT coalesce(sum(pages), 0)::int AS n FROM scan_pages'))).rows[0].n; expect(await pages()).toBe(2)
+    // Two of three pages are used, so two more are refused before any work, and nothing is counted.
+    const over = await wait((await a.call('POST', '/scans?name=c.pdf', scan([...SCAN].reverse()))).json.id); expect(over.state).toBe('failed'); expect(over.error).toContain('You have 1 left'); expect(await pages()).toBe(2)
+    expect((await db.as(b.id, q => q.query('SELECT * FROM scan_pages'))).rowCount).toBe(0)
+  }, 60_000)
+
+  test('speech can be sent as a small file, with its words’ times, and is counted once', async () => {
+    const { person, made } = await setup(), a = await person('ann@example.com'), id = await a.add(), at = `/documents/${id}/sentences/1/audio?${V}`
+    const wav = await a.call('GET', at), mp3 = await a.call('GET', `${at}&compact=1`); expect(mp3.headers.get('content-type')).toBe('audio/mpeg'); expect(mp3.headers.get('x-audre-words')).toBe(''); expect(mp3.headers.get('x-audre-cached')).toBe('true'); expect(mp3.bytes.length).toBeLessThan(wav.bytes.length / 4); expect(made).toHaveLength(1)
+  })
 
   test('feeds are read for people who signed in, and never from a private network', async () => {
     const { person, app } = await setup() as any, a = await person('ann@example.com')

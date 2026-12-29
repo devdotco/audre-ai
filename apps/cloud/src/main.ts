@@ -26,6 +26,7 @@ AUDRE_SECRET, 32 characters or more, turns on two-step sign-in. Keep it: without
 AUDRE_SMTP_URL and AUDRE_MAIL_FROM let it send email, so people can reset passwords themselves.
 AUDRE_SIGNUP=1 lets anyone join. It needs email, and AUDRE_TERMS_URL, AUDRE_PRIVACY_URL and AUDRE_TERMS_VERSION.
 AUDRE_THREADS is how many cores a worker uses for speech. All of them, up to four, unless you set it.
+AUDRE_SCAN_PAGES is how many scanned pages each account may have read in a month. 600, unless you set it.
 AUDRE_SIGNUP_HOURS and AUDRE_SIGNUP_GB are what a new account gets without a plan. Nothing, unless you set them.
 A worker empties AUDRE_WORK_DIR of its own files when it starts. Never share one between workers.`
 const env = process.env, [command, ...args] = process.argv.slice(2)
@@ -60,7 +61,7 @@ async function main(): Promise<void> {
       if (!(await engine.health()).ready) { console.log('Downloading the voice…'); await models.install('standard') }
       if (!findFfmpeg()) throw new Error('Install FFmpeg. Audiobooks need it.')
       if (env.AUDRE_WORK_DIR) { const dir = resolve(env.AUDRE_WORK_DIR); for (const left of readdirSync(dir)) if (left.startsWith('audre-')) rmSync(join(dir, left), { recursive: true, force: true }); env.TMPDIR = dir }
-      const worker = new Worker({ store, jobs, ledger, engine, limits: allowances.of }); worker.start(); console.log('Audre worker is ready.')
+      const worker = new Worker({ store, jobs, ledger, engine, limits: allowances.of, ...(env.AUDRE_SCAN_PAGES ? { scanPages: Number(env.AUDRE_SCAN_PAGES) } : {}) }); worker.start(); console.log('Audre worker is ready.')
       stop = async () => { await worker.close(); await engine.unload() }
     } else {
       const address = origin(); if (!address.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(address)) throw new Error('AUDRE_ORIGIN must start with https://, because people send their passwords to it.')

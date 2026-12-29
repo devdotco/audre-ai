@@ -4,7 +4,7 @@
  * lets playback continue with the screen locked. A few sentences are fetched
  * ahead; the rest of the book is never generated unless it is reached.
  */
-import { wordTimes, type WordTime } from '../../../packages/tts-contract/src/wav.ts'
+import { readWordHeader, wordTimes, type WordTime } from '../../../packages/tts-contract/src/wav.ts'
 
 export interface PlayerSource { count: number; characters: (n: number) => number; url: (n: number) => string; sectionEnd: (n: number) => number }
 export interface PlayerState { sentence: number; playing: boolean; waiting: boolean; error: string | undefined; rate: number; sleepAt: number | 'chapter' | undefined; finished: boolean }
@@ -14,9 +14,12 @@ const AHEAD = 3
 export const CHARACTERS_PER_SECOND = 15.9
 type Clip = { url: string; words: WordTime[] } | null
 
+/** One for the whole app. A phone lets the next book start by itself only through sound a person already started. */
+let shared: HTMLAudioElement | undefined
 export class Player {
   state: PlayerState
-  readonly audio = new Audio()
+  readonly audio = shared ??= new Audio()
+  readonly #gone = new AbortController()
   readonly #source: PlayerSource
   readonly #clips = new Map<number, { clip: Promise<Clip>; stop: AbortController }>()
   readonly #listeners = new Set<() => void>()
@@ -30,10 +33,10 @@ export class Player {
     this.#source = source
     this.state = { sentence: Math.min(sentence, Math.max(0, source.count - 1)), playing: false, waiting: false, error: undefined, rate, sleepAt: undefined, finished: false }
     this.audio.preservesPitch = true
-    this.audio.addEventListener('ended', () => this.#ended())
+    this.audio.addEventListener('ended', () => this.#ended(), { signal: this.#gone.signal })
     // Fires when headphones are unplugged or another app takes over the sound.
-    this.audio.addEventListener('pause', () => { if (!this.audio.ended && this.state.playing && !this.state.waiting) this.#set({ playing: false }) })
-    this.audio.addEventListener('play', () => { if (!this.state.playing) this.#set({ playing: true }) })
+    this.audio.addEventListener('pause', () => { if (!this.audio.ended && this.state.playing && !this.state.waiting) this.#set({ playing: false }) }, { signal: this.#gone.signal })
+    this.audio.addEventListener('play', () => { if (!this.state.playing) this.#set({ playing: true }) }, { signal: this.#gone.signal })
   }
   subscribe = (listener: () => void) => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener) } }
   snapshot = () => this.state
@@ -47,8 +50,8 @@ export class Player {
         if (r.status === 204) return null
         if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: { message: string } } | null)?.error?.message ?? 'This passage could not be read aloud.')
         const sound = await r.blob()
-        return { url: URL.createObjectURL(sound), words: sound.type === 'audio/wav' ? wordTimes(new Uint8Array(await sound.arrayBuffer())) : [] }
-      }, (error: unknown) => { throw stop.signal.aborted ? error : new Error('Audre is not running. Start it again, then press play.') })
+        return { url: URL.createObjectURL(sound), words: sound.type === 'audio/wav' ? wordTimes(new Uint8Array(await sound.arrayBuffer())) : readWordHeader(r.headers.get('x-audre-words')) }
+      }, (error: unknown) => { throw stop.signal.aborted ? error : new Error('Audre could not be reached, and this passage is not saved on this device. Check your connection, then press play.') })
       clip.catch(() => { if (this.#clips.get(n) === entry) this.#clips.delete(n) })
       this.#clips.set(n, entry = { clip, stop })
     }
@@ -121,5 +124,5 @@ export class Player {
   }
   /** The voice or reading settings changed, so fetched audio is out of date. */
   refresh() { const { playing, sentence } = this.state; this.#drop(() => false); this.#loaded = -1; if (playing) void this.play(sentence); else this.audio.removeAttribute('src') }
-  destroy() { this.#turn++; clearTimeout(this.#sleepTimer); this.audio.pause(); this.#drop(() => false); this.audio.removeAttribute('src'); this.#listeners.clear() }
+  destroy() { this.#gone.abort(); this.#turn++; clearTimeout(this.#sleepTimer); this.audio.pause(); this.#drop(() => false); this.audio.removeAttribute('src'); this.#listeners.clear() }
 }

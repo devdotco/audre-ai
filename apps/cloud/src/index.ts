@@ -10,9 +10,9 @@ import { listSentences, type AudreDocument, type SentenceRef } from '@audre/docu
 import { ImportError, readFeed } from '@audre/ingest'
 import { ALL_VOICES } from '@audre/kokoro'
 import { SyncBooks, type DocumentSummary } from '@audre/library'
-import { pauseAfter, spokenText } from '@audre/narration'
-import { decodeWav, encodeWav } from '@audre/tts-contract'
-import { Details, FeedAddress, NewAnnotation, NewExport, NewText, NewUrl, Note, Position, SettingsChange, VoiceQuery } from '@audre/server/openapi'
+import { pauseAfter, spokenText, toMp3 } from '@audre/narration'
+import { decodeWav, encodeWav, wordHeader } from '@audre/tts-contract'
+import { Details, FeedAddress, NewAnnotation, NewExport, NewText, NewUrl, Note, placedAt, Position, SettingsChange, SpeechQuery, VoiceQuery } from '@audre/server/openapi'
 import { headers } from '@audre/server/security'
 import { Admin } from './admin.ts'
 import { Accounts, CloudError, noRoom, type Account } from './accounts.ts'
@@ -44,7 +44,7 @@ export interface CloudOptions {
 }
 type Env = { Variables: { account: Account; token: string }; Bindings: { incoming?: { socket: { remoteAddress?: string } } } }
 const MAX_UPLOAD = 100e6, Password = z.string().min(12, 'Use at least 12 characters.').max(200), Email = z.email('Enter a valid email address.').max(254).toLowerCase()
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' }
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' }
 
 export function createCloud(o: CloudOptions): Hono<Env> {
   const { accounts, store, jobs, ledger } = o, secure = o.origin.startsWith('https://'), host = new URL(o.origin).host, COOKIE = secure ? '__Host-audre' : 'audre'
@@ -130,7 +130,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   })
 
   const voices = () => ({ provider: { id: PROVIDER, name: 'Audre Cloud', local: false, timestamps: 'word', streaming: false, maxInputCharacters: 1200, license: 'Apache-2.0 (weights)' }, ready: true, voices: ALL_VOICES })
-  api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours, admin: c.get('account').admin && !c.get('account').key }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }] }) })
+  api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours, account: me(c), admin: c.get('account').admin && !c.get('account').key }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }] }) })
   api.get('/voices', c => c.json([voices()]))
   api.get('/voices/sample', async c => {
     const { voice } = hosted(VoiceQuery.parse(c.req.query())), name = sampleName(o.engine, voice); let wav = await store.objects.get(name)
@@ -145,15 +145,20 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   const open = new Map<string, Promise<{ document: AudreDocument; sentences: SentenceRef[] }>>()
   const load = (account: string, id: string) => { const key = `${account}/${id}`; let e = open.get(key); if (!e) { e = store.content(account, id).then(document => ({ document, sentences: listSentences(document) })); e.catch(() => open.delete(key)); if (open.size >= 50) open.delete(open.keys().next().value!); open.set(key, e) } return e }
   const book = (c: Context<Env>): Promise<DocumentSummary> => store.get(me(c), c.req.param('id')!)
-  const added = async (c: Context<Env>, job: Job) => { const { result: r } = await jobs.wait(me(c), job.id, { seconds: 180 }); return c.json({ document: await store.get(me(c), r.id), existing: r.existing, warnings: r.warnings }, r.existing ? 200 : 201) }
+  const added = async (c: Context<Env>, job: Job) => { const { result: r } = await jobs.wait(me(c), job.id, { seconds: 180 }); return c.json({ document: await store.get(me(c), r.id), existing: r.existing, warnings: r.warnings, ...(r.unread ? { unread: r.unread } : {}) }, r.existing ? 200 : 201) }
   /** The upload is stored under the job's own number, then the job is released. */
-  const withFile = async (c: Context<Env>, kind: 'import' | 'restore', input: object, data: Uint8Array) => {
+  const withFile = async (c: Context<Env>, kind: 'import' | 'scan' | 'restore', input: object, data: Uint8Array) => {
     if (!data.length) throw new CloudError(400, 'empty', 'Choose a file.')
     if (await store.storage(me(c)) + data.length > await bytes(c)) throw noRoom(await bytes(c))
     return jobs.add(me(c), kind, input, { before: async id => { const name = `a/${me(c)}/in/${id}`; await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 day') ON CONFLICT DO NOTHING", [name]); await store.objects.put(name, data) } })
   }
   api.get('/documents', async c => c.json(await store.list(me(c))))
   api.post('/documents', big, async c => { const name = z.string().min(1).max(255).parse(c.req.query('name')); return added(c, await withFile(c, 'import', { name }, new Uint8Array(await c.req.arrayBuffer()))) })
+  const scan = async (c: Context<Env>, j: Job) => { const state = j.status === 'done' ? 'done' : j.status === 'failed' || j.status === 'cancelled' ? 'failed' : 'reading'; return { id: j.id, name: j.input.name, state, done: j.done, total: j.total, ...(state === 'done' ? { document: await store.get(me(c), j.result.id), warnings: j.result.warnings } : state === 'failed' ? { error: j.status === 'cancelled' ? 'Canceled.' : j.error?.message ?? 'This file could not be read.' } : {}) } }
+  const scanned = async (c: Context<Env>): Promise<Job> => { const j = await jobs.get(me(c), c.req.param('id')!); if (j?.kind !== 'scan') throw new CloudError(404, 'not_found', 'That scan was not found.'); return j }
+  api.post('/scans', big, async c => { const name = z.string().min(1).max(255).parse(c.req.query('name')); return c.json(await scan(c, await withFile(c, 'scan', { name }, new Uint8Array(await c.req.arrayBuffer()))), 202) })
+  api.get('/scans/:id', async c => c.json(await scan(c, await scanned(c))))
+  api.delete('/scans/:id', async c => { await jobs.cancel(me(c), (await scanned(c)).id); return c.body(null, 204) })
   api.post('/documents/url', json, async c => added(c, await jobs.add(me(c), 'import', { name: 'page.html', url: (await body(c, NewUrl)).url })))
   api.post('/feeds/read', json, async c => { const { url } = await body(c, FeedAddress); await accounts.limit(`feeds ${me(c)}`, 120, 900); return c.json(await readFeed(url).catch(e => { throw e instanceof ImportError ? new CloudError(422, 'feed', e.message) : e })) })
   api.post('/documents/text', json, async c => { const { title, text } = await body(c, NewText), name = title || text.trim().split(/\s+/).slice(0, 7).join(' ').slice(0, 80); return added(c, await withFile(c, 'import', { name: 'pasted.txt', title: name, format: 'text' }, new TextEncoder().encode(text))) })
@@ -167,9 +172,9 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     if (!mime) throw new CloudError(422, 'not_an_image', 'Choose a JPEG, PNG or WebP picture.')
     await store.setCover(me(c), id, { data, mime, extension: extension! }, await bytes(c)); return c.body(null, 204)
   })
-  const download = async (c: Context<Env>, object: string, name: string) => { const link = await store.objects.link(object, name, 300); return link ? c.redirect(link, 302) : c.body(await store.objects.stream(object), 200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="audre"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, x => `%${x.charCodeAt(0).toString(16)}`)}` }) }
+  const download = async (c: Context<Env>, object: string, name: string) => { const link = c.req.query('view') === undefined && await store.objects.link(object, name, 300); return link ? c.redirect(link, 302) : c.body(await store.objects.stream(object), 200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="audre"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, x => `%${x.charCodeAt(0).toString(16)}`)}` }) }
   api.get('/documents/:id/original', async c => { const s = await book(c); return download(c, `${store.folder(me(c), s.id)}original`, s.sourceName) })
-  api.put('/documents/:id/position', json, async c => { const s = await book(c), { sentence } = await body(c, Position); if (sentence > Math.max(0, s.sentenceCount - 1)) throw new CloudError(422, 'invalid_position', 'That sentence does not exist.'); await store.setPosition(me(c), s.id, sentence); return c.body(null, 204) })
+  api.put('/documents/:id/position', json, async c => { const s = await book(c), { sentence, at } = await body(c, Position); if (sentence > Math.max(0, s.sentenceCount - 1)) throw new CloudError(422, 'invalid_position', 'That sentence does not exist.'); await store.setPosition(me(c), s.id, sentence, placedAt(at)); return c.body(null, 204) })
   api.post('/documents/:id/annotations', json, async c => { const s = await book(c), a = await body(c, NewAnnotation); if (a.endSentence < a.sentence || a.endSentence >= s.sentenceCount) throw new CloudError(422, 'invalid_range', 'That passage does not exist.'); return c.json(await store.annotate(me(c), { ...a, documentId: s.id }), 201) })
   const noted = (ok: boolean) => { if (!ok) throw new CloudError(404, 'not_found', 'That note was not found.') }
   api.patch('/documents/:id/annotations/:annotation', json, async c => { noted(await store.setNote(me(c), (await book(c)).id, c.req.param('annotation'), (await body(c, Note)).note)); return c.body(null, 204) })
@@ -177,13 +182,14 @@ export function createCloud(o: CloudOptions): Hono<Env> {
 
   const hosted = (q: z.infer<typeof VoiceQuery>): HostedVoice => { if (q.provider !== PROVIDER) throw new CloudError(422, 'unknown_voice', 'That voice is not available here.'); if (!ALL_VOICES.some(v => v.id === q.voice)) throw new CloudError(422, 'unknown_voice', `There is no voice called "${q.voice}".`); return { voice: q.voice, rate: q.rate } }
   api.get('/documents/:id/sentences/:n/audio', async c => {
-    const s = await book(c), voice = hosted(VoiceQuery.parse(c.req.query())), n = Number(c.req.param('n')), { document, sentences } = await load(me(c), s.id), ref = sentences[n]
+    const s = await book(c), asked = SpeechQuery.parse(c.req.query()), voice = hosted(asked), n = Number(c.req.param('n')), { document, sentences } = await load(me(c), s.id), ref = sentences[n]
     if (!ref) throw new CloudError(404, 'not_found', 'That sentence was not found.')
     const text = spokenText(ref, document.language, await store.settings(me(c))); if (text === null) return c.body(null, 204)
     const key = speechKey(me(c), o.engine, text, document.language, voice); let wav = await store.speech(me(c), s.id, key); const cached = !!wav
     if (!wav) { const job = await jobs.add(me(c), 'speech', { sentence: n, voice }, { document: s.id, same: key }); await jobs.wait(me(c), job.id, { seconds: 60, signal: c.req.raw.signal, drop: true }); wav = await store.speech(me(c), s.id, key) }
     if (!wav) throw new CloudError(503, 'busy', 'The voice is being updated. Try again in a moment.')
     const { samples, sampleRate, words } = decodeWav(wav), out = new Float32Array(samples.length + Math.round(pauseAfter(ref) * sampleRate)); out.set(samples)
+    if (asked.compact) return c.body(await toMp3(out, sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/mpeg', 'X-Audre-Words': wordHeader(words), 'X-Audre-Cached': String(cached) })
     return c.body(encodeWav(out, sampleRate, words) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(cached) })
   })
 

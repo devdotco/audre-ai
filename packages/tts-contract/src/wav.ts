@@ -20,6 +20,10 @@ export function encodeWav(samples: Float32Array, sampleRate: number, words: Word
   return out
 }
 
+/** The same times as text, for sound in a format without room for them. */
+export const wordHeader = (words: WordTime[] = []): string => words.map(w => [w.word, Math.round(w.start * 1000), Math.round(w.end * 1000)].join(',')).join(';')
+export const readWordHeader = (text: string | null): WordTime[] => (text ?? '').split(';').filter(Boolean).map(w => { const [word = 0, start = 0, end = 0] = w.split(',').map(Number); return { word, start: start / 1000, end: end / 1000 } })
+
 function* chunks(data: Uint8Array): Generator<{ id: string; at: number; size: number; view: DataView }> {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength), tag = (at: number) => String.fromCharCode(...data.subarray(at, at + 4))
   if (data.length < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return

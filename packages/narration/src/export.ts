@@ -29,6 +29,16 @@ export function findFfmpeg(): string | undefined {
   return [...(process.env.PATH ?? '').split(delimiter), '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).map(d => joinPath(d, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')).find(p => existsSync(p))
 }
 
+/** Speech as a small MP3, for keeping on a phone. About 21 MB an hour. */
+export async function toMp3(samples: Float32Array, sampleRate: number): Promise<Uint8Array> {
+  const ffmpeg = findFfmpeg(); if (!ffmpeg) throw new Error('This format needs FFmpeg, which is not installed.')
+  const pcm = new Int16Array(samples.length); for (let i = 0; i < samples.length; i++) pcm[i] = Math.round(Math.max(-1, Math.min(1, samples[i]!)) * 32767)
+  const child = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 's16le', '-ar', String(sampleRate), '-ac', '1', '-i', 'pipe:0', '-c:a', 'libmp3lame', '-b:a', '48k', '-f', 'mp3', 'pipe:1'], { stdio: ['pipe', 'pipe', 'ignore'], signal: AbortSignal.timeout(30_000) }), out: Buffer[] = []
+  child.stdout.on('data', (d: Buffer) => out.push(d)); child.stdin.on('error', () => {}); child.stdin.end(Buffer.from(pcm.buffer))
+  await new Promise<void>((resolve, reject) => { child.once('error', reject); child.once('close', code => code === 0 ? resolve() : reject(new Error('FFmpeg could not make the sound.'))) })
+  return new Uint8Array(Buffer.concat(out))
+}
+
 /** Runs one export at a time. A restart resumes: finished sentences are in the audio cache. */
 export class Exporter {
   readonly #library: Library

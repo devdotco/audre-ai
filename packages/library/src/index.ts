@@ -93,10 +93,10 @@ export class Library {
   readBlob(hash: string): Buffer { return readFileSync(this.blobPath(hash)) }
 
   // Documents
-  add(raw: RawDocument, source: { name: string; file: Uint8Array; url?: string }): { summary: DocumentSummary; existing: boolean } {
+  add(raw: RawDocument, source: { name: string; file: Uint8Array; url?: string }, /** Read differently this time, so the same file may give another book. */ again = false): { summary: DocumentSummary; existing: boolean } {
     const document = buildDocument(raw), file = sha256(source.file)
     // The file is compared too: a newer Audre may divide the same book into sentences differently.
-    const same = this.#one('SELECT id FROM documents WHERE revision = ? OR file_hash = ?', document.revision, file)
+    const same = this.#one('SELECT id FROM documents WHERE revision = ? OR (file_hash = ? AND ?)', document.revision, file, again ? 0 : 1)
     if (same) return { summary: this.get(String(same['id']))!, existing: true }
     const id = randomUUID(), content = this.putBlob(JSON.stringify(document)); this.putBlob(source.file)
     const assets = [...(raw.assets ?? []), ...(raw.cover ? [raw.cover] : [])].map(a => ({ ...a, hash: this.putBlob(a.data) }))

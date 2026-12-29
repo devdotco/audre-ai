@@ -4,12 +4,12 @@ import { randomUUID } from 'node:crypto'
 import { CloudError } from './accounts.ts'
 import type { Database } from './db.ts'
 
-export type Kind = 'speech' | 'import' | 'export' | 'backup' | 'restore'
+export type Kind = 'speech' | 'import' | 'scan' | 'export' | 'backup' | 'restore'
 export interface Job { id: string; accountId: string; documentId: string | null; kind: Kind; input: any; result: any; error: { status: number; code: string; message: string } | null; status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled'; done: number; total: number; attempts: number; createdAt: string }
 const job = (r: any): Job => ({ id: r.id, accountId: r.account_id, documentId: r.document_id, kind: r.kind, input: r.input, result: r.result, error: r.error, status: r.status, done: r.done, total: r.total, attempts: r.attempts, createdAt: r.created_at.toISOString() })
 const TRIES = 3, LEASE = 60
 /** How much one account may have waiting, and how much everyone may. */
-const MOST: Record<Kind, number> = { speech: 12, import: 20, export: 10, backup: 1, restore: 1 }, MOST_SPEECH = 400
+const MOST: Record<Kind, number> = { speech: 12, import: 20, scan: 1, export: 10, backup: 1, restore: 1 }, MOST_SPEECH = 400
 
 export class Jobs {
   readonly db: Database

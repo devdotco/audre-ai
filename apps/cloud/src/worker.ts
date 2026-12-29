@@ -13,9 +13,9 @@ import type { Job, Jobs, Kind } from './jobs.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 
 export interface Limits { hours: number; storageGigabytes: number }
-export interface WorkerOptions { store: Store; jobs: Jobs; ledger: Ledger; engine: SpeechProvider; limits: (account: string) => Promise<Limits>; /** How often to clean up, in milliseconds. */ sweepEvery?: number }
+export interface WorkerOptions { store: Store; jobs: Jobs; ledger: Ledger; engine: SpeechProvider; limits: (account: string) => Promise<Limits>; /** How often to clean up, in milliseconds. */ sweepEvery?: number; /** Scanned pages each account may have read in a month. */ scanPages?: number }
 export interface HostedVoice { voice: string; rate: number }
-const PER_SECOND = 15.9
+const PER_SECOND = 15.9, SCAN_PAGES = 600
 
 export function speechKey(account: string, engine: string, text: string, locale: string, { voice, rate }: HostedVoice): string { return cacheKey({ tenant: account, provider: PROVIDER, engineVersion: engine, voice, locale, rate, normalizerVersion: NORMALIZER_VERSION, text }) }
 
@@ -30,7 +30,7 @@ export class Worker {
   constructor(options: WorkerOptions) { this.#o = options }
 
   /** Each lane takes its own kinds, so a long audiobook never holds up a listener or an import. */
-  start(): void { for (const kinds of [['speech'], ['import', 'backup', 'restore'], ['export']] as Kind[][]) this.#lane(kinds); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep() }) }
+  start(): void { for (const kinds of [['speech'], ['import', 'backup', 'restore'], ['export'], ['scan']] as Kind[][]) this.#lane(kinds); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep() }) }
   #lane(kinds: Kind[], chore?: () => Promise<void>): void {
     const run = async () => {
       while (!this.#closed) {
@@ -58,7 +58,7 @@ export class Worker {
       if (!await jobs.finish(job, result, bytes) && job.kind === 'export') await this.#o.store.objects.removeAll(exportFolder(this.#o.store, job))
     } catch (e) {
       if (stop.signal.aborted) { if (this.#closed) await jobs.giveBack(job); return }
-      const known = e instanceof CloudError ? e : e instanceof ImportError ? new CloudError(422, 'import_failed', e.message) : e instanceof SpeechError && ['invalid_input', 'unknown_voice'].includes(e.code) ? new CloudError(422, e.code, e.message) : e
+      const known = e instanceof CloudError ? e : e instanceof ImportError ? new CloudError(422, e.scan ? 'scanned' : 'import_failed', e.message) : e instanceof SpeechError && ['invalid_input', 'unknown_voice'].includes(e.code) ? new CloudError(422, e.code, e.message) : e
       // Only where it happened. The message could contain someone's text.
       if (!(known instanceof CloudError)) console.error(`[audre] ${job.kind} ${job.id} failed: ${(e as Error).stack?.split('\n').slice(1, 4).join(' ')}`)
       await jobs.fail(job, known)
@@ -81,9 +81,23 @@ export class Worker {
         const { name, url, title, format } = job.input as { name: string; url?: string; title?: string; format?: 'text' }, incoming = `a/${account}/in/${job.id}`
         const page = url ? await importUrl(url, { maxBytes: 100e6, timeoutMs: 60_000 }) : undefined, file = page?.file ?? await store.objects.get(incoming)
         if (!file) throw new CloudError(422, 'import_failed', 'The upload did not arrive. Try again.')
-        const raw = page?.document ?? await importFile({ data: new Uint8Array(file), name, ...(format ? { format } : {}) })
+        const raw = page?.document ?? await importFile({ data: new Uint8Array(file), name: title ?? name, ...(format ? { format } : {}) })
         const added = await store.add(account, title ? { ...raw, title } : raw, { name: page?.name ?? name, file: new Uint8Array(file), url: page?.url }, await most(), undefined, signal)
-        await store.objects.removeAll(incoming); return { result: { id: added.summary.id, existing: added.existing, warnings: raw.warnings ?? [] } }
+        await store.objects.removeAll(incoming); return { result: { id: added.summary.id, existing: added.existing, warnings: raw.warnings ?? [], ...(raw.unread ? { unread: raw.unread } : {}) } }
+      }
+      case 'scan': {
+        const { name } = job.input as { name: string }, incoming = `a/${account}/in/${job.id}`, file = await store.objects.get(incoming), { ledger, scanPages = SCAN_PAGES } = this.#o; if (!file) throw new CloudError(422, 'import_failed', 'The upload did not arrive. Try again.')
+        // The number of pages is known only once the file is open, so the allowance is checked then.
+        const stop = new AbortController(), refuse = (e: unknown) => stop.abort(e); let read = 0, held: Promise<void> | undefined, told: Promise<unknown> = Promise.resolve()
+        try {
+          const raw = await importFile({ data: new Uint8Array(file), name, scans: true }, { signal: AbortSignal.any([signal, stop.signal]), onPage: (done, total) => {
+            read = done; held ??= ledger.holdPages(account, job.id, total, scanPages); held.catch(refuse)
+            told = told.then(async () => { if (!await jobs.progress(job, done, total)) refuse(new CloudError(409, 'cancelled', 'That was cancelled.')) }).catch(() => {})
+          } })
+          await held; await told
+          const added = await store.add(account, raw, { name, file: new Uint8Array(file) }, await most(), undefined, signal, true)
+          await store.objects.removeAll(incoming); return { result: { id: added.summary.id, existing: added.existing, warnings: raw.warnings ?? [] } }
+        } catch (e) { await held?.then(() => ledger.usePages(account, job.id, read), () => {}); throw stop.signal.aborted ? stop.signal.reason : e }
       }
       case 'export': {
         const options = job.input, document = await this.#document(account, job.documentId!), { title, author } = await store.get(account, job.documentId!), dir = mkdtempSync(join(tmpdir(), 'audre-export-'))

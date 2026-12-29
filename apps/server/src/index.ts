@@ -13,10 +13,10 @@ import { listSentences, type AudreDocument, type SentenceRef } from '@audre/docu
 import { ImportError, importFile, importUrl, MAX_FILE_BYTES, reach, readFeed } from '@audre/ingest'
 import { KokoroProvider, ModelStore, VARIANTS, type Progress, type Variant } from '@audre/kokoro'
 import { Library, type RemoteProvider, restoreBackup, writeBackup, type DocumentSummary } from '@audre/library'
-import { Exporter, exportFile, findFfmpeg, Narrator, pauseAfter, SAMPLE } from '@audre/narration'
+import { Exporter, exportFile, findFfmpeg, Narrator, pauseAfter, SAMPLE, toMp3 } from '@audre/narration'
 import { MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
-import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider } from '@audre/tts-contract'
-import { Details, FeedAddress, ModelChoice, NewAnnotation, NewExport, NewProvider, NewSync, NewText, NewUrl, Note, openapi, Position, Session, SettingsChange, SyncInclude, VoiceQuery } from './openapi.ts'
+import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider, wordHeader } from '@audre/tts-contract'
+import { Details, FeedAddress, ModelChoice, NewAnnotation, NewExport, NewProvider, NewSync, NewText, NewUrl, Note, openapi, placedAt, Position, Session, SettingsChange, SpeechQuery, SyncInclude, VoiceQuery } from './openapi.ts'
 import { AccountSync, SyncError } from './sync.ts'
 import { access, fail, headers, type AccessOptions, type Status } from './security.ts'
 
@@ -38,7 +38,7 @@ export interface AppOptions extends AccessOptions { dataDir: string; modelDir?: 
 
 class HttpError extends Error { readonly status: Status; readonly code: string; constructor(status: Status, code: string, message: string) { super(message); this.status = status; this.code = code } }
 const missing = (what: string) => new HttpError(404, 'not_found', `${what} was not found.`)
-const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.m4b': 'audio/mp4', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.json': 'application/json' }
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.m4b': 'audio/mp4', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.json': 'application/json' }
 
 /** Held for as long as the app runs. The system releases it even after a crash. */
 function claim(dir: string): () => void {
@@ -196,7 +196,7 @@ export function createApp(options: AppOptions) {
     if (scan?.state === 'reading') return fail(c, 409, 'busy', 'Audre is already reading a scan. Wait for it, or cancel it.')
     const name = z.string().min(1).max(255).parse(c.req.query('name')), stop = new AbortController(), mine: NonNullable<typeof scan> = scan = { id: randomUUID(), name, state: 'reading', done: 0, total: 0, stop }
     const data = await upload(c, MAX_FILE_BYTES).catch(e => { scan = undefined; throw e })
-    void importFile({ data, name, scans: true }, { signal: stop.signal, onPage: (done, total) => { mine.done = done; mine.total = total } }).then(d => { stop.signal.throwIfAborted(); const { summary } = library.add(d, { name, file: data }); mine.document = summary; mine.warnings = d.warnings ?? []; mine.state = 'done' })
+    void importFile({ data, name, scans: true }, { signal: stop.signal, onPage: (done, total) => { mine.done = done; mine.total = total } }).then(d => { stop.signal.throwIfAborted(); const { summary } = library.add(d, { name, file: data }, true); mine.document = summary; mine.warnings = d.warnings ?? []; mine.state = 'done' })
       .catch((e: unknown) => { mine.state = 'failed'; mine.error = e instanceof ImportError ? e.message : stop.signal.aborted ? 'Canceled.' : 'This file could not be read.' })
     return c.json(shown(mine), 202)
   })
@@ -228,7 +228,7 @@ export function createApp(options: AppOptions) {
     library.setCover(id, { data, mime, extension: extension! }); return c.body(null, 204)
   })
   api.get('/documents/:id/original', c => { const o = library.original(book(c).id)!; return file(c, o.path, 'application/octet-stream', attachment(o.name)) })
-  api.put('/documents/:id/position', async c => { const d = book(c), { sentence } = await body(c, Position); if (sentence > Math.max(0, d.sentenceCount - 1)) return fail(c, 422, 'invalid_position', 'That sentence does not exist.'); library.setPosition(d.id, sentence); return c.body(null, 204) })
+  api.put('/documents/:id/position', async c => { const d = book(c), { sentence, at } = await body(c, Position); if (sentence > Math.max(0, d.sentenceCount - 1)) return fail(c, 422, 'invalid_position', 'That sentence does not exist.'); library.setPosition(d.id, sentence, placedAt(at).toISOString()); return c.body(null, 204) })
 
   api.post('/documents/:id/annotations', async c => { const d = book(c), a = await body(c, NewAnnotation); if (a.endSentence < a.sentence || a.endSentence >= d.sentenceCount) return fail(c, 422, 'invalid_range', 'That passage does not exist.'); return c.json(library.annotate({ ...a, documentId: d.id }), 201) })
   api.patch('/documents/:id/annotations/:annotation', async c => { if (!library.setNote(book(c).id, c.req.param('annotation'), (await body(c, Note)).note)) throw missing('That note'); return c.body(null, 204) })
@@ -237,9 +237,12 @@ export function createApp(options: AppOptions) {
   api.get('/documents/:id/sentences/:n/audio', async c => {
     const { id } = book(c), { document, sentences } = load(id), ref = sentences[Number(c.req.param('n'))]
     if (!ref) throw missing('That sentence')
-    const spoken = await narrator.sentence(id, document, ref, VoiceQuery.parse(c.req.query()), { signal: c.req.raw.signal })
+    const { compact, ...voice } = SpeechQuery.parse(c.req.query())
+    if (compact && !findFfmpeg()) return fail(c, 422, 'ffmpeg_missing', 'Keeping books for offline needs FFmpeg on the computer that runs Audre.')
+    const spoken = await narrator.sentence(id, document, ref, voice, { signal: c.req.raw.signal })
     if (!spoken) return c.body(null, 204)
     const out = new Float32Array(spoken.samples.length + Math.round(pauseAfter(ref) * spoken.sampleRate)); out.set(spoken.samples)
+    if (compact) return c.body(await toMp3(out, spoken.sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/mpeg', 'X-Audre-Words': wordHeader(spoken.words) })
     return c.body(encodeWav(out, spoken.sampleRate, spoken.words) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(spoken.cached) })
   })
   api.delete('/documents/:id/audio', c => { library.purgeAudio(book(c).id); return c.body(null, 204) })

@@ -27,9 +27,9 @@ export class Store {
     return q ? ask(q) : this.db.as(account, ask)
   }
   /** The files are written first and the row last, so a listed book is always complete. */
-  async add(account: string, raw: RawDocument, source: { name: string; file: Uint8Array; url?: string | undefined }, limitBytes: number, id: string = randomUUID(), signal?: AbortSignal): Promise<{ summary: DocumentSummary; existing: boolean }> {
+  async add(account: string, raw: RawDocument, source: { name: string; file: Uint8Array; url?: string | undefined }, limitBytes: number, id: string = randomUUID(), signal?: AbortSignal, /** Read differently this time, so the same file may give another book. */ again = false): Promise<{ summary: DocumentSummary; existing: boolean }> {
     const document = buildDocument(raw), fileHash = sha256(source.file), text = Buffer.from(JSON.stringify(document)), assets = new Map([...(raw.assets ?? []), ...(raw.cover ? [raw.cover] : [])].map(a => [a.name, a])), folder = this.folder(account, id)
-    const same = async (q: Query) => (await q.query('SELECT * FROM documents WHERE revision = $1 OR file_hash = $2', [document.revision, fileHash])).rows[0]
+    const same = async (q: Query) => (await q.query('SELECT * FROM documents WHERE revision = $1 OR (file_hash = $2 AND NOT $3)', [document.revision, fileHash, again])).rows[0]
     const found = await this.db.as(account, same); if (found) return { summary: summary(found), existing: true }
     const bytes = text.length + source.file.length + [...assets.values()].reduce((n, a) => n + a.data.length, 0)
     if (await this.storage(account) + bytes > limitBytes) throw noRoom(limitBytes)
@@ -145,6 +145,16 @@ export class Ledger {
   async use(account: string, key: string, ms: number, characters: number, at = month()): Promise<void> { await this.#db.as(account, q => q.query("INSERT INTO ledger (account_id, month, key, ms, characters, state) VALUES ($1,$2,$3,$4,$5,'used') ON CONFLICT (account_id, month, key) DO UPDATE SET ms = excluded.ms, characters = excluded.characters, state = 'used' WHERE ledger.state = 'held'", [account, at, key, ms, characters])) }
   async release(account: string, key: string, at = month()): Promise<void> { await this.#db.as(account, q => q.query("DELETE FROM ledger WHERE month = $1 AND key = $2 AND state = 'held'", [at, key])) }
   usedMs(account: string, at = month()): Promise<number> { return this.#db.as(account, async q => Number((await q.query('SELECT coalesce(sum(ms), 0) AS n FROM ledger WHERE month = $1', [at])).rows[0].n)) }
+  /** Pages read from pictures, counted apart from speech. Reserved for the whole file, then corrected to what was read. */
+  async holdPages(account: string, job: string, pages: number, limit: number, at = month()): Promise<void> {
+    await this.#db.as(account, async q => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 5))', [account])
+      const used = Number((await q.query('SELECT coalesce(sum(pages), 0) AS n FROM scan_pages WHERE month = $1 AND job <> $2', [at, job])).rows[0].n)
+      if (used + pages > limit) throw new CloudError(402, 'scan_limit', `Reading pictures of pages is limited to ${limit.toLocaleString('en-US')} pages a month. You have ${Math.max(0, limit - used).toLocaleString('en-US')} left, and this file needs ${pages.toLocaleString('en-US')}. The free app on your own computer has no limit.`)
+      await q.query('INSERT INTO scan_pages VALUES ($1,$2,$3,$4) ON CONFLICT (account_id, month, job) DO UPDATE SET pages = excluded.pages', [account, at, job, pages])
+    })
+  }
+  async usePages(account: string, job: string, pages: number, at = month()): Promise<void> { await this.#db.as(account, q => q.query('UPDATE scan_pages SET pages = $3 WHERE month = $1 AND job = $2', [at, job, pages])) }
   /** Holds left by a worker that stopped. */
   async sweep(): Promise<void> { await this.#db.system(q => q.query("DELETE FROM ledger WHERE state = 'held' AND at < now() - interval '1 hour'")) }
 }

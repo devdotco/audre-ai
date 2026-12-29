@@ -103,7 +103,7 @@ test('the API description covers every address, and nothing else', async () => {
   expect([...served].sort()).toEqual(Object.keys(ROUTES).sort())
   const { json } = await call('GET', '/openapi.json'); expect(json.openapi).toBe('3.1.0')
   const ids = Object.values(json.paths as Record<string, Record<string, { operationId: string }>>).flatMap(p => Object.values(p).map(o => o.operationId)); expect(new Set(ids).size).toBe(ids.length); expect(ids).toHaveLength(served.size)
-  expect(json.paths['/documents/{id}/sentences/{n}/audio'].get.parameters.map((p: { name: string; required: boolean }) => [p.name, p.required])).toEqual([['id', true], ['n', true], ['provider', true], ['voice', true], ['rate', false]])
+  expect(json.paths['/documents/{id}/sentences/{n}/audio'].get.parameters.map((p: { name: string; required: boolean }) => [p.name, p.required])).toEqual([['id', true], ['n', true], ['provider', true], ['voice', true], ['rate', false], ['compact', false]])
   expect((await call('PUT', `/documents/${(await call('POST', '/documents/text', { text: 'One.' })).json.document.id}/position`, { sentence: 5 })).status).toBe(422)
 })
 test('the client library works against the real server', async () => {
@@ -145,3 +145,16 @@ test('a scan is read in the background, one at a time, and can be cancelled', as
   const done = await wait(begun.json.id); expect(done).toMatchObject({ state: 'done', done: 2, total: 2, document: { title: 'a' } }); expect((await call('GET', `/documents/${done.document.id}`)).json.document.sections).toHaveLength(2)
   const next = await call('POST', '/scans?name=c.pdf', file); expect((await call('DELETE', `/scans/${next.json.id}`)).status).toBe(204); expect(await wait(next.json.id)).toMatchObject({ state: 'failed', error: 'Canceled.' }); expect((await call('GET', '/documents')).json).toHaveLength(1); expect((await call('GET', '/scans/x')).status).toBe(404)
 }, 30_000)
+
+test('a PDF with some scanned pages can be read again, picture pages included', async () => {
+  const { call } = start(), text = 'The lamp was lit and the kettle was on. Nobody spoke for a long while, because there was nothing left to say. The boats had gone out before dawn.', file = scan([text, SCAN[0]!])
+  const first = await call('POST', '/documents?name=mixed.pdf', file); expect(first.json).toMatchObject({ unread: 1, existing: false })
+  const { json: { id } } = await call('POST', '/scans?name=mixed.pdf', file); let s: any; do { await new Promise(r => setTimeout(r, 50)); s = (await call('GET', `/scans/${id}`)).json } while (s.state === 'reading')
+  expect(s.state).toBe('done'); expect(s.document.id).not.toBe(first.json.document.id); expect(s.document.characterCount).toBeGreaterThan(first.json.document.characterCount)
+}, 30_000)
+
+test('an older reading place never replaces a newer one, and a wrong clock cannot hold it', async () => {
+  const { call } = start(), id = (await call('POST', '/documents/text', { text: 'One came. Two came. Three came. Four came.' })).json.document.id, place = async () => (await call('GET', `/documents/${id}`)).json.summary.position
+  await call('PUT', `/documents/${id}/position`, { sentence: 2 }); await call('PUT', `/documents/${id}/position`, { sentence: 1, at: new Date(Date.now() - 60_000).toISOString() }); expect(await place()).toBe(2)
+  await call('PUT', `/documents/${id}/position`, { sentence: 3, at: new Date(Date.now() + 86_400_000).toISOString() }); expect(await place()).toBe(3); await new Promise(r => setTimeout(r, 5)); await call('PUT', `/documents/${id}/position`, { sentence: 0 }); expect(await place()).toBe(0)
+})
