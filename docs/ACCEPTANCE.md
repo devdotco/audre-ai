@@ -73,6 +73,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Accounts kept apart | Passed: every address tried from another account, and queries without a filter |
 | No double counting | Passed for usage. **No money has been involved.** Plans have only met a stand-in for Stripe |
 | Deletion | Passed: rows and files of a deleted book and account are gone, another account's stay |
+| Backups | On the live server on 2026-12-29: database, payment records and book files copied, restored into a separate database, and compared by checksum. A file cut short on purpose was caught, and an alert and its all-clear were emailed. **The copies are on the same server** |
 | Recovery | Passed: a worker stopped in mid-book, a lost worker, repeated failure |
 | Sent to the cloud only knowingly | Passed: asked when joining, and shown when adding |
 | Signed access to files | Signed links tested against a stand-in for S3. **No real R2 or S3 was used** |

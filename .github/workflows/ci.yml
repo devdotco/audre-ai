@@ -95,7 +95,7 @@ jobs:
       - run: docker compose up -d --build --wait
       - run: node infra/cloud/smoke.ts "$(docker compose exec -T web node apps/cloud/src/main.ts invite --hours 1 --gb 1)"
       - run: docker compose exec -T web node apps/cloud/src/main.ts stats
-      - run: sudo -E AUDRE_BACKUP_DIR=/var/backups/audre infra/cloud/backup.sh && sudo -E infra/cloud/check-backup.sh
+      - run: sudo env $(env | grep -E '^(AUDRE|POSTGRES)_') sh -c 'infra/cloud/backup.sh && infra/cloud/check-backup.sh'
       # Without a key it must refuse to start, and say why.
       - run: docker compose --profile billing run --rm billing 2>&1 | grep 'Set STRIPE_SECRET_KEY'
       - run: docker compose logs --tail 100
