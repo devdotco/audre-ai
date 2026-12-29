@@ -64,6 +64,21 @@ const MIGRATIONS = [`
   CREATE TABLE hooks (account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, id uuid NOT NULL, url text NOT NULL, secret text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), last_status integer, last_at timestamptz, PRIMARY KEY (account_id, id));
   ALTER TABLE hooks ENABLE ROW LEVEL SECURITY; ALTER TABLE hooks FORCE ROW LEVEL SECURITY;
   CREATE POLICY own ON hooks USING (account_id = nullif(current_setting('audre.account', true), '')::uuid);
+`, `
+  -- Like sessions, passkeys are looked up before anyone is signed in, so they stand beside the accounts.
+  CREATE TABLE passkeys (id text PRIMARY KEY, account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, public_key bytea NOT NULL, counter bigint NOT NULL, transports text[] NOT NULL, name text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), used_at timestamptz);
+  CREATE INDEX passkeys_account ON passkeys (account_id);
+  CREATE TABLE challenges (challenge text PRIMARY KEY, account_id uuid REFERENCES accounts ON DELETE CASCADE, expires_at timestamptz NOT NULL);
+  ALTER TABLE sessions ADD passkey boolean NOT NULL DEFAULT false;
+  CREATE TABLE services (account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, id text NOT NULL, config jsonb NOT NULL, key text, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (account_id, id));
+  -- Stays when a service is removed, so connecting it again does not start the month over.
+  CREATE TABLE service_use (account_id uuid NOT NULL REFERENCES accounts ON DELETE CASCADE, id text NOT NULL, month text NOT NULL, characters bigint NOT NULL, PRIMARY KEY (account_id, id, month));
+  DO $$ DECLARE t text; BEGIN
+    FOREACH t IN ARRAY ARRAY['services','service_use'] LOOP
+      EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+      EXECUTE format('CREATE POLICY own ON %I USING (account_id = nullif(current_setting(''audre.account'', true), '''')::uuid)', t);
+    END LOOP;
+  END $$;
 `]
 
 export type Query = pg.PoolClient

@@ -12,7 +12,7 @@ import { ALL_VOICES } from '@audre/kokoro'
 import { SyncBooks, type DocumentSummary } from '@audre/library'
 import { pauseAfter, SOUND_TYPES, soundStream, spokenText, toMp3 } from '@audre/narration'
 import { decodeWav, encodeWav, wordHeader } from '@audre/tts-contract'
-import { Details, FeedAddress, NewAnnotation, NewExport, NewSpeech, NewText, NewUrl, Note, openapi, placedAt, Position, ROUTES, SearchQuery, SettingsChange, SpeechQuery, VoiceQuery, type Route } from '@audre/server/openapi'
+import { Details, FeedAddress, NewAnnotation, NewExport, NewProvider, NewSpeech, NewText, NewUrl, Note, openapi, placedAt, Position, ROUTES, SearchQuery, SettingsChange, SpeechQuery, VoiceQuery, type Route } from '@audre/server/openapi'
 import { headers } from '@audre/server/security'
 import { Admin } from './admin.ts'
 import { Accounts, CloudError, noRoom, type Account } from './accounts.ts'
@@ -20,10 +20,12 @@ import type { Hooks } from './hooks.ts'
 import type { Job, Jobs } from './jobs.ts'
 import type { Allowances } from './limits.ts'
 import { messages, type Mail, type Send } from './mail.ts'
+import { NewPasskey, Passkeys, UsedPasskey } from './passkeys.ts'
+import type { Services } from './services.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
-import { exportFolder, sampleName, sayFolder, speechKey, type HostedVoice, type Limits } from './worker.ts'
+import { exportFolder, sampleName, sayFolder, speechKey, withVoice, type HostedVoice, type Limits } from './worker.ts'
 
-export * from './accounts.ts'; export * from './admin.ts'; export * from './db.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
+export * from './accounts.ts'; export * from './admin.ts'; export * from './db.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './passkeys.ts'; export * from './services.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
 
 export interface CloudOptions {
   accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
@@ -44,6 +46,8 @@ export interface CloudOptions {
   billing?: Allowances | undefined
   /** Lets people have their own server told when an audiobook is ready. */
   hooks?: Hooks | undefined
+  /** Lets people connect an online voice with their own key. */
+  services?: Services | undefined
 }
 type Env = { Variables: { account: Account; token: string }; Bindings: { incoming?: { socket: { remoteAddress?: string } } } }
 const NewHook = z.object({ url: z.url({ protocol: /^https?$/, message: 'Enter a full address, starting with https://.' }).max(500) }), Told = z.object({ id: z.string(), url: z.string(), createdAt: z.string(), lastStatus: z.number().nullable().describe('What your server answered last. 0 means it could not be reached'), lastAt: z.string().nullable() })
@@ -89,6 +93,9 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.post('/session', json, async c => { const { email, password, code } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200), code: z.string().max(60).optional() })); enter(c, await accounts.signIn(email, password, from(c), code)); return c.json({ signedIn: true }) })
   /** What is for sale, for the website's pricing page. Empty unless people can both join and pay. */
   api.get('/plans', async c => c.json({ plans: o.signUp && o.billing ? await o.billing.shown() : [] }, 200, { 'Cache-Control': 'public, max-age=60' }))
+  const passkeys = new Passkeys(store.db, accounts, o.origin)
+  api.post('/session/passkey/question', async c => c.json(await passkeys.question(from(c))))
+  api.post('/session/passkey', json, async c => { enter(c, await passkeys.signIn(await body(c, UsedPasskey), from(c))); return c.json({ signedIn: true }) })
   api.delete('/session', async c => { const t = token(c); if (t) await accounts.signOut(t); leave(c); return c.body(null, 204) })
   api.post('/account', json, async c => { const b = await body(c, z.object({ invite: z.string().max(100), email: Email.optional(), password: Password, terms: z.string().max(40).optional() })); if (o.legal && b.terms !== o.legal.version) throw new CloudError(422, 'terms', 'Accept the terms and privacy policy to continue.'); enter(c, await accounts.join(b.invite, b.email, b.password, from(c), b.terms)); return c.json({ signedIn: true }, 201) })
   api.post('/account/reset', json, async c => { const b = await body(c, z.object({ link: z.string().max(100), password: Password })); const t = await accounts.reset(b.link, b.password, from(c)); if (t) enter(c, t); return c.json({ signedIn: !!t }) })
@@ -119,6 +126,11 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.post('/account/two-step', json, async c => { const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password); const secret = await accounts.startTwoStep(me(c)); return c.json({ secret, link: `otpauth://totp/${encodeURIComponent(`Audre:${c.get('account').email}`)}?secret=${secret}&issuer=Audre` }) })
   api.put('/account/two-step', json, async c => c.json({ recoveryCodes: await accounts.finishTwoStep(me(c), (await body(c, z.object({ code: z.string().max(60) }))).code, c.get('token')) }))
   api.delete('/account/two-step', json, async c => { const b = await body(c, z.object({ password: z.string().max(200), code: z.string().max(60) })); await accounts.confirm(me(c), b.password); await accounts.stopTwoStep(me(c), b.code); return c.body(null, 204) })
+  const inPerson = (c: Context<Env>) => { if (c.get('account').key) throw new CloudError(403, 'password_only', 'An access key cannot do this. Sign in with your password.') }
+  api.get('/account/passkeys', async c => c.json(await passkeys.list(me(c))))
+  api.post('/account/passkeys/question', json, async c => { inPerson(c); await accounts.confirm(me(c), (await body(c, z.object({ password: z.string().max(200) }))).password); return c.json(await passkeys.start(me(c), c.get('account').email)) })
+  api.post('/account/passkeys', json, async c => { inPerson(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), response: NewPasskey })); await passkeys.finish(me(c), b.name, b.response); if (o.mail) { const to = c.get('account').email; later(async () => ({ to, ...messages.passkeyAdded(o.origin) })) } return c.json(await passkeys.list(me(c)), 201) })
+  api.delete('/account/passkeys/:id', async c => { inPerson(c); if (!await passkeys.remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That passkey was not found.'); return c.body(null, 204) })
   api.post('/account/tokens', json, async c => { const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200) })); await accounts.confirm(me(c), b.password); return c.json({ token: await accounts.createToken(me(c), b.name) }, 201) })
   api.delete('/account/sessions/:id', async c => { if (!await accounts.revoke(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That session was not found.'); return c.body(null, 204) })
   api.delete('/account', json, async c => {
@@ -129,7 +141,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
 
   // To everyone else, these addresses do not exist.
   const admin = new Admin(store.db, jobs, accounts), Amount = z.number().min(0).max(10_000)
-  api.use('/admin/*', async (c, next) => { const a = c.get('account'); if (!a.admin || a.key) throw new CloudError(404, 'not_found', 'That address does not exist.'); if (!a.twoStep) throw new CloudError(403, 'two_step', 'Turn on two-step sign-in under Settings first. Admins need it.'); await next() })
+  api.use('/admin/*', async (c, next) => { const a = c.get('account'); if (!a.admin || a.key) throw new CloudError(404, 'not_found', 'That address does not exist.'); if (!a.strong) throw new CloudError(403, 'two_step', 'Sign in with a passkey, or turn on two-step sign-in under Settings first. Admins need one of them.'); await next() })
   api.get('/admin', async c => c.json({ mail: !!o.mail, stats: await admin.stats(), log: await admin.log() }))
   api.get('/admin/accounts', async c => c.json(await admin.find(String(c.req.query('q') ?? '').slice(0, 254))))
   api.patch('/admin/accounts/:id', json, async c => { await admin.change(me(c), c.req.param('id'), await body(c, z.object({ disabled: z.boolean(), hours: Amount, storageGigabytes: Amount }).partial().strict())); return c.json({}) })
@@ -143,10 +155,18 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   })
 
   const voices = () => ({ provider: { id: PROVIDER, name: 'Audre Cloud', local: false, timestamps: 'word', streaming: false, maxInputCharacters: 1200, license: 'Apache-2.0 (weights)' }, ready: true, voices: ALL_VOICES })
-  api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours, account: me(c), admin: c.get('account').admin && !c.get('account').key }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }] }) })
-  api.get('/voices', c => c.json([voices()]))
+  const own = async (c: Context<Env>) => { const { remoteProviders } = await store.settings(me(c)), used = remoteProviders.length ? await o.services?.used(me(c)) : undefined; return remoteProviders.map(p => ({ provider: { id: p.id, name: p.name, local: false, timestamps: 'none', streaming: false, maxInputCharacters: 4000, license: 'Set by the provider', ...(p.usdPerMillionCharacters !== undefined ? { usdPerMillionCharacters: p.usdPerMillionCharacters } : {}) }, voices: p.voices.map(id => ({ id, name: id, locale: 'und' })), charactersThisMonth: used?.get(p.id) ?? 0 })) }
+  const services = (c: Context<Env>) => { if (!o.services) throw new CloudError(501, 'unavailable', 'This server cannot keep keys for other services.'); inPerson(c); return o.services }
+  api.post('/providers', json, async c => {
+    const { apiKey, consent: _, ...input } = await body(c, NewProvider), s = services(c); await accounts.limit(`service ${me(c)}`, 20, 900)
+    const provider = { ...input, consentedAt: new Date().toISOString() }; await s.add(me(c), provider, apiKey, host); return c.json(provider, 201)
+  })
+  api.delete('/providers/:id', async c => { if (!await services(c).remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That service was not found.'); return c.body(null, 204) })
+  api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours, services: !!o.services, account: me(c), admin: c.get('account').admin && !c.get('account').key }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }, ...(await own(c)).map(p => ({ ...p.provider, ready: true, charactersThisMonth: p.charactersThisMonth }))] }) })
+  api.get('/voices', async c => c.json([voices(), ...(await own(c)).map(p => ({ provider: p.provider, ready: true, voices: p.voices }))]))
   api.get('/voices/sample', async c => {
-    const { voice } = hosted(VoiceQuery.parse(c.req.query())), name = sampleName(o.engine, voice); let wav = await store.objects.get(name)
+    const { voice, service } = await hosted(c, VoiceQuery.parse(c.req.query())); if (service) throw new CloudError(422, 'remote', 'Samples are only made for our own voices, so listening never costs you anything.')
+    const name = sampleName(o.engine, voice); let wav = await store.objects.get(name)
     if (!wav) { const job = await jobs.add(me(c), 'speech', { sample: voice }, { same: name }); await jobs.wait(me(c), job.id, { seconds: 60, signal: c.req.raw.signal, drop: true }); wav = await store.objects.get(name) }
     if (!wav) throw new CloudError(503, 'busy', 'The voice is being updated. Try again in a moment.')
     return c.body(new Uint8Array(wav), 200, { 'Content-Type': 'audio/wav' })
@@ -193,13 +213,13 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.patch('/documents/:id/annotations/:annotation', json, async c => { noted(await store.setNote(me(c), (await book(c)).id, c.req.param('annotation'), (await body(c, Note)).note)); return c.body(null, 204) })
   api.delete('/documents/:id/annotations/:annotation', async c => { noted(await store.removeAnnotation(me(c), (await book(c)).id, c.req.param('annotation'))); return c.body(null, 204) })
 
-  const hosted = (q: z.infer<typeof VoiceQuery>): HostedVoice => { if (q.provider !== PROVIDER) throw new CloudError(422, 'unknown_voice', 'That voice is not available here.'); if (!ALL_VOICES.some(v => v.id === q.voice)) throw new CloudError(422, 'unknown_voice', `There is no voice called "${q.voice}".`); return { voice: q.voice, rate: q.rate } }
+  const hosted = async (c: Context<Env>, q: z.infer<typeof VoiceQuery>): Promise<HostedVoice> => { if (q.provider !== PROVIDER) { if (!(await store.settings(me(c))).remoteProviders.some(p => p.id === q.provider && p.voices.includes(q.voice))) throw new CloudError(422, 'unknown_voice', 'That voice is not available here.'); return { voice: q.voice, rate: q.rate, service: q.provider } } if (!ALL_VOICES.some(v => v.id === q.voice)) throw new CloudError(422, 'unknown_voice', `There is no voice called "${q.voice}".`); return { voice: q.voice, rate: q.rate } }
   api.get('/documents/:id/sentences/:n/audio', async c => {
-    const s = await book(c), asked = SpeechQuery.parse(c.req.query()), voice = hosted(asked), n = Number(c.req.param('n')), { document, sentences } = await load(me(c), s.id), ref = sentences[n]
+    const s = await book(c), asked = SpeechQuery.parse(c.req.query()), voice = await hosted(c, asked), n = Number(c.req.param('n')), { document, sentences } = await load(me(c), s.id), ref = sentences[n]
     if (!ref) throw new CloudError(404, 'not_found', 'That sentence was not found.')
     const text = spokenText(ref, document.language, await store.settings(me(c))); if (text === null) return c.body(null, 204)
-    const key = speechKey(me(c), o.engine, text, document.language, voice); let wav = await store.speech(me(c), s.id, key); const cached = !!wav
-    if (!wav) { const job = await jobs.add(me(c), 'speech', { sentence: n, voice }, { document: s.id, same: key }); await jobs.wait(me(c), job.id, { seconds: 60, signal: c.req.raw.signal, drop: true }); wav = await store.speech(me(c), s.id, key) }
+    const engine = voice.service ? (await o.services?.find(me(c), voice.service))?.speech.engineVersion() ?? '' : o.engine, key = speechKey(me(c), engine, text, document.language, voice); let wav = await store.speech(me(c), s.id, key); const cached = !!wav
+    if (!wav) { const job = await jobs.add(me(c), 'speech', { sentence: n, ...withVoice(voice) }, { document: s.id, same: key }); await jobs.wait(me(c), job.id, { seconds: 60, signal: c.req.raw.signal, drop: true }); wav = await store.speech(me(c), s.id, key) }
     if (!wav) throw new CloudError(503, 'busy', 'The voice is being updated. Try again in a moment.')
     const { samples, sampleRate, words } = decodeWav(wav), out = new Float32Array(samples.length + Math.round(pauseAfter(ref) * sampleRate)); out.set(samples)
     if (asked.compact) return c.body(await toMp3(out, sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/mpeg', 'X-Audre-Words': wordHeader(words), 'X-Audre-Cached': String(cached) })
@@ -209,20 +229,22 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   // A proxy in front may give up on an answer that has not begun after 100 seconds, and a WAV file begins only when it is finished.
   const LONGEST_WAV = 1000
   api.post('/audio/speech', json, async c => {
-    const b = await body(c, NewSpeech), account = me(c), format = b.response_format, voice = hosted({ provider: PROVIDER, voice: b.voice ?? (await store.settings(account)).voice, rate: b.speed }), signal = c.req.raw.signal
+    const b = await body(c, NewSpeech), account = me(c), format = b.response_format, s = await store.settings(account), provider = s.remoteProviders.find(p => p.id === b.model)?.id ?? PROVIDER, voice = await hosted(c, { provider, voice: b.voice ?? (s.provider === provider ? s.voice : s.remoteProviders.find(p => p.id === provider)?.voices[0] ?? 'audre'), rate: b.speed }), signal = c.req.raw.signal
     if (format === 'wav' && b.input.length > LONGEST_WAV) throw new CloudError(422, 'too_long', `A WAV file can hold up to ${LONGEST_WAV.toLocaleString('en-US')} characters here. Ask for another format, or send less at a time.`)
     await accounts.limit(`say ${account}`, 300, 900)
-    let folder = ''; const { id } = await jobs.add(account, 'say', { voice }, { before: async id => { folder = sayFolder(account, id); await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 hour')", [folder]); await store.objects.put(`${folder}text`, new TextEncoder().encode(b.input)) } })
-    let ended = false; const end = async () => { if (ended) return; ended = true; await jobs.cancel(account, id); await store.db.pool.query('UPDATE deletions SET created_at = now() WHERE prefix = $1', [folder]) }
+    let folder = ''; const { id } = await jobs.add(account, 'say', withVoice(voice), { before: async id => { folder = sayFolder(account, id); await store.db.pool.query("INSERT INTO deletions (prefix, created_at) VALUES ($1, now() + interval '1 hour')", [folder]); await store.objects.put(`${folder}text`, new TextEncoder().encode(b.input)) } })
+    let ended = false, sampleRate = 24000; const end = async () => { if (ended) return; ended = true; await jobs.cancel(account, id); await store.db.pool.query('UPDATE deletions SET created_at = now() WHERE prefix = $1', [folder]) }
     const parts = async function* () {
       try {
         for (let i = 0; ; i++) {
           const j = await jobs.wait(account, id, { seconds: 90, signal, ready: j => j.done > i }); if (j.done <= i) return
-          const wav = await store.objects.get(`${folder}${i}`); if (!wav) throw new CloudError(503, 'busy', 'Something went wrong. Try again.'); yield decodeWav(wav).samples
+          const wav = await store.objects.get(`${folder}${i}`); if (!wav) throw new CloudError(503, 'busy', 'Something went wrong. Try again.'); const d = decodeWav(wav); sampleRate = d.sampleRate; yield d.samples
         }
       } finally { await end() }
     }
-    const sound = await soundStream(parts(), 24000, format, () => void end().catch(() => {}))
+    // The first part says how many samples a second there are.
+    const all = parts(), first = await all.next(); if (first.done) throw new CloudError(422, 'nothing_to_say', 'There is nothing to say in that text.')
+    const sound = await soundStream((async function* () { yield first.value; yield* all })(), sampleRate, format, () => void end().catch(() => {}))
     return c.body(sound as ReadableStream<Uint8Array>, 200, { 'Content-Type': SOUND_TYPES[format] })
   })
   api.get('/search', async c => {
@@ -245,7 +267,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   const shown = (j: Job) => ({ id: j.id, documentId: j.documentId, status: j.status, done: j.done, total: j.total, file: j.result?.file ?? null, error: j.error?.message ?? null, createdAt: j.createdAt, ...j.input })
   const exported = async (c: Context<Env>): Promise<Job> => { const j = await jobs.get(me(c), c.req.param('id')!); if (j?.kind !== 'export') throw new CloudError(404, 'not_found', 'That export was not found.'); return j }
   api.get('/exports', async c => c.json((await jobs.list(me(c), 'export')).map(shown)))
-  api.post('/documents/:id/exports', json, async c => { const s = await book(c), b = await body(c, NewExport); return c.json({ id: (await jobs.add(me(c), 'export', { ...hosted(b), provider: PROVIDER, format: b.format, ...(b.sections ? { sections: b.sections } : {}) }, { document: s.id })).id }, 202) })
+  api.post('/documents/:id/exports', json, async c => { const s = await book(c), b = await body(c, NewExport), voice = await hosted(c, b); return c.json({ id: (await jobs.add(me(c), 'export', { ...voice, ...(voice.service ? { outside: true } : {}), provider: b.provider, format: b.format, ...(b.sections ? { sections: b.sections } : {}) }, { document: s.id })).id }, 202) })
   api.post('/exports/:id/cancel', async c => { await jobs.cancel(me(c), (await exported(c)).id); return c.body(null, 204) })
   api.post('/exports/:id/retry', async c => { if (!await jobs.retry(me(c), (await exported(c)).id)) throw new CloudError(409, 'busy', 'This export has not stopped.'); return c.body(null, 204) })
   api.delete('/exports/:id', async c => { const j = await exported(c); await jobs.remove(me(c), j.id, exportFolder(store, j)); return c.body(null, 204) })

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, message, request } from './api.ts'
 import { forget } from './offline.ts'
+import { PasskeyList, PasskeySignIn } from './passkeys.tsx'
 import { Dialog, Mark, megabytes } from './ui.tsx'
 
 interface Legal { terms: string; privacy: string; version: string }
@@ -35,7 +36,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   if (ask === 'sign-up') return <AskEmail title="Create an account" path="/account/sign-up" note="We send a link to make sure the address is yours." onBack={() => setAsk(undefined)} />
   if (ask === 'forgot') return <AskEmail title="Reset your password" path="/account/forgot" note="We send a link for choosing a new one." onBack={() => setAsk(undefined)} />
   return <Gate title="Open your library" button={session.hosted ? 'Sign in' : 'Open'} onDone={onDone} submit={f => api.post('/session', session.hosted ? { email: f('email'), password: f('password'), ...(code ? { code: f('code') } : {}) } : { password: f('password') }).catch(e => { if (e instanceof ApiError && e.code === 'code_needed') setCode(true); throw e })}
-    after={session.hosted && <>{session.mail && <p><button className="text-button" onClick={() => setAsk('forgot')}>Forgot your password?</button></p>}{session.signUp ? <p>New here? <button className="text-button" onClick={() => setAsk('sign-up')}>Create an account</button></p> : <p className="muted">New accounts need an invitation.{!session.mail && ' Forgot your password? Ask whoever invited you for a new link.'}</p>}</>}>
+    after={session.hosted && <><PasskeySignIn onDone={onDone} />{session.mail && <p><button className="text-button" onClick={() => setAsk('forgot')}>Forgot your password?</button></p>}{session.signUp ? <p>New here? <button className="text-button" onClick={() => setAsk('sign-up')}>Create an account</button></p> : <p className="muted">New accounts need an invitation.{!session.mail && ' Forgot your password? Ask whoever invited you for a new link.'}</p>}</>}>
     {session.hosted && <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>}
     <label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus={!session.hosted} /></label>
     {code && <label>Code<input name="code" autoComplete="one-time-code" autoCapitalize="off" required autoFocus aria-describedby="code-hint" /></label>}{code && <small id="code-hint" className="muted">From your authenticator app, or one of your recovery codes.</small>}</Gate>
@@ -51,7 +52,7 @@ export function Invited({ kind, secret, onDone }: { kind: 'join' | 'start' | 're
         {kind === 'join' && <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>}<NewPassword />
         {legal && <label className="check"><input type="checkbox" required /><span>I am 18 or older, and I accept the <a href={legal.terms} target="_blank" rel="noopener">terms of service</a> and the <a href={legal.privacy} target="_blank" rel="noopener">privacy policy</a>.</span></label>}
         <label className="check"><input type="checkbox" required />I understand that the books I add are sent to this service, which opens them and reads them aloud for me.</label></Gate>
-    : <Gate title="Choose a new password" button="Save and sign in" onDone={onDone} submit={f => api.post('/account/reset', { link: secret, password: f('password') })} after={<p className="muted">This signs you out everywhere else.</p>}><NewPassword label="New password" /></Gate>
+    : <Gate title="Choose a new password" button="Save and sign in" onDone={onDone} submit={f => api.post('/account/reset', { link: secret, password: f('password') })} after={<p className="muted">This signs you out everywhere else and removes your passkeys, in case someone else added one. You can add yours again.</p>}><NewPassword label="New password" /></Gate>
 }
 
 const day = (d: string) => new Date(d).toLocaleDateString(undefined, { dateStyle: 'medium' })
@@ -66,6 +67,7 @@ export function AccountSection() {
     <PlanPart onChange={load} />
     {(limits.hours > 0 || usage.bytes > 0) && <><label>New speech this month: {amount(usage.hours)} of {amount(limits.hours)}<progress value={usage.hours} max={limits.hours || 1} /></label><small className="muted">Listening again to speech already made does not count. At the limit, new speech stops until next month. Nothing extra is charged.</small>
     <label>Storage: {megabytes(usage.bytes)} of {megabytes(limits.storageGigabytes * 1e9)}<progress value={usage.bytes} max={limits.storageGigabytes * 1e9 || 1} /></label></>}
+    <PasskeyList />
     <h3>Where you are signed in</h3>
     <ul className="jobs">{sessions.map(s => <li key={s.id}><div><strong>{s.name ?? 'Browser'}</strong> <span className="muted">{s.current ? 'This one' : `Last used ${day(s.usedAt)}`}</span></div>{!s.current && <button aria-label={`Sign out ${s.name ?? 'browser'}, last used ${day(s.usedAt)}`} onClick={() => void act(api.delete(`/account/sessions/${s.id}`), 'Signed out there.')}>Sign out</button>}</li>)}</ul>
     <p className="row"><button onClick={() => void api.delete('/session').then(forget).then(() => location.reload())}>Sign out</button><button onClick={() => { setNote(undefined); setPanel('password') }}>Change password</button>{mail && <button onClick={() => { setNote(undefined); setPanel('email') }}>Change email</button>}{account.twoStep.available && <button onClick={() => { setNote(undefined); setPanel('two-step') }}>{account.twoStep.on ? 'Turn off two-step sign-in' : 'Turn on two-step sign-in'}</button>}<button onClick={() => { setNote(undefined); setSecret(''); setPanel('token') }}>Create an access key</button><button className="destructive" onClick={() => { setNote(undefined); setPanel('delete') }}>Delete account…</button></p>

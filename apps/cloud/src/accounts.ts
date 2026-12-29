@@ -3,7 +3,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import type { Database } from './db.ts'
 import { base32, matchingStep, recoveryCodes, recoveryHash, type Seal } from './two-step.ts'
 
-export class CloudError extends Error { readonly status: 400 | 401 | 402 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 501 | 503; readonly code: string; constructor(status: CloudError['status'], code: string, message: string) { super(message); this.status = status; this.code = code } }
+export class CloudError extends Error { readonly status: 400 | 401 | 402 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 501 | 502 | 503; readonly code: string; constructor(status: CloudError['status'], code: string, message: string) { super(message); this.status = status; this.code = code } }
 /** Someone without a plan has not filled anything up. */
 export const noRoom = (limit: number) => limit > 0 ? new CloudError(413, 'storage_full', 'Your storage is full. Delete a book or an audiobook, then try again.') : new CloudError(402, 'no_plan', 'Choose a plan under Settings first. Then you can add books and make speech here.')
 const hash = (token: string) => createHash('sha256').update(token).digest('hex'), token = () => randomBytes(32).toString('base64url')
@@ -13,7 +13,7 @@ const opens = async (password: string, sealed: string) => { const [, n, salt, ke
 let decoy: Promise<string> | undefined
 const SESSION_DAYS = 30
 
-export interface Account { id: string; email: string; hours: number; storageGigabytes: number; twoStep: boolean; /** Signed in with an access key, not a password. */ key: boolean; admin: boolean }
+export interface Account { id: string; email: string; hours: number; storageGigabytes: number; twoStep: boolean; /** This visit began with a passkey, or with a code after the password. */ strong: boolean; /** Signed in with an access key, not a password. */ key: boolean; admin: boolean }
 export class Accounts {
   readonly #db: Database
   readonly #seal: Seal | undefined
@@ -43,13 +43,15 @@ export class Accounts {
   }
   async who(t: string | undefined): Promise<Account | undefined> {
     if (!t) return undefined
-    const { rows: [r] } = await this.#db.pool.query(`SELECT a.id, a.email, a.hours, a.storage_gb, a.totp IS NOT NULL AS two_step, a.admin, s.hash, s.name, s.used_at < now() - interval '1 day' AS stale FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.expires_at > now() AND NOT a.disabled`, [hash(t)])
+    const { rows: [r] } = await this.#db.pool.query(`SELECT a.id, a.email, a.hours, a.storage_gb, a.totp IS NOT NULL AS two_step, a.totp IS NOT NULL OR s.passkey AS strong, a.admin, s.hash, s.name, s.used_at < now() - interval '1 day' AS stale FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.expires_at > now() AND NOT a.disabled`, [hash(t)])
     if (r?.stale) await this.#db.pool.query(`UPDATE sessions SET used_at = now(), expires_at = CASE WHEN name IS NULL THEN now() + make_interval(days => $2) ELSE expires_at END WHERE hash = $1`, [r.hash, SESSION_DAYS])
-    return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb, twoStep: r.two_step, key: r.name !== null, admin: r.admin }
+    return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb, twoStep: r.two_step, strong: r.strong, key: r.name !== null, admin: r.admin }
   }
   async signOut(t: string): Promise<void> { await this.#db.pool.query('DELETE FROM sessions WHERE hash = $1', [hash(t)]) }
   async sessions(account: string, current: string): Promise<object[]> { return (await this.#db.pool.query('SELECT left(hash, 16) AS id, name, created_at, used_at, hash = $2 AS current FROM sessions WHERE account_id = $1 AND expires_at > now() ORDER BY used_at DESC', [account, hash(current)])).rows.map(r => ({ id: r.id, name: r.name, createdAt: r.created_at, usedAt: r.used_at, current: r.current })) }
   async revoke(account: string, id: string): Promise<boolean> { return ((await this.#db.pool.query('DELETE FROM sessions WHERE account_id = $1 AND left(hash, 16) = $2', [account, id])).rowCount ?? 0) > 0 }
+  /** After the passkey itself was checked. */
+  async passkeySession(account: string): Promise<string> { const t = await this.#session(account, null, SESSION_DAYS); await this.#db.pool.query('UPDATE sessions SET passkey = true WHERE hash = $1', [hash(t)]); return t }
   /** For scripts. Shown once, and can be revoked like any session. */
   createToken(account: string, name: string): Promise<string> { return this.#session(account, name, 365) }
 
@@ -98,7 +100,8 @@ export class Accounts {
     await this.limit(`from ${from}`, 30, 900)
     const { rows: [l] } = await this.#db.pool.query("DELETE FROM links WHERE hash = $1 AND kind = 'reset' AND expires_at > now() RETURNING account_id", [hash(t)])
     if (!l) throw new CloudError(403, 'invalid_link', 'This link has expired or was already used.')
-    const session = await this.setPassword(l.account_id, password)
+    // Whoever lost control of an account gets all of it back, including from a passkey someone else added.
+    await this.#db.pool.query('DELETE FROM passkeys WHERE account_id = $1', [l.account_id]); const session = await this.setPassword(l.account_id, password)
     if (!(await this.#db.pool.query('SELECT 1 FROM accounts WHERE id = $1 AND totp IS NOT NULL', [l.account_id])).rowCount) return session
     await this.signOut(session); return undefined
   }

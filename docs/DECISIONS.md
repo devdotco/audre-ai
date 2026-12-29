@@ -46,3 +46,11 @@ The app fetches what the account has, and answers only about those books. The ot
 ## Very long sentences are read in parts (2026-12-28)
 
 Above 300 characters, a sentence is divided at the pause nearest the middle. One with no pause stays whole. Books already in a library keep their old sentences, so places and notes do not move.
+
+## Passkeys use a library, and count as two steps (2026-12-29)
+
+Checking a passkey by hand invites quiet mistakes, so SimpleWebAuthn does it (MIT). Audre asks the device for a fingerprint, face or PIN every time, so a passkey is something a person has and something they are or know. Asking for a code as well would only teach people to avoid passkeys.
+
+## A person's own voice service is never asked twice (2026-12-29)
+
+Our own voice is tried again after a fault. A paid one is not, because it may have charged already. The person sees what went wrong and decides.

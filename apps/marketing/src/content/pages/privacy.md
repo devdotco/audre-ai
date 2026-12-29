@@ -45,6 +45,9 @@ This section applies only if you create an account.
 |---|---|---|
 | Email address and a scrambled form of your password | You | To sign you in, and to send messages about your account |
 | Two-step sign-in key, stored encrypted | Created when you turn it on | To check your codes |
+| Passkeys: a public key, the name you give it and when it was used. Never your fingerprint or face, which stay on your device | Your device, when you add one | To let you sign in without a password |
+| The key and address of a voice service you connect. The key is stored encrypted | You | To ask that service for speech |
+| Characters sent to that service each month | Your use | To stop at the limit you set |
 | Sign-ins: when, when last used, and the name you give an access key | Your use | To show you where you are signed in, and to let you end it |
 | Books and documents you add, with their titles, authors and pictures | You | To show them to you and read them aloud |
 | Your place, bookmarks, highlights, notes, tags, folders and settings | You | To keep them for you |
@@ -93,7 +96,7 @@ We share personal information only with companies that help us run the service, 
 | Cloudflare | Delivers and protects our sites | Connection details, and traffic passing through |
 | Our hosting and storage providers | Run the servers and keep the files | Everything in your account, on our instructions |
 
-Audio in Audre Cloud is made on servers we control, with a voice model we run. Your text is not sent to a separate speech company.
+Audio in Audre Cloud is made on servers we control, with a voice model we run. Your text is not sent to a separate speech company unless you connect one yourself, with your own key. Our servers then send it the text you listen to with its voices, and its own privacy policy applies.
 
 We may also disclose information if a valid legal demand requires it, to protect someone's safety or our rights, or to a buyer if the business is sold, who must honor this policy. Where we lawfully can, we will tell you about a demand for your information before we answer it.
 

@@ -11,6 +11,8 @@ group: cloud
 - Remembers your place everywhere, and can sync with the app.
 - Installs on your phone's home screen, and saves books there to play without a connection.
 - Reads scanned pages in English, up to 600 a month.
+- Opens with a passkey: your fingerprint, face or screen lock in place of a password.
+- Can read with an online voice you already pay for, using your own key. That speech does not use your monthly hours.
 - Answers the same [API](/api) as the app, and can tell your own server when an audiobook is done.
 
 The free app stays complete and works without it. [How the two fit together](/open-source)

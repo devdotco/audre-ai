@@ -19,8 +19,11 @@ export class Store {
   constructor(db: Database, objects: ObjectStore) { this.db = db; this.objects = objects }
   folder(account: string, id: string): string { return `a/${account}/d/${id}/` }
 
-  async settings(account: string): Promise<Settings> { const { rows: [a] } = await this.db.pool.query('SELECT settings FROM accounts WHERE id = $1', [account]); return Settings.parse({ ...a?.settings, provider: PROVIDER, remoteProviders: [], sync: null, modelVariant: 'standard' }) }
-  async saveSettings(account: string, change: Partial<Settings>): Promise<Settings> { const next = Settings.parse({ ...await this.settings(account), ...change }); await this.db.pool.query('UPDATE accounts SET settings = $2 WHERE id = $1', [account, JSON.stringify(next)]); return next }
+  async settings(account: string): Promise<Settings> {
+    const { rows: [a] } = await this.db.as(account, q => q.query("SELECT settings, (SELECT coalesce(jsonb_agg(config ORDER BY created_at), '[]') FROM services) AS own FROM accounts WHERE id = $1", [account])), chosen = a?.settings?.provider
+    return Settings.parse({ ...a?.settings, provider: a?.own.some((s: { id: string }) => s.id === chosen) ? chosen : PROVIDER, remoteProviders: a?.own ?? [], sync: null, modelVariant: 'standard' })
+  }
+  async saveSettings(account: string, change: Partial<Settings>): Promise<Settings> { const next = Settings.parse({ ...await this.settings(account), ...change }); await this.db.pool.query('UPDATE accounts SET settings = $2 WHERE id = $1', [account, JSON.stringify({ ...next, remoteProviders: [] })]); return this.settings(account) }
 
   async storage(account: string, q?: Query): Promise<number> {
     const ask = async (c: Query) => Number((await c.query("SELECT (SELECT coalesce(sum(bytes), 0) FROM documents) + (SELECT coalesce(sum(bytes), 0) FROM jobs WHERE kind = 'export') AS n")).rows[0].n)

@@ -83,7 +83,7 @@ One worker makes speech for one listener at a time. Start more on other machines
 3. An older version refuses a newer database. To go back, restore the backup.
 4. **Restoring an old backup brings back accounts and books people have since deleted.** Keep backups for a short, published time, and repeat the deletions after a restore.
 
-`AUDRE_SECRET` seals the two-step sign-in keys. Keep a copy away from the database backup. If it is lost or changed, people with two-step sign-in cannot get in until you run `two-step-off` for them.
+`AUDRE_SECRET` seals the two-step sign-in keys. Keep a copy away from the database backup. If it is lost or changed, people with two-step sign-in cannot get in until you run `two-step-off` for them, and keys for voice services and signing secrets have to be entered again.
 
 ## What it promises people
 
@@ -112,13 +112,26 @@ It runs every minute while the app is open. For each place, note and title, the 
 | `POST /audio/speech` | 4,096 characters, counted against the monthly hours. The text and sound are files, never part of a job, and go within an hour |
 | `/hooks` | Five addresses for each account. Needs `AUDRE_SECRET`, which seals the signing secrets. Only https, never a private address, and redirects are not followed. Eight tries over about three hours |
 
+## Passkeys
+
+People add them under Account. They work only at the host name in `AUDRE_ORIGIN`, so moving to another name ends all of them. One counts as two steps, also for the admin page. Resetting a password by link removes them, in case someone else added one.
+
+## Voices with a person's own key
+
+Needs `AUDRE_SECRET`, which seals the keys. The service must follow the OpenAI speech format, at a public https address. Audre says one word when it is added, to check the key.
+
+- Text is counted against the person's own monthly limit before it is sent, and a failure is never repeated by itself, because the service may have charged for it.
+- It uses none of the monthly hours, but needs an account that has some.
+- These jobs have their own lines in the worker, one of each kind at a time for each person, so a slow service holds up only its owner.
+- Speech goes 30 days after it was last played. Hearing it again then asks the service again.
+
 ## Offline listening
 
 The interface installs a service worker. It stores only books a person asks to keep, never other private answers. Signing out, deleting the account or someone else signing in on that browser removes them.
 
 ## Not built
 
-Team accounts, passkeys, and online voices with a person's own key.
+Team accounts.
 
 ## The admin page
 

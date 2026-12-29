@@ -76,6 +76,8 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Sent to the cloud only knowingly | Passed: asked when joining, and shown when adding |
 | Signed access to files | Signed links tested against a stand-in for S3. **No real R2 or S3 was used** |
 | Accessibility | Automated WCAG 2.2 AA checks pass on the sign-in and account screens |
+| Passkeys | A device written for the tests: another site, an old answer, a copied key, no fingerprint, another account and a locked one are all refused. Chromium's simulated device in a browser. **No real phone or security key yet** |
+| Voices with a person's own key | A stand-in service: the key is sealed and never returned, the limit holds, failures are not repeated, a slow one does not delay others. **No real paid service has been tried** |
 | Two-step sign-in | Passed: RFC 6238 examples, reuse, recovery codes and reset. The QR code was read by a decoder, **not by a phone** |
 | Docker | Passed in CI on x64: all three containers, joining, speech, an M4B and deletion |
 | Cost | Real-time factor through the whole service: 0.17 on an M4, 0.34 on a shared GitHub runner. The engine alone: 0.55 to 0.68 on the CX23 meant to run it, enough for one listener at a time. See [COST-MODEL.md](COST-MODEL.md) |

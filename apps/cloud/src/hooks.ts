@@ -32,7 +32,7 @@ export class Hooks {
   async deliver(job: Job): Promise<void> {
     const { hook, event, data } = job.input as { hook: string; event: string; data: object }, { rows: [h] } = await this.#db.as(job.accountId, q => q.query('SELECT * FROM hooks WHERE id = $1', [hook])); if (!h) return
     const body = JSON.stringify({ type: event, timestamp: job.createdAt, data }), at = Math.floor(Date.now() / 1000)
-    const status = await postPublic(h.url, body, { 'webhook-id': job.id, 'webhook-timestamp': String(at), 'webhook-signature': sign(this.#seal.open(h.secret, `hook ${hook}`), job.id, at, body) }, this.#reach).catch(e => { if (e instanceof ImportError) return 0; throw e })
+    const status = (await postPublic(h.url, body, { 'webhook-id': job.id, 'webhook-timestamp': String(at), 'webhook-signature': sign(this.#seal.open(h.secret, `hook ${hook}`), job.id, at, body) }, this.#reach).catch(e => { if (e instanceof ImportError) return { status: 0 }; throw e })).status
     await this.#db.as(job.accountId, q => q.query('UPDATE hooks SET last_status = $2, last_at = now() WHERE id = $1', [hook, status]))
     if (status < 200 || status > 299) throw new NotTaken()
   }

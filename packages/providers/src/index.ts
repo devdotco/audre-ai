@@ -6,7 +6,10 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { decodeWav, SpeechError, type ProviderInfo, type SpeechProvider, type SynthesizeRequest, type SynthesizeResult } from '@audre/tts-contract'
 
-export interface OpenAiCompatibleOptions { id: string; name: string; baseUrl: string; model: string; voices: string[]; apiKey: () => string | undefined; usdPerMillionCharacters?: number | undefined }
+export interface OpenAiCompatibleOptions { id: string; name: string; baseUrl: string; model: string; voices: string[]; apiKey: () => string | undefined; usdPerMillionCharacters?: number | undefined; timeoutMs?: number
+  /** How to reach it, where an ordinary fetch would be able to reach too much. */
+  post?: (url: string, body: string, headers: Record<string, string>, signal: AbortSignal) => Promise<{ status: number; body: Uint8Array }> }
+const ordinary: NonNullable<OpenAiCompatibleOptions['post']> = async (url, body, headers, signal) => { const r = await fetch(url, { method: 'POST', redirect: 'error', signal, headers, body }); return { status: r.status, body: new Uint8Array(await r.arrayBuffer()) } }
 
 /** Any server with the `POST /audio/speech` shape. The owner supplies the address, key and voices. */
 export class OpenAiCompatibleProvider implements SpeechProvider {
@@ -22,21 +25,17 @@ export class OpenAiCompatibleProvider implements SpeechProvider {
   async voices() { return this.#o.voices.map(id => ({ id, name: id, locale: 'und' })) }
   async synthesize({ text, voice, rate, signal }: SynthesizeRequest): Promise<SynthesizeResult> {
     if (!this.#o.voices.includes(voice)) throw new SpeechError('unknown_voice', `${this.info.name} has no voice called "${voice}".`)
-    const started = performance.now(), key = this.#o.apiKey(), timeout = AbortSignal.timeout(90_000)
-    let response: Response, body: Uint8Array
+    const started = performance.now(), key = this.#o.apiKey(), timeout = AbortSignal.timeout(this.#o.timeoutMs ?? 90_000)
+    let status: number, body: Uint8Array
     try {
-      response = await fetch(`${this.#o.baseUrl.replace(/\/+$/, '')}/audio/speech`, {
-        method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) },
-        body: JSON.stringify({ model: this.#o.model, input: text, voice, response_format: 'wav', speed: rate }),
-      })
-      body = new Uint8Array(await response.arrayBuffer())
+      ;({ status, body } = await (this.#o.post ?? ordinary)(`${this.#o.baseUrl.replace(/\/+$/, '')}/audio/speech`, JSON.stringify({ model: this.#o.model, input: text, voice, response_format: 'wav', speed: rate }),
+        { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) }, signal ? AbortSignal.any([signal, timeout]) : timeout))
     } catch (cause) {
       if (signal?.aborted) throw new SpeechError('cancelled', 'Synthesis was cancelled.', { cause })
       throw new SpeechError('provider_failed', `${this.info.name} could not be reached.`, { cause })
     }
     // The response body can echo the request, so only the status is reported.
-    if (!response.ok) throw new SpeechError('provider_failed', response.status === 401 || response.status === 403 ? `${this.info.name} rejected the API key.` : `${this.info.name} answered with an error (${response.status}).`)
+    if (status < 200 || status > 299) throw new SpeechError('provider_failed', status === 401 || status === 403 ? `${this.info.name} rejected the API key.` : `${this.info.name} answered with an error (${status}).`)
     return { ...decodeWav(body), engine: this.engineVersion(), characters: text.length, generationMs: performance.now() - started }
   }
 }

@@ -18,6 +18,8 @@ group: resources
 | Up next, and saving notes, text and sentence times | Browser tests |
 | Searching the text of every book | Automatic and browser tests |
 | Speech for any text through the API | Automatic tests, for six sound formats |
+| Passkeys on the hosted service | Automatic tests with made-up attacks, and a simulated device in a browser. Not tried with many real phones and keys |
+| Your own online voice on the hosted service | Automatic tests with a stand-in service |
 | Audiobook export | All of *Alice’s Adventures in Wonderland*: 2 hours 13 minutes, with 12 chapter marks and no long silences |
 | Nothing skipped or repeated | Five minutes written down by a separate program and compared |
 | The Mac app | Tested on Apple silicon, unsigned |

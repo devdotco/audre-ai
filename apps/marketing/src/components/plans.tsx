@@ -11,7 +11,7 @@ export function Plans({ offers }: { offers: Offer[] }) {
   </section>
 }
 
-const Yes = 'Yes', No = 'No'
+const Yes = 'Yes'
 export function Compare({ offers }: { offers: Offer[] }) {
   const each = (f: (o: Offer) => string) => offers.map(f), same = (s: string) => offers.map(() => s)
   const groups: [string, [string, string, ...string[]][]][] = [
@@ -26,7 +26,7 @@ export function Compare({ offers }: { offers: Offer[] }) {
       ['In books of 80,000 words', 'No limit', ...each(o => `About ${books(o.hours)} a month`)],
       ['Voices', '29, in English', ...same('The same 29')],
       ['Marks each word as it is spoken', Yes, ...same(Yes)],
-      ['Your own key for an online voice', Yes, ...same(No)],
+      ['Your own key for an online voice', Yes, ...same('Yes. It does not use your hours')],
       ['Works offline', Yes, ...same('Books you save on a device')],
     ]],
     ['Books', [
@@ -44,7 +44,7 @@ export function Compare({ offers }: { offers: Offer[] }) {
       ['Notes, highlights, folders and tags', Yes, ...same(Yes)],
       ['Take everything with you', Yes, ...same('Yes, as a backup the app opens')],
       ['API', 'On your computer', ...same('Yes, and messages to your server')],
-      ['Account', 'None', ...same('Email and password, with optional two-step sign-in')],
+      ['Account', 'None', ...same('Email and password, or a passkey, with optional two-step sign-in')],
     ]],
   ]
   return <div className="table compare" tabIndex={0} role="region" aria-label="Table: everything in each plan"><table>

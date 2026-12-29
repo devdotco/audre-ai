@@ -44,6 +44,10 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Private books left in a shared browser | The service worker stores only books a person chose to keep. Signing out, or another account signing in, removes them | Yes |
 | Using messages to reach the private network | Https only. The address is resolved, checked and used for the connection. Redirects are not followed and answers are not read | Yes |
 | Forged or repeated messages | Signed with a secret for each address, sealed in the database. The time and number are signed too | Yes |
+| A copied or replayed passkey answer | Each question works once, for five minutes, at one address, and needs a fingerprint, face or PIN. Old counts are refused | Yes |
+| A passkey added by someone else | Needs the password. The owner gets a message, and a password reset removes all of them | Yes |
+| A stolen key for a voice service | Sealed in the database with the account's number, never returned, and sent only to the address it was entered for. Access keys cannot add or change one | Yes |
+| A voice service used to reach the private network | The same checks as messages, and a limit on time and size | Yes, except the size |
 | Files left after deletion | Deletion list, written with the row changes | Yes |
 
 ## Known gaps

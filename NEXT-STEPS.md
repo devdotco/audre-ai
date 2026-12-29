@@ -41,7 +41,7 @@ In this order. Each is described as available only once it is tested.
 - [x] Saving books on a phone or tablet for offline listening, a home screen icon and the Share menu
 - [x] Printed PDF pages, Up next, search in every book, and notes and text as files
 - [x] Speech for any text in the OpenAI shape, and signed messages to a person's own server
-- [ ] Passkeys, and online voices with a person's own key, on the hosted service
+- [x] Passkeys, and online voices with a person's own key, on the hosted service
 - [ ] More languages, after a listener who speaks each one has judged it
 - [ ] Signed installers for Mac and Windows
 - [ ] Phone apps. First settle eSpeak NG, see `docs/LICENSE-AUDIT.md`

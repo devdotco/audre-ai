@@ -63,13 +63,13 @@ export class Jobs {
 
   // For the worker
   /** Takes the next job. People take turns: someone with many jobs waits behind everyone's first. */
-  async take(kinds: Kind[]): Promise<Job | undefined> {
+  async take(kinds: Kind[], /** Work that waits for someone else's server. One of each kind at a time for each person, so a slow server only holds up its owner. */ outside = false): Promise<Job | undefined> {
     return this.db.system(async q => {
       const error = { status: 500, code: 'failed', message: 'This failed several times and was stopped.' }
       for (const r of (await q.query("UPDATE jobs SET status = 'failed', error = $1 WHERE status = 'running' AND locked_until < now() AND attempts >= CASE kind WHEN 'notify' THEN $3::int ELSE $2::int END RETURNING *", [JSON.stringify(error), TRIES, NOTICES])).rows) await this.#announce(q, job(r), 'export.failed', { code: error.code, message: error.message })
       const { rows: [r] } = await q.query(`UPDATE jobs SET status = 'running', attempts = attempts + 1, locked_until = now() + make_interval(secs => ${LEASE}) WHERE id = (
-        SELECT j.id FROM jobs j WHERE j.kind = ANY($1) AND ((j.status = 'queued' AND j.run_after <= now()) OR (j.status = 'running' AND j.locked_until < now()))
-        ORDER BY (SELECT count(*) FROM jobs e WHERE e.account_id = j.account_id AND e.kind = j.kind AND e.status IN ('queued','running') AND (e.created_at, e.id) < (j.created_at, j.id)), j.created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`, [kinds])
+        SELECT j.id FROM jobs j WHERE j.kind = ANY($1) AND coalesce((j.input->>'outside')::boolean, false) = $2 AND NOT ($2 AND EXISTS (SELECT 1 FROM jobs o WHERE o.account_id = j.account_id AND o.kind = j.kind AND o.id <> j.id AND o.status = 'running' AND o.locked_until > now() AND o.input->>'outside' = 'true')) AND ((j.status = 'queued' AND j.run_after <= now()) OR (j.status = 'running' AND j.locked_until < now()))
+        ORDER BY (SELECT count(*) FROM jobs e WHERE e.account_id = j.account_id AND e.kind = j.kind AND e.status IN ('queued','running') AND (e.created_at, e.id) < (j.created_at, j.id)), j.created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`, [kinds, outside])
       return r && job(r)
     })
   }
