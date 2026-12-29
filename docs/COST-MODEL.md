@@ -43,7 +43,7 @@ A Hetzner CX23, 2 shared cores of an AMD EPYC (Rome), 4 GB, in Falkenstein. $7.7
 
 Speech is made 1.5 to 1.8 times faster than it plays. That keeps one person supplied with new speech, not two at the same moment. Speech already made is stored and costs nothing to play again. With the database and web server running too, expect a little less. Peak memory was 750 MB.
 
-The worker must use both cores. With one, as the app does on a two-core computer, the factor was 0.93, and 1.09 through the whole service.
+The worker must use both cores. With one, as the app does on a two-core computer, the factor was 0.93, and 1.09 through the whole service. With both, it is 0.74 through the whole service.
 
 ## Not measured
 
