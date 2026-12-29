@@ -91,3 +91,13 @@ test('put books in a folder, open it, rename it, and empty it', async ({ page, r
   await folders.getByRole('button', { name: 'Rename folder' }).click(); await page.getByLabel('Name', { exact: true }).fill('Boats'); await page.getByRole('button', { name: 'Save' }).click(); await expect(folders.getByRole('button', { name: /^Boats/ })).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('.books li')).toHaveCount(2)
   await folders.getByRole('button', { name: 'Rename folder' }).click(); await page.getByRole('button', { name: 'Remove the folder' }).click(); await expect(folders).toHaveCount(0); await expect(page.getByRole('heading', { name: 'Knots' })).toBeVisible()
 })
+
+test('each word is marked as it is spoken, in order, and can be turned off', async ({ page, request }) => {
+  const { document: { id } } = await (await request.post('/api/v1/documents/text', { data: { title: 'Words', text: 'Dr. Lee paid $5.20 for the nine small boats [12] in 1999. Then she left.' } })).json()
+  await page.goto(`/#/book/${id}`); await page.locator('.current').waitFor()
+  await page.evaluate(() => { const seen: string[] = []; (window as any).seen = seen; const look = () => { const word = [...(CSS as any).highlights.get('word') ?? []].join(' '); if (word && word !== seen.at(-1)) seen.push(word); requestAnimationFrame(look) }; look() })
+  await page.getByRole('button', { name: 'Play', exact: true }).click(); await expect.poll(() => page.evaluate(() => (window as any).seen.length), { timeout: 20_000 }).toBeGreaterThan(4); await page.screenshot({ path: 'test-results/word.png' }); await expect(page.locator('.current')).toHaveText('Then she left.', { timeout: 20_000 }); await page.waitForTimeout(1500)
+  expect(await page.evaluate(() => (window as any).seen.join(' '))).toBe('Dr. Lee paid $5.20 for the nine small boats in 1999. Then she left.')
+  await page.getByRole('button', { name: 'Text and display' }).click(); await page.getByLabel('Mark each word').uncheck(); await page.keyboard.press('Escape'); await page.evaluate(() => { (window as any).seen.length = 0 })
+  await page.locator('[data-s="0"]').click(); await page.waitForTimeout(1500); expect(await page.evaluate(() => (window as any).seen.length)).toBe(0)
+})

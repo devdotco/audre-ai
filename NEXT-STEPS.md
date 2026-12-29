@@ -34,7 +34,7 @@ In this order. Each is described as available only once it is tested.
 - [x] RSS and Atom feeds
 - [x] OPDS catalogs, versions 1 and 2
 - [x] An admin page for the hosted service
-- [ ] Marking each word as it is spoken
+- [x] Marking each word as it is spoken, at the voice's own times. Not in the website's demo, whose recordings have no times
 - [ ] Reading scanned pages (OCR)
 - [ ] More languages, after a listener who speaks each one has judged it
 - [ ] Signed installers for Mac and Windows

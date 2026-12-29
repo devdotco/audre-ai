@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { ALL_VOICES, BLENDS, filesFor, KokoroProvider, ModelStore, splitPhonemes, toPhonemes, VOICES } from '../src/index.ts'
+import { phonemes } from '../src/phonemes.ts'
 
 const MODELS = process.env.AUDRE_TEST_MODELS ?? join(import.meta.dirname, '../../../.data/models/kokoro-v1.0')
 const haveModel = existsSync(join(MODELS, 'model_quantized.onnx'))
@@ -15,6 +16,10 @@ test('punctuation survives and symbols match the training set', async () => {
   const p = await toPhonemes('Hello, world! Is it late? "Yes" — it is.', 'en-US')
   expect(p).toBe('həlˈO, wˈɜɹld! ɪz ɪt lˈAt? "jˈɛs" — ɪT ˈɪz.')
   expect(await toPhonemes('Go now', 'en-GB')).toContain('Q')
+})
+test('every phoneme knows its word, even when eSpeak joins or spreads words', async () => {
+  const text = 'It cost $5.20 in 1999, of the 21 I saw.', p = await phonemes(text, 'en-US'), of = (n: number) => [...p.text].filter((_, i) => p.words[i] === n).join('').trim()
+  expect(p.words).toHaveLength(p.text.length); expect([of(1), of(5), of(6), of(7), of(9)]).toEqual(['kˈɔst', 'ʌv', 'ðə', 'twˈɛnti wˈʌn', 'sˈɔ.'])
 })
 test('long phoneme runs split without loss', () => {
   const long = [...'abc de, fgh. '.repeat(200)]
@@ -63,6 +68,7 @@ describe.skipIf(!haveModel)('real model, network blocked', () => {
     const audre = await provider.synthesize({ ...ask, voice: 'audre', rate: 1 })
     expect(audre.samples.length / 24000).toBeGreaterThan(1.5); expect(audre.samples.every(Number.isFinite)).toBe(true)
     expect(audre.samples.length === normal.samples.length && audre.samples.every((x, i) => x === normal.samples[i])).toBe(false)
+    for (const { words, samples } of [normal, fast]) { expect(words!.map(w => w.word)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); expect(words!.every((w, i) => w.end > w.start && w.start >= (words![i - 1]?.end ?? 0.1) - 1e-9 && w.end * 24000 < samples.length)).toBe(true) }
     await expect(provider.synthesize({ ...ask, voice: 'nope', rate: 1 })).rejects.toMatchObject({ code: 'unknown_voice' })
     await expect(provider.synthesize({ ...ask, rate: 1, signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'cancelled' })
     await provider.unload()

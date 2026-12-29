@@ -20,4 +20,4 @@ DRM removal, paywall bypass, sharing of uploads, voice cloning, training on priv
 
 ## Not built yet
 
-The hosted service is built but not open to anyone. Sync works between the app and an Audre server someone runs. Not built: mobile apps, OCR, word-level marking and more languages. None may be described as available. The order is in [NEXT-STEPS.md](../NEXT-STEPS.md).
+The hosted service is built but not open to anyone. Sync works between the app and an Audre server someone runs. Not built: mobile apps, OCR and more languages. None may be described as available. The order is in [NEXT-STEPS.md](../NEXT-STEPS.md).

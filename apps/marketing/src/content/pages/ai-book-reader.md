@@ -19,7 +19,7 @@ Click any sentence to hear it. If you scroll away to look something up, Audre ke
 
 ## Reading along
 
-Every sentence is marked as it is spoken. Very long ones are divided at a comma or semicolon, so they start sooner. The timing is by sentence, not by word, because that is what Audre can measure reliably today.
+Every sentence is marked as it is spoken. Very long ones are divided at a comma or semicolon, so they start sooner. With the built-in voices, the word being spoken is marked too, at the moment the voice says it. You can turn that off under **Text and display**.
 
 You can change the text size, line spacing, line length and typeface, and widen the space between letters and words. Themes follow your computer or stay light or dark. None of this touches the original file.
 

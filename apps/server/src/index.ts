@@ -226,7 +226,7 @@ export function createApp(options: AppOptions) {
     const spoken = await narrator.sentence(id, document, ref, VoiceQuery.parse(c.req.query()), { signal: c.req.raw.signal })
     if (!spoken) return c.body(null, 204)
     const out = new Float32Array(spoken.samples.length + Math.round(pauseAfter(ref) * spoken.sampleRate)); out.set(spoken.samples)
-    return c.body(encodeWav(out, spoken.sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(spoken.cached) })
+    return c.body(encodeWav(out, spoken.sampleRate, spoken.words) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(spoken.cached) })
   })
   api.delete('/documents/:id/audio', c => { library.purgeAudio(book(c).id); return c.body(null, 204) })
   api.delete('/audio', c => { library.purgeAudio(); return c.body(null, 204) })

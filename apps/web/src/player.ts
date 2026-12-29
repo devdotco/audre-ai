@@ -4,13 +4,15 @@
  * lets playback continue with the screen locked. A few sentences are fetched
  * ahead; the rest of the book is never generated unless it is reached.
  */
+import { wordTimes, type WordTime } from '../../../packages/tts-contract/src/wav.ts'
+
 export interface PlayerSource { count: number; characters: (n: number) => number; url: (n: number) => string; sectionEnd: (n: number) => number }
 export interface PlayerState { sentence: number; playing: boolean; waiting: boolean; error: string | undefined; rate: number; sleepAt: number | 'chapter' | undefined; finished: boolean }
 
 const AHEAD = 3
 /** Kokoro reads about this many characters a second. Used only for estimates. */
 export const CHARACTERS_PER_SECOND = 15.9
-type Clip = { url: string } | null
+type Clip = { url: string; words: WordTime[] } | null
 
 export class Player {
   state: PlayerState
@@ -18,6 +20,7 @@ export class Player {
   readonly #source: PlayerSource
   readonly #clips = new Map<number, { clip: Promise<Clip>; stop: AbortController }>()
   readonly #listeners = new Set<() => void>()
+  #words: WordTime[] = []
   #turn = 0
   #loaded = -1
   #sleepTimer: ReturnType<typeof setTimeout> | undefined
@@ -43,7 +46,8 @@ export class Player {
       const clip = fetch(this.#source.url(n), { signal: stop.signal }).then(async r => {
         if (r.status === 204) return null
         if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: { message: string } } | null)?.error?.message ?? 'This passage could not be read aloud.')
-        return { url: URL.createObjectURL(await r.blob()) }
+        const sound = await r.blob()
+        return { url: URL.createObjectURL(sound), words: sound.type === 'audio/wav' ? wordTimes(new Uint8Array(await sound.arrayBuffer())) : [] }
       }, (error: unknown) => { throw stop.signal.aborted ? error : new Error('Audre is not running. Start it again, then press play.') })
       clip.catch(() => { if (this.#clips.get(n) === entry) this.#clips.delete(n) })
       this.#clips.set(n, entry = { clip, stop })
@@ -67,7 +71,7 @@ export class Player {
       let n = sentence, clip: Clip = null
       for (; n < this.#source.count; n++) { clip = await this.#fetch(n); if (turn !== this.#turn) return; if (clip) break }
       if (!clip) { this.#set({ playing: false, waiting: false, finished: true }); return }
-      this.audio.src = clip.url; this.#loaded = n
+      this.audio.src = clip.url; this.#loaded = n; this.#words = clip.words
       this.audio.defaultPlaybackRate = this.audio.playbackRate = this.state.rate
       if (offset) {
         await new Promise(r => { this.audio.addEventListener('loadedmetadata', r, { once: true }); this.audio.addEventListener('error', r, { once: true }) })
@@ -84,6 +88,8 @@ export class Player {
       this.#set({ playing: false, waiting: false, error: blocked ? 'Press play to start listening.' : error instanceof Error ? error.message : 'This passage could not be read aloud.' })
     }
   }
+  /** The word being spoken, counted within the spoken text. Undefined when this voice does not say when. */
+  word(): number | undefined { const t = this.audio.currentTime; return this.#loaded === this.state.sentence ? this.#words.findLast(w => w.start <= t)?.word : undefined }
   #ended() {
     const next = this.#loaded + 1
     if (this.state.sleepAt === 'chapter' && this.#loaded >= this.#sleepSection) { this.sleep(undefined); this.#move(Math.min(next, this.#source.count - 1)); return }

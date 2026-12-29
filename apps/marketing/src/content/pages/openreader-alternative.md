@@ -20,9 +20,9 @@ Taken from each project's own site or README on December 28, 2026.
 |---|---|---|---|
 | Voice on your computer | Kokoro, and your Mac's voices | Kokoro, system voices and several larger models | Kokoro, or servers you run |
 | Online voices | Any OpenAI-style service, with your key | Not mentioned | Several, including OpenAI and Replicate |
-| Marks as it reads | The sentence | The word | The word |
+| Marks as it reads | The sentence and the word | The word | The word |
 | Audiobook export | M4B, MP3, M4A, Opus, WAV | Not mentioned on its home page | M4B and MP3 |
-| RSS and OPDS | No | Yes | Not mentioned |
+| RSS and OPDS | Yes | Yes | Not mentioned |
 | MCP server | Yes, on your computer | Not mentioned | Yes |
 | API | On your computer | Not mentioned | Yes |
 | Installer today | No | Yes | Yes, signed for Mac |
@@ -32,7 +32,7 @@ Taken from each project's own site or README on December 28, 2026.
 
 ## Where they are ahead
 
-Both can be installed today, and Audre cannot. Both mark single words as they are spoken. openreader.io offers more kinds of local voices and follows feeds. The richardr1126 project handles several languages, and has an API and an MCP server.
+Both can be installed today, and Audre cannot. openreader.io offers more kinds of local voices. The richardr1126 project handles several languages, and has an API and an MCP server.
 
 If you need any of those, use them. They are good projects.
 

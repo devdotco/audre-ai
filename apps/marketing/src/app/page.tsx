@@ -29,7 +29,7 @@ export default function Home() {
       <div><p>Audre is an audio reader for EPUB, PDF, Word and web pages. Its voice runs on your own computer, so there is no account, no meter and no upload.</p><p className="actions"><a className="button primary" href="/download">Get Audre</a><a href="#follow">See how it works</a></p></div></section>
     <section className="stage" aria-label="Listen to a sample"><Sample large /></section>
 
-    <section className="band" id="follow"><div className="intro"><h2>Follow every sentence</h2><p>The line being read is marked, and the page moves with it. Click any sentence to start there. Audre keeps your place in every book, along with your bookmarks, highlights and notes.</p></div>
+    <section className="band" id="follow"><div className="intro"><h2>Follow every word</h2><p>The app marks the sentence and the word being read, and the page moves with them. The recordings in this demo mark the sentence only. Click any sentence to start there. Audre keeps your place in every book, along with your bookmarks, highlights and notes.</p></div>
       <Reader /></section>
 
     <section className="band split"><div className="intro"><h2>It says what you would say</h2><p>Books are full of things nobody reads out loud. Audre skips citations and web addresses, reads prices and years the way people do, and lets you spell out names it gets wrong. Only the audio changes, never your text.</p><p>This box runs the same code as the app. Type anything: it stays in your browser.</p></div><Speech /></section>

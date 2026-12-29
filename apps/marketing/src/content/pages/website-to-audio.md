@@ -32,7 +32,7 @@ Add a few long articles in the morning, export them as MP3 and take them on a wa
 pnpm audre add https://example.com/one https://example.com/two
 ```
 
-Following a site automatically, through RSS, is not available yet.
+You can also follow a site. Choose **Add**, then **Feeds and book catalogs**, and give the site's address or its RSS or Atom feed. Audre looks for new articles when you open the list, not by itself. The same page opens book catalogs in the OPDS format.
 
 ## A word on rights
 

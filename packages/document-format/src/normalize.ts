@@ -23,6 +23,9 @@ const CURRENCY: Record<string, [string, string, string, string]> = {
   $: ['dollar', 'dollars', 'cent', 'cents'], '£': ['pound', 'pounds', 'penny', 'pence'], '€': ['euro', 'euros', 'cent', 'cents'],
 }
 
+/** Table cells are divided by lines on the page, and by pauses aloud. */
+export const readable = (text: string, kind: string): string => kind === 'table' ? text.replace(/\s*\|\s*/g, ', ') : text
+
 /** Text as it should be spoken. English rules run only for English. */
 export function speechText(original: string, language = 'en', options: SpeechOptions = {}): string {
   let text = original.normalize('NFC').replace(/\u00AD/g, '').replace(/[\u200B\u2060\uFEFF]/g, '')

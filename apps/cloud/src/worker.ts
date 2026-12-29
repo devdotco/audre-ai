@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { listSentences, NORMALIZER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl } from '@audre/ingest'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
-import { buildAudiobook, join as concat, SAMPLE, spokenText, tidy } from '@audre/narration'
+import { buildAudiobook, combine, SAMPLE, spokenText, tidy, trim, type Take } from '@audre/narration'
 import { cacheKey, decodeWav, encodeWav, SpeechError, type SpeechProvider } from '@audre/tts-contract'
 import { CloudError, noRoom } from './accounts.ts'
 import type { Job, Jobs, Kind } from './jobs.ts'
@@ -142,9 +142,9 @@ export class Worker {
     const key = speechKey(account, engine.engineVersion(), text, document.language, voice), made = await store.speech(account, id, key); if (made) return decodeWav(made)
     await ledger.hold(account, key, Math.ceil(text.length / PER_SECOND / voice.rate * 1000), text.length, (await limits(account)).hours * 3_600_000)
     try {
-      const parts: Float32Array[] = []; let sampleRate = 0
-      for (const part of splitLong(text, engine.info.maxInputCharacters)) { const r = await this.#turn(now, () => { signal.throwIfAborted(); return engine.synthesize({ text: part, voice: voice.voice, locale: document.language, rate: voice.rate, signal }) }); sampleRate = r.sampleRate; parts.push(tidy(r.samples, sampleRate)) }
-      const samples = concat(parts), wav = encodeWav(samples, sampleRate); await store.saveSpeech(account, id, key, wav); await ledger.use(account, key, Math.round(samples.length / sampleRate * 1000), text.length)
+      const takes: Take[] = []; let sampleRate = 0
+      for (const part of splitLong(text, engine.info.maxInputCharacters)) { const r = await this.#turn(now, () => { signal.throwIfAborted(); return engine.synthesize({ text: part, voice: voice.voice, locale: document.language, rate: voice.rate, signal }) }); sampleRate = r.sampleRate; takes.push(trim(part, r.samples, sampleRate, r.words)) }
+      const { samples, words } = combine(text, takes, sampleRate), wav = encodeWav(samples, sampleRate, words); await store.saveSpeech(account, id, key, wav); await ledger.use(account, key, Math.round(samples.length / sampleRate * 1000), text.length)
       return { samples: decodeWav(wav).samples, sampleRate }
     } catch (e) { await ledger.release(account, key).catch(() => {}); throw e }
   }

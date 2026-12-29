@@ -29,7 +29,7 @@ One Node process serves the interface and does the work. The desktop app runs th
 3. On a miss, the job joins a queue. Playback goes ahead of exports, identical requests share one job, and a job nobody waits for is dropped.
 4. Silence is trimmed and edges faded. Pauses are added when served, so they are not in the cache.
 
-The player fetches three sentences ahead and no more. Kokoro's ONNX model returns no word times, so highlighting is by sentence.
+The player fetches three sentences ahead and no more. Kokoro works out how long each phoneme lasts, but its ONNX file does not return that. `packages/kokoro` names the internal value as an extra output while loading, which changes neither the file nor the sound. The times travel in an `aWrd` chunk inside each WAV, and the reader matches spoken words to printed ones. Voices without times mark the sentence only.
 
 ## Exports
 

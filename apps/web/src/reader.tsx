@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { placesOf } from '../../../packages/document-format/src/words.ts'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, ApiError, message, type Annotation, type AudreDocument, type DocumentSummary, type ExportInfo, type VoiceGroup } from './api.ts'
 import { ModelNotice, type Shared } from './library.tsx'
@@ -7,8 +8,8 @@ import { Dialog, duration, Icon, megabytes, plural, voiceName } from './ui.tsx'
 
 type Block = AudreDocument['sections'][number]['blocks'][number]
 interface Flat { section: number; block: Block; text: string; before: number }
-interface Look { size: number; font: 'serif' | 'sans'; leading: number; width: number; spaced: boolean; theme: 'auto' | 'light' | 'dark'; follow: boolean }
-const DEFAULT_LOOK: Look = { size: 20, font: 'serif', leading: 1.65, width: 38, spaced: false, theme: 'auto', follow: true }
+interface Look { size: number; font: 'serif' | 'sans'; leading: number; width: number; spaced: boolean; theme: 'auto' | 'light' | 'dark'; follow: boolean; words: boolean }
+const DEFAULT_LOOK: Look = { size: 20, font: 'serif', leading: 1.65, width: 38, spaced: false, theme: 'auto', follow: true, words: true }
 const readLook = (): Look => { try { return { ...DEFAULT_LOOK, ...JSON.parse(localStorage.getItem('audre.look') ?? '{}') } } catch { return DEFAULT_LOOK } }
 export const applyTheme = (theme: Look['theme']) => { if (theme === 'auto') delete document.documentElement.dataset['theme']; else document.documentElement.dataset['theme'] = theme }
 applyTheme(readLook().theme)
@@ -53,6 +54,19 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     const r = el.getBoundingClientRect()
     if (r.top < 90 || r.bottom > innerHeight - 170) el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [state.sentence, viewing, look.follow])
+
+  // Marks the word being spoken. The browser paints it over the text, so the page itself never changes.
+  useEffect(() => {
+    if (!look.words || !state.playing || state.waiting || !current || !('highlights' in CSS)) return
+    const node = text.current?.querySelector(`[data-s="${state.sentence}"]`)?.firstChild; if (!(node instanceof Text)) return
+    const places = placesOf(current.text, current.block.kind, doc.language, settings); let frame = 0, last: number | undefined
+    const paint = () => {
+      frame = requestAnimationFrame(paint); const word = player.word(); if (word === last) return; last = word
+      const place = word === undefined ? null : places[word]; if (!place || place.end > node.length) { CSS.highlights.delete('word'); return }
+      const range = new Range(); range.setStart(node, place.start); range.setEnd(node, place.end); CSS.highlights.set('word', new Highlight(range))
+    }
+    paint(); return () => { cancelAnimationFrame(frame); CSS.highlights.delete('word') }
+  }, [look.words, state.playing, state.waiting, state.sentence, viewing, current, doc.language, settings, player])
 
   // Save the place soon after it changes, and once more when the page closes.
   const first = useRef(true)
@@ -131,7 +145,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     {panel === 'look' && <Dialog side title="Text and display" onClose={() => setPanel(undefined)}><div className="form">
       <label>Text size<input type="range" min={14} max={36} value={look.size} onChange={e => saveLook({ size: +e.target.value })} /></label><label>Line spacing<input type="range" min={1.3} max={2.4} step={0.05} value={look.leading} onChange={e => saveLook({ leading: +e.target.value })} /></label><label>Line length<input type="range" min={24} max={56} value={look.width} onChange={e => saveLook({ width: +e.target.value })} /></label>
       <label>Typeface<select value={look.font} onChange={e => saveLook({ font: e.target.value as Look['font'] })}><option value="serif">Serif</option><option value="sans">Sans serif</option></select></label><label>Theme<select value={look.theme} onChange={e => saveLook({ theme: e.target.value as Look['theme'] })}><option value="auto">Match this device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-      <label className="check"><input type="checkbox" checked={look.spaced} onChange={e => saveLook({ spaced: e.target.checked })} />Wider letter and word spacing</label><label className="check"><input type="checkbox" checked={look.follow} onChange={e => saveLook({ follow: e.target.checked })} />Scroll along with the voice</label></div></Dialog>}
+      <label className="check"><input type="checkbox" checked={look.spaced} onChange={e => saveLook({ spaced: e.target.checked })} />Wider letter and word spacing</label><label className="check"><input type="checkbox" checked={look.follow} onChange={e => saveLook({ follow: e.target.checked })} />Scroll along with the voice</label>{'highlights' in CSS && selected?.timestamps === 'word' && <label className="check"><input type="checkbox" checked={look.words} onChange={e => saveLook({ words: e.target.checked })} />Mark each word as it is spoken</label>}</div></Dialog>}
     {panel === 'voice' && <VoicePicker settings={settings} onClose={() => setPanel(undefined)} onPick={async (provider, v) => { try { await api.patch('/settings', { provider, voice: v }); await refresh() } catch (e) { say(message(e)) } }} />}
     {panel === 'sleep' && <Dialog title="Stop playing after" onClose={() => setPanel(undefined)}><div className="choices">{[10, 20, 30, 45, 60].map(m => <button key={m} onClick={() => { player.sleep(m); setPanel(undefined) }}>{m} minutes</button>)}<button onClick={() => { player.sleep('chapter'); setPanel(undefined) }}>This chapter</button>{state.sleepAt && <button onClick={() => { player.sleep(undefined); setPanel(undefined) }}>Turn off timer</button>}</div></Dialog>}
     {panel === 'export' && <ExportDialog summary={summary} doc={doc} section={section} status={status} settings={settings} onClose={() => setPanel(undefined)} />}

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { readFile } from 'node:fs/promises'
-import { isSpeakable, listSentences, NORMALIZER_VERSION, speechText, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { isSpeakable, listSentences, NORMALIZER_VERSION, readable, speechText, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import type { Library, Settings } from '@audre/library'
-import { cacheKey, decodeWav, encodeWav, SpeechError, type ProviderRegistry, type SpeechProvider } from '@audre/tts-contract'
+import { cacheKey, decodeWav, encodeWav, SpeechError, wordsOf, type ProviderRegistry, type SpeechProvider, type WordTime } from '@audre/tts-contract'
 
 export * from './export.ts'
 
@@ -11,13 +11,13 @@ export const SAMPLE = 'The lamp was lit, the kettle was on, and there was nothin
 
 export type Priority = 'interactive' | 'background'
 export interface Voice { provider: string; voice: string; rate: number }
-export interface Spoken { samples: Float32Array; sampleRate: number; cached: boolean }
+export interface Spoken { samples: Float32Array; sampleRate: number; cached: boolean; words?: WordTime[] }
 
 /** What a sentence should sound like, or null when the settings skip it. */
 export function spokenText(sentence: SentenceRef, language: string, settings: Settings): string | null {
   if (sentence.block.kind === 'table' && !settings.readTables) return null
   if (sentence.block.kind === 'code' && !settings.readCode) return null
-  const text = speechText(sentence.block.kind === 'table' ? sentence.text.replace(/\s*\|\s*/g, ', ') : sentence.text, language, settings)
+  const text = speechText(readable(sentence.text, sentence.block.kind), language, settings)
   return isSpeakable(text) ? text : null
 }
 
@@ -100,7 +100,7 @@ export class Narrator {
     const { info } = provider, settings = this.#library.settings()
     const remote = info.local ? undefined : settings.remoteProviders.find(p => p.id === info.id)
     if (!info.local && !remote?.consentedAt) throw new SpeechError('not_ready', `${info.name} sends text off this device, and that has not been allowed.`)
-    const chunks: Float32Array[] = []
+    const takes: Take[] = []
     let sampleRate = 0
     for (const part of splitLong(text, info.maxInputCharacters)) {
       if (signal.aborted) throw new SpeechError('cancelled', 'Synthesis was cancelled.')
@@ -108,30 +108,39 @@ export class Narrator {
       try {
         const result = await provider.synthesize({ text: part, voice: voice.voice, locale, rate: voice.rate, signal })
         if (sampleRate && sampleRate !== result.sampleRate) throw new SpeechError('provider_failed', `${info.name} changed audio format part way through.`)
-        sampleRate = result.sampleRate; chunks.push(tidy(result.samples, sampleRate))
+        sampleRate = result.sampleRate; takes.push(trim(part, result.samples, sampleRate, result.words))
       } catch (error) {
         // Refunded only when the provider clearly did no work we could be billed for.
         if (remote && error instanceof SpeechError && error.code === 'unknown_voice') this.#library.refund(info.id, part.length)
         throw error
       }
     }
-    const samples = join(chunks), wav = encodeWav(samples, sampleRate)
+    const { samples, words } = combine(text, takes, sampleRate), wav = encodeWav(samples, sampleRate, words)
     this.#library.saveAudio(key, documentId, wav, samples.length / sampleRate * 1000)
     this.#library.trimAudio(settings.audioCacheMegabytes * 1e6, Math.min(this.protectSince ?? Infinity, Date.now() - 10 * 60_000))
-    return { samples: decodeWav(wav).samples, sampleRate, cached: false }
+    return { ...decodeWav(wav), cached: false }
   }
 }
 
 /** Trims engine silence to a short even margin and fades the edges so joins never click. */
-export function tidy(samples: Float32Array, sampleRate: number): Float32Array {
+export const tidy = (samples: Float32Array, sampleRate: number): Float32Array => trim('', samples, sampleRate).samples
+export interface Take { text: string; samples: Float32Array; words?: WordTime[] }
+export function trim(text: string, samples: Float32Array, sampleRate: number, words?: WordTime[]): Take {
   const threshold = 0.004, margin = Math.round(sampleRate * 0.04)
   let start = 0, end = samples.length
   while (start < end && Math.abs(samples[start]!) < threshold) start++
   while (end > start && Math.abs(samples[end - 1]!) < threshold) end--
-  if (start === end) return samples.slice(0, margin).fill(0)
-  const out = samples.slice(Math.max(0, start - margin), Math.min(samples.length, end + margin)), fade = Math.min(Math.round(sampleRate * 0.005), out.length >> 1)
+  if (start === end) return { text, samples: samples.slice(0, margin).fill(0) }
+  const from = Math.max(0, start - margin), out = samples.slice(from, Math.min(samples.length, end + margin)), fade = Math.min(Math.round(sampleRate * 0.005), out.length >> 1)
   for (let i = 0; i < fade; i++) { out[i]! *= i / fade; out[out.length - 1 - i]! *= i / fade }
-  return out
+  const length = out.length / sampleRate, moved = (t: number) => Math.min(length, Math.max(0, t - from / sampleRate))
+  return { text, samples: out, ...(words ? { words: words.map(w => ({ word: w.word, start: moved(w.start), end: moved(w.end) })) } : {}) }
+}
+/** Puts the parts of a long sentence together. Word times are kept only if every part has them. */
+export function combine(text: string, takes: Take[], sampleRate: number): { samples: Float32Array; words?: WordTime[] } {
+  const words: WordTime[] = []; let word = 0, at = 0
+  for (const t of takes) { for (const w of t.words ?? []) words.push({ word: w.word + word, start: w.start + at, end: w.end + at }); word += wordsOf(t.text).length; at += t.samples.length / sampleRate }
+  return { samples: join(takes.map(t => t.samples)), ...(takes.every(t => t.words) && word === wordsOf(text).length ? { words } : {}) }
 }
 export function join(chunks: Float32Array[]): Float32Array {
   const out = new Float32Array(chunks.reduce((n, c) => n + c.length, 0))

@@ -16,6 +16,7 @@ The app and this site aim to meet the Web Content Accessibility Guidelines (WCAG
 - **Less movement.** Audre respects the setting that reduces animation.
 - **The current sentence is marked** with a background, not by a change of text color alone.
 - **Speed** can be set from 0.5× to 3×.
+- **Marking** follows the sentence and the word. The word can be turned off if it distracts you.
 
 ## What has been checked
 
@@ -27,7 +28,7 @@ Automatic tests find only some problems. **Nobody has yet tested Audre with Voic
 
 - Scanned pages cannot be read, because there is no text recognition yet.
 - Descriptions of pictures depend on the book. Audre does not write its own.
-- Highlighting follows sentences and not words. Some readers with dyslexia find word marking more helpful.
+- Marking each word needs Safari 17.2, Chrome 105, Firefox 140 or newer, and one of the built-in voices. Elsewhere Audre marks the sentence.
 
 ## Tell us
 

@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest'
 import { listSentences, type RawBlock } from '@audre/document-format'
 import { Library } from '@audre/library'
 import { decodeWav, ProviderRegistry, type SpeechProvider, type SynthesizeRequest } from '@audre/tts-contract'
-import { Exporter, exportFile, findFfmpeg, Narrator, safeName, tidy } from '../src/index.ts'
+import { Exporter, exportFile, findFfmpeg, Narrator, safeName, tidy, combine, trim } from '../src/index.ts'
 
 class Tone implements SpeechProvider {
   calls: string[] = []; active = 0; peak = 0; delay = 5; fail: string | undefined
@@ -130,4 +130,11 @@ describe('exports', () => {
     expect(Math.abs(pcm.length / 48000 - expected)).toBeLessThan(0.15)
     let peak = 0; for (let i = 0; i < pcm.length; i += 2) peak = Math.max(peak, Math.abs(pcm.readInt16LE(i))); expect(peak).toBeLessThan(32000)
   })
+})
+
+test('word times follow the trimmed sound and the joined parts, or are left out', () => {
+  const sound = new Float32Array(24000); sound.fill(0.5, 12000, 18000); const one = trim('a b', sound, 24000, [{ word: 0, start: 0.5, end: 0.6 }, { word: 1, start: 0.6, end: 0.75 }])
+  expect(one.words!.map(w => [w.word, +w.start.toFixed(2), +w.end.toFixed(2)])).toEqual([[0, 0.04, 0.14], [1, 0.14, 0.29]])
+  const both = combine('a b c', [one, { text: 'c', samples: new Float32Array(2400), words: [{ word: 0, start: 0, end: 0.1 }] }], 24000), length = one.samples.length / 24000; expect(both.words!.at(-1)).toEqual({ word: 2, start: length, end: length + 0.1 })
+  expect(combine('a b c', [one, { text: 'c', samples: new Float32Array(9) }], 24000)).not.toHaveProperty('words'); expect(combine('a b c d', [one], 24000)).not.toHaveProperty('words')
 })

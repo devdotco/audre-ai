@@ -2,9 +2,9 @@
 import { readFile } from 'node:fs/promises'
 import { availableParallelism } from 'node:os'
 import * as ort from 'onnxruntime-node'
-import { SpeechError, type ProviderHealth, type SpeechProvider, type SynthesizeRequest, type SynthesizeResult, type VoiceInfo } from '@audre/tts-contract'
+import { SpeechError, type ProviderHealth, type SpeechProvider, type SynthesizeRequest, type SynthesizeResult, type VoiceInfo, type WordTime } from '@audre/tts-contract'
 import { REVISION, VARIANTS, type ModelStore, type Variant } from './models.ts'
-import { toPhonemes } from './phonemes.ts'
+import { phonemes as speak, toPhonemes } from './phonemes.ts'
 import { BLENDS, VOICES } from './voices.ts'
 
 export * from './models.ts'
@@ -16,10 +16,17 @@ const SAMPLE_RATE = 24000
 const MAX_TOKENS = 508
 /** Bump when phonemes or audio handling change what a sentence sounds like. */
 const PIPELINE = 1
+/** The model decides how long every phoneme lasts, but its file does not hand that out. */
+const LENGTHS = '/encoder/Cast_output_0', SAMPLES_PER_STEP = 600
+/** Model files are Protocol Buffers, where a second `graph` at the end is merged into the first. This one only names one more output, so the downloaded file and the sound stay exactly as they are. */
+function withLengths(file: Uint8Array): Uint8Array {
+  const field = (n: number, body: Uint8Array | number[]) => [n << 3 | 2, body.length, ...body], int64 = field(2, field(1, [0x08, 7]))
+  const extra = field(7, field(12, [...field(1, new TextEncoder().encode(LENGTHS)), ...int64])), out = new Uint8Array(file.length + extra.length); out.set(file); out.set(extra, file.length); return out
+}
 
 export class KokoroProvider implements SpeechProvider {
   readonly info = {
-    id: 'kokoro-local', name: 'Kokoro on this device', local: true, timestamps: 'none' as const,
+    id: 'kokoro-local', name: 'Kokoro on this device', local: true, timestamps: 'word' as const,
     streaming: false, maxInputCharacters: 1200, license: 'Apache-2.0 (weights)',
   }
   readonly #store: ModelStore
@@ -54,9 +61,9 @@ export class KokoroProvider implements SpeechProvider {
     return this.#session ??= (async () => {
       if (!(await this.health()).ready) throw new SpeechError('not_ready', 'The voice model is not downloaded yet.')
       const vocab = JSON.parse(await readFile(this.#store.path('tokenizer.json'), 'utf8')).model.vocab as Record<string, number>
-      const session = await ort.InferenceSession.create(this.#store.path(VARIANTS[this.#variant].file.path), {
-        intraOpNumThreads: this.#threads, interOpNumThreads: 1, logSeverityLevel: 3,
-      })
+      const path = this.#store.path(VARIANTS[this.#variant].file.path), options: ort.InferenceSession.SessionOptions = { intraOpNumThreads: this.#threads, interOpNumThreads: 1, logSeverityLevel: 3 }
+      // A model without that output still speaks. It only cannot say when.
+      const session = await readFile(path).then(file => ort.InferenceSession.create(withLengths(file), options)).catch(() => ort.InferenceSession.create(path, options))
       return { session, vocab }
     })().catch(error => { this.#session = undefined; throw error })
   }
@@ -85,10 +92,11 @@ export class KokoroProvider implements SpeechProvider {
     if (!(rate >= 0.5 && rate <= 2)) throw new SpeechError('invalid_input', 'Generation speed must be between 0.5 and 2.')
     const { session, vocab } = await this.#load()
     const started = performance.now()
-    const phonemes = [...await toPhonemes(text, known.locale)].filter(c => c in vocab)
+    const spoken = await speak(text, known.locale), kept = [...spoken.text].map((c, i) => ({ c, word: spoken.words[i]! })).filter(p => p.c in vocab), phonemes = kept.map(p => p.c)
     if (!phonemes.some(c => /\p{L}/u.test(c))) throw new SpeechError('invalid_input', 'This text has no words Kokoro can read.')
     const style = await this.#style(voice)
-    const chunks: Float32Array[] = []
+    const chunks: Float32Array[] = [], words: WordTime[] = []
+    let samplesSoFar = 0, phoneme = 0, timed = true
     for (const part of splitPhonemes(phonemes, MAX_TOKENS)) {
       if (signal?.aborted) throw new SpeechError('cancelled', 'Synthesis was cancelled.')
       const ids = part.map(c => BigInt(vocab[c]!)), row = Math.min(ids.length, 509) * 256
@@ -97,12 +105,23 @@ export class KokoroProvider implements SpeechProvider {
         style: new ort.Tensor('float32', style.slice(row, row + 256), [1, 256]),
         speed: new ort.Tensor('float32', [rate], [1]),
       })
-      chunks.push(output['waveform']!.data as Float32Array)
+      const sound = output['waveform']!.data as Float32Array, lengths = output[LENGTHS]?.data as BigInt64Array | undefined; chunks.push(sound)
+      if (lengths?.length !== ids.length + 2 || Number(lengths.reduce((n, l) => n + l, 0n)) * SAMPLES_PER_STEP !== sound.length) timed = false
+      else {
+        // The first and last lengths are the silence around the phonemes.
+        let step = Number(lengths[0])
+        for (let i = 0; i < ids.length; i++) {
+          const { c, word } = kept[phoneme + i]!, start = (samplesSoFar + step * SAMPLES_PER_STEP) / SAMPLE_RATE; step += Number(lengths[i + 1]); const end = (samplesSoFar + step * SAMPLES_PER_STEP) / SAMPLE_RATE
+          if (!/[\p{L}\p{M}ˈˌː]/u.test(c)) continue
+          const last = words.at(-1); if (last?.word === word) last.end = end; else words.push({ word, start, end })
+        }
+      }
+      samplesSoFar += sound.length; phoneme += ids.length
     }
     const samples = new Float32Array(chunks.reduce((n, c) => n + c.length, 0))
     let at = 0
     for (const chunk of chunks) { samples.set(chunk, at); at += chunk.length }
-    return { samples, sampleRate: SAMPLE_RATE, engine: this.engineVersion(), characters: text.length, generationMs: performance.now() - started }
+    return { samples, sampleRate: SAMPLE_RATE, engine: this.engineVersion(), characters: text.length, generationMs: performance.now() - started, ...(timed && words.length ? { words } : {}) }
   }
 }
 

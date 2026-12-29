@@ -127,7 +127,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     if (!b.email || !o.mail) return c.json({ link }); await o.mail({ to: b.email, ...messages.invited(link) }); return c.json({})
   })
 
-  const voices = () => ({ provider: { id: PROVIDER, name: 'Audre Cloud', local: false, timestamps: 'none', streaming: false, maxInputCharacters: 1200, license: 'Apache-2.0 (weights)' }, ready: true, voices: ALL_VOICES })
+  const voices = () => ({ provider: { id: PROVIDER, name: 'Audre Cloud', local: false, timestamps: 'word', streaming: false, maxInputCharacters: 1200, license: 'Apache-2.0 (weights)' }, ready: true, voices: ALL_VOICES })
   api.get('/status', async c => { const used = await ledger.usedMs(me(c)), l = await o.limits(c.get('account')); return c.json({ version: o.version, source: o.source, hosted: { hoursUsed: used / 3_600_000, hours: l.hours, admin: c.get('account').admin && !c.get('account').key }, ffmpeg: true, keychain: false, audio: { files: 0, bytes: await store.storage(me(c)) }, model: { selected: 'standard', ready: true, variants: [] }, providers: [{ ...voices().provider, ready: true }] }) })
   api.get('/voices', c => c.json([voices()]))
   api.get('/voices/sample', async c => {
@@ -181,8 +181,8 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     const key = speechKey(me(c), o.engine, text, document.language, voice); let wav = await store.speech(me(c), s.id, key); const cached = !!wav
     if (!wav) { const job = await jobs.add(me(c), 'speech', { sentence: n, voice }, { document: s.id, same: key }); await jobs.wait(me(c), job.id, { seconds: 60, signal: c.req.raw.signal, drop: true }); wav = await store.speech(me(c), s.id, key) }
     if (!wav) throw new CloudError(503, 'busy', 'The voice is being updated. Try again in a moment.')
-    const { samples, sampleRate } = decodeWav(wav), out = new Float32Array(samples.length + Math.round(pauseAfter(ref) * sampleRate)); out.set(samples)
-    return c.body(encodeWav(out, sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(cached) })
+    const { samples, sampleRate, words } = decodeWav(wav), out = new Float32Array(samples.length + Math.round(pauseAfter(ref) * sampleRate)); out.set(samples)
+    return c.body(encodeWav(out, sampleRate, words) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(cached) })
   })
 
   const shown = (j: Job) => ({ id: j.id, documentId: j.documentId, status: j.status, done: j.done, total: j.total, file: j.result?.file ?? null, error: j.error?.message ?? null, createdAt: j.createdAt, ...j.input })
