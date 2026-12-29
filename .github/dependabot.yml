@@ -8,6 +8,8 @@ updates:
     open-pull-requests-limit: 5
     groups:
       small: { update-types: [minor, patch] }
+    # Audre stays on one long-term release of Node, 24, everywhere. Change it by hand, in all places at once.
+    ignore: [{ dependency-name: '@types/node', update-types: [version-update:semver-major] }]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
@@ -16,6 +18,7 @@ updates:
   - package-ecosystem: docker
     directories: [/, /apps/marketing]
     schedule: { interval: weekly }
+    ignore: [{ dependency-name: node, update-types: [version-update:semver-major] }]
   - package-ecosystem: docker-compose
     directory: /infra/cloud
     schedule: { interval: weekly }
