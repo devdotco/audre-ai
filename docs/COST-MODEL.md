@@ -31,6 +31,18 @@ At the measured 55,500 characters per audio hour:
 
 After a 15% store fee, $7.99 leaves $6.79 and $14.99 leaves $12.74, before storage, failed requests, support and tax. The owner approved these prices on 2026-12-28. Nothing is on sale yet.
 
+## Measured on the hosted server
+
+A Hetzner CX23, 2 shared cores of an AMD EPYC (Rome), 4 GB, in Falkenstein. $7.79 a month with backups, before tax. `audre bench --threads 2 --concurrency 1,1,2,3` in the Docker image on 2026-12-29, with nothing else running.
+
+| Listeners at once | Real-time factor | First audio, median | First audio, 95th percentile |
+|---|---|---|---|
+| 1 | 0.57 to 0.68 | 2.2 to 2.6 s | 6.3 to 8.4 s |
+| 2 | 0.55 | 7.0 s | 20.7 s |
+| 3 | 0.54 | 6.9 s | 20.4 s |
+
+Speech is made 1.5 to 1.8 times faster than it plays. That keeps one person supplied with new speech, not two at the same moment. Speech already made is stored and costs nothing to play again. With the database and web server running too, expect a little less. Peak memory was 750 MB.
+
 ## Not measured
 
-GPU cost, Hetzner CPU speed, phones, battery and heat. Whether to host Kokoro or buy it depends on the first two. Run the same command on the real server first.
+GPU cost, phones, battery and heat.

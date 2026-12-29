@@ -19,6 +19,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Surprise spending | Consent, a monthly cap reserved before sending, cached replays, exports that never pay twice | Yes |
 | Altered model files | Pinned revision, size and SHA-256 | Yes |
 | Damaged or altered backups | Everything is checked before anything is added | Yes |
+| The voice engine reporting usage to Microsoft. Its official builds do by default: computer model, model details, timings and errors | Switched off in code before the engine starts, and in the Docker image. Versions of Audre before 2026-12-29 did not switch it off | Yes, with a control run |
 | FFmpeg misuse | Arguments passed as a list, no shell, only generated audio as input | By design |
 
 ## The hosted service

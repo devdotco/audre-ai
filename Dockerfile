@@ -17,7 +17,7 @@ COPY --from=build /app .
 COPY LICENSE THIRD-PARTY-NOTICES.md ./
 RUN mkdir /data /work && chown node:node /data /work
 USER node
-ENV NODE_ENV=production AUDRE_DATA_DIR=/data AUDRE_HOST=0.0.0.0 AUDRE_PORT=4747
+ENV NODE_ENV=production ORT_DISABLE_TELEMETRY=1 AUDRE_DATA_DIR=/data AUDRE_HOST=0.0.0.0 AUDRE_PORT=4747
 VOLUME /data
 EXPOSE 4747
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["node", "-e", "fetch('http://localhost:4747/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

@@ -7,6 +7,12 @@ import { REVISION, VARIANTS, type ModelStore, type Variant } from './models.ts'
 import { phonemes as speak, toPhonemes } from './phonemes.ts'
 import { BLENDS, VOICES } from './voices.ts'
 
+/**
+ * Microsoft's builds of ONNX Runtime report usage to Microsoft unless told not to. This is read once, before the
+ * first model is opened, so it must stay here at the top level.
+ */
+process.env.ORT_DISABLE_TELEMETRY = '1'
+
 export * from './models.ts'
 export { BLENDS, VOICES, toPhonemes }
 /** Everything a person can choose, with Audre's own voice first. */
