@@ -44,6 +44,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Harmful text in a website article from the shared content system | Only listed tags survive, scripts and frames are dropped, pictures come through our own address | Yes |
 | Syncing more than a person agreed to | Off at first. Places-only mode compares on the computer and sends nothing about other books | Yes |
 | A stolen access key | HTTPS only, kept with the API keys, never shown again. It can be ended in the account | Yes |
+| A misled assistant, or its stolen key | The key works at one address, reads one account and can change nothing. A full key is refused there, so nobody hands one over by habit. What the assistant does with what it read is beyond Audre | Yes |
 | An admin account in the wrong hands | Made only from the command line. Two-step sign-in and a browser are required. It cannot open books, change other admins or, with email set up, see password links. Every action is listed | Yes |
 | Private books left in a shared browser | The service worker stores only books a person chose to keep. Signing out, or another account signing in, removes them | Yes |
 | Using messages to reach the private network | Https only. The address is resolved, checked and used for the connection. Redirects are not followed and answers are not read | Yes |
@@ -62,7 +63,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 
 - In the desktop app, files are opened in a thread with limits, not a sandbox. Elsewhere, Node's permissions hold back the process, but Node does not promise they stop code that already took it over. The hosted service adds a container.
 - The desktop app seals API keys with the system key store. The server and command line keep them in a file only its owner can read.
-- The MCP server gives an assistant the text of any book it asks for. It is read only unless started with `--allow-changes`, and has no tool that deletes, changes settings or makes audio. Book text can still try to mislead an assistant.
+- The MCP server gives an assistant the text of any book it asks for. On a person's own computer it is read only unless started with `--allow-changes`, and has no tool that deletes, changes settings or makes audio. Book text can still try to mislead an assistant.
 - The library is not encrypted. Use disk encryption.
 - Anyone who can run programs as the same user can read the library.
 - A password sent over plain HTTP can be read on the network. Use TLS.

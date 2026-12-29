@@ -3,7 +3,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import type { Database } from './db.ts'
 import { base32, matchingStep, recoveryCodes, recoveryHash, type Seal } from './two-step.ts'
 
-export class CloudError extends Error { readonly status: 400 | 401 | 402 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 501 | 502 | 503; readonly code: string; constructor(status: CloudError['status'], code: string, message: string) { super(message); this.status = status; this.code = code } }
+export class CloudError extends Error { readonly status: 400 | 401 | 402 | 403 | 404 | 405 | 409 | 413 | 422 | 429 | 500 | 501 | 502 | 503; readonly code: string; constructor(status: CloudError['status'], code: string, message: string) { super(message); this.status = status; this.code = code } }
 /** Someone without a plan has not filled anything up. */
 export const noRoom = (limit: number) => limit > 0 ? new CloudError(413, 'storage_full', 'Your storage is full. Delete a book or an audiobook, then try again.') : new CloudError(402, 'no_plan', 'Choose a plan under Settings first. Then you can add books and make speech here.')
 const hash = (token: string) => createHash('sha256').update(token).digest('hex'), token = () => randomBytes(32).toString('base64url')
@@ -32,8 +32,8 @@ export class Accounts {
     if (r.count > most) throw new CloudError(429, 'slow_down', 'Too many attempts. Wait a while, then try again.')
   }
   /** `sealed` is the password that was checked. If it was changed or the account was locked in the meantime, no session begins. */
-  async #session(account: string, { name = null, days = SESSION_DAYS, strong = false, sealed }: { name?: string | null; days?: number; strong?: boolean; sealed?: string } = {}): Promise<string> {
-    const t = token(), r = await this.#db.pool.query('INSERT INTO sessions (hash, account_id, name, expires_at, strong) SELECT $1, id, $3, now() + make_interval(days => $4), $5 FROM accounts WHERE id = $2 AND NOT disabled AND ($6::text IS NULL OR password = $6) FOR SHARE', [hash(t), account, name, days, strong, sealed ?? null])
+  async #session(account: string, { name = null, days = SESSION_DAYS, strong = false, reading = false, sealed }: { name?: string | null; days?: number; strong?: boolean; reading?: boolean; sealed?: string } = {}): Promise<string> {
+    const t = token(), r = await this.#db.pool.query('INSERT INTO sessions (hash, account_id, name, expires_at, strong, reading) SELECT $1, id, $3, now() + make_interval(days => $4), $5, $7 FROM accounts WHERE id = $2 AND NOT disabled AND ($6::text IS NULL OR password = $6) FOR SHARE', [hash(t), account, name, days, strong, sealed ?? null, reading])
     if (!r.rowCount) throw new CloudError(401, 'wrong_password', 'That email and password do not match an account.'); return t
   }
 
@@ -51,19 +51,20 @@ export class Accounts {
     await this.#db.pool.query('DELETE FROM attempts WHERE key = $1', [hash(`email ${email}`)])
     return this.#session(a.id, { strong: !!a.totp, sealed: a.password })
   }
-  async who(t: string | undefined): Promise<Account | undefined> {
+  /** An assistant's key is nobody, except where `reading` is asked for. There, every other key is nobody. */
+  async who(t: string | undefined, reading = false): Promise<Account | undefined> {
     if (!t) return undefined
-    const { rows: [r] } = await this.#db.pool.query(`SELECT a.id, a.email, a.hours, a.storage_gb, a.totp IS NOT NULL AS two_step, s.strong, EXISTS (SELECT 1 FROM passkeys p WHERE p.account_id = a.id) AS passkeys, a.admin, s.hash, s.name, s.used_at < now() - interval '1 day' AS stale FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.expires_at > now() AND NOT a.disabled`, [hash(t)])
+    const { rows: [r] } = await this.#db.pool.query(`SELECT a.id, a.email, a.hours, a.storage_gb, a.totp IS NOT NULL AS two_step, s.strong, EXISTS (SELECT 1 FROM passkeys p WHERE p.account_id = a.id) AS passkeys, a.admin, s.hash, s.name, s.used_at < now() - interval '1 day' AS stale FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.hash = $1 AND s.reading = $2 AND s.expires_at > now() AND NOT a.disabled`, [hash(t), reading])
     if (r?.stale) await this.#db.pool.query(`UPDATE sessions SET used_at = now(), expires_at = CASE WHEN name IS NULL THEN now() + make_interval(days => $2) ELSE expires_at END WHERE hash = $1`, [r.hash, SESSION_DAYS])
     return r && { id: r.id, email: r.email, hours: r.hours, storageGigabytes: r.storage_gb, twoStep: r.two_step, strong: r.strong, passkeys: r.passkeys, key: r.name !== null, admin: r.admin }
   }
   async signOut(t: string): Promise<void> { await this.#db.pool.query('DELETE FROM sessions WHERE hash = $1', [hash(t)]) }
-  async sessions(account: string, current: string): Promise<object[]> { return (await this.#db.pool.query('SELECT left(hash, 16) AS id, name, created_at, used_at, hash = $2 AS current FROM sessions WHERE account_id = $1 AND expires_at > now() ORDER BY used_at DESC', [account, hash(current)])).rows.map(r => ({ id: r.id, name: r.name, createdAt: r.created_at, usedAt: r.used_at, current: r.current })) }
+  async sessions(account: string, current: string): Promise<object[]> { return (await this.#db.pool.query('SELECT left(hash, 16) AS id, name, reading, created_at, used_at, hash = $2 AS current FROM sessions WHERE account_id = $1 AND expires_at > now() ORDER BY used_at DESC', [account, hash(current)])).rows.map(r => ({ id: r.id, name: r.name, reading: r.reading, createdAt: r.created_at, usedAt: r.used_at, current: r.current })) }
   async revoke(account: string, id: string): Promise<boolean> { return ((await this.#db.pool.query('DELETE FROM sessions WHERE account_id = $1 AND left(hash, 16) = $2', [account, id])).rowCount ?? 0) > 0 }
   /** After the passkey itself was checked. */
   passkeySession(account: string): Promise<string> { return this.#session(account, { strong: true }) }
   /** For scripts. Shown once, and can be revoked like any session. */
-  createToken(account: string, name: string, sealed: string): Promise<string> { return this.#session(account, { name, days: 365, sealed }) }
+  createToken(account: string, name: string, sealed: string, reading = false): Promise<string> { return this.#session(account, { name, days: 365, sealed, reading }) }
 
   async invite(email: string | null, hours: number, storageGigabytes: number, days = 14): Promise<string> { const t = token(); await this.#db.pool.query("INSERT INTO links (hash, kind, email, hours, storage_gb, expires_at) VALUES ($1, 'invite', $2, $3, $4, now() + make_interval(days => $5))", [hash(t), email?.trim().toLowerCase() ?? null, hours, storageGigabytes, days]); return t }
   /** Counts before sending any message, whether or not the address has an account, so the answer reveals nothing. */

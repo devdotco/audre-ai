@@ -88,6 +88,9 @@ const MIGRATIONS = [`
   ALTER TABLE deletions ADD COLUMN again boolean NOT NULL DEFAULT false;
   ALTER TABLE sessions RENAME passkey TO strong;
   DELETE FROM sessions s USING accounts a WHERE a.id = s.account_id AND a.totp IS NOT NULL AND s.name IS NULL AND NOT s.strong;
+`, `
+  -- A key for an assistant reads books at one address, and opens nothing else.
+  ALTER TABLE sessions ADD COLUMN reading boolean NOT NULL DEFAULT false;
 `]
 
 export type Query = pg.PoolClient

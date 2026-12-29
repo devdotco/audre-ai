@@ -15,7 +15,7 @@
     "@audre/ingest": "workspace:*",
     "@audre/kokoro": "workspace:*",
     "@audre/library": "workspace:*",
-    "@audre/narration": "workspace:*",
+    "@audre/mcp": "workspace:*", "@audre/narration": "workspace:*",
     "@audre/providers": "workspace:*",
     "@audre/server": "workspace:*",
     "@audre/tts-contract": "workspace:*",

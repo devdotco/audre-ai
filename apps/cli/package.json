@@ -1,2 +1,2 @@
 { "name": "@audre/cli", "version": "0.1.0", "private": true, "license": "AGPL-3.0-only", "type": "module", "bin": { "audre": "./src/main.ts" },
-  "dependencies": { "@audre/document-format": "workspace:*", "@audre/ingest": "workspace:*", "@audre/kokoro": "workspace:*", "@audre/library": "workspace:*", "@audre/narration": "workspace:*", "@audre/server": "workspace:*", "@audre/tts-contract": "workspace:*", "zod": "4.6.7" } }
+  "dependencies": { "@audre/document-format": "workspace:*", "@audre/ingest": "workspace:*", "@audre/kokoro": "workspace:*", "@audre/library": "workspace:*", "@audre/mcp": "workspace:*", "@audre/narration": "workspace:*", "@audre/server": "workspace:*", "@audre/tts-contract": "workspace:*", "zod": "4.6.7" } }

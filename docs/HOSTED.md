@@ -130,6 +130,10 @@ It runs every minute while the app is open. For each place, note and title, the 
 | Uploads and backups | Count against storage from the moment they start. One backup at a time for each account, kept for an hour |
 | `/hooks` | Five addresses for each account. Needs `AUDRE_SECRET`, which seals the signing secrets. Only https, never a private address, and redirects are not followed. Eight tries over about three hours |
 
+## Assistants
+
+`POST /api/v1/mcp` speaks the Model Context Protocol, one message for each request. It takes only keys made for an assistant, under Account. Those keys read books and notes there and open no other address. 300 messages in 15 minutes for each account. There is no OAuth, so assistants that insist on a sign-in page cannot connect.
+
 ## Passkeys
 
 People add them under Account. They work only at the host name in `AUDRE_ORIGIN`, so moving to another name ends all of them. One counts as two steps, also for the admin page. Resetting a password by link removes them, in case someone else added one.

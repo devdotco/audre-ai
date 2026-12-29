@@ -6,13 +6,14 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, test } from 'vitest'
 import { Library } from '@audre/library'
-import { answer, TOOLS } from '../src/mcp.ts'
+import { answer, TOOLS } from '@audre/mcp'
+import { shelf } from '../src/shelf.ts'
 
 const options = { changes: false, version: 't' }
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'audre-mcp-')), library = new Library(dir)
   const { summary } = library.add({ title: 'Harbor', author: 'A. Keeper', sections: [{ title: 'Dawn', blocks: [{ kind: 'paragraph', text: 'The boats left. Nine came home.' }] }, { title: 'Dusk', blocks: [{ kind: 'paragraph', text: 'The lamp was lit.' }] }] }, { name: 'h.txt', file: new Uint8Array([1]) })
-  const call = async (name: string, args: object, o = options) => { const r = await answer(library, { id: 1, method: 'tools/call', params: { name, arguments: args } }, o) as any; const text = r.result?.content[0].text; return { error: r.error ?? r.result.isError, text, value: r.result?.isError ? undefined : JSON.parse(text ?? 'null') } }
+  const call = async (name: string, args: object, o = options) => { const r = await answer(shelf(library), { id: 1, method: 'tools/call', params: { name, arguments: args } }, o) as any; const text = r.result?.content[0].text; return { error: r.error ?? r.result.isError, text, value: r.result?.isError ? undefined : JSON.parse(text ?? 'null') } }
   return { dir, library, id: summary.id, call }
 }
 test('reads, searches and finds its place', async () => {
@@ -25,7 +26,7 @@ test('reads, searches and finds its place', async () => {
   library.close()
 })
 test('changes need permission, and deleting is never offered', async () => {
-  const { library, id, call } = setup(), names = async (changes: boolean, web = false) => ((await answer(library, { id: 1, method: 'tools/list' }, { ...options, changes, web })) as any).result.tools.map((t: any) => t.name)
+  const { library, id, call } = setup(), names = async (changes: boolean, web = false) => ((await answer(shelf(library), { id: 1, method: 'tools/list' }, { ...options, changes, web })) as any).result.tools.map((t: any) => t.name)
   expect(await names(false)).toEqual(Object.keys(TOOLS).filter(n => !TOOLS[n]!.changes)); expect(await names(true, true)).toHaveLength(Object.keys(TOOLS).length); expect(await names(true)).not.toContain('add_web_page'); expect(await call('add_web_page', { url: 'https://a.example/?q=secret' }, { ...options, changes: true })).toMatchObject({ error: true, text: expect.stringContaining('--allow-web') }); expect(Object.keys(TOOLS).join()).not.toMatch(/delete|remove|export|setting/)
   expect(await call('add_note', { book: id, sentence: 0, note: 'x' })).toMatchObject({ error: true, text: expect.stringContaining('read only') }); expect(library.annotations(id)).toHaveLength(0)
   const yes = { ...options, changes: true }
