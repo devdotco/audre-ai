@@ -13,7 +13,7 @@ export interface Status {
 }
 export interface VoiceGroup { provider: ProviderInfo; ready: boolean; detail?: string; voices: VoiceInfo[] }
 export interface ExportInfo { id: string; documentId: string; status: ExportStatus; done: number; total: number; file: string | null; error: string | null; format: string; createdAt: string }
-export interface Imported { unread?: number; document: DocumentSummary; existing: boolean; warnings: string[] }
+export interface Imported { unread?: number; document: DocumentSummary; existing: boolean; updated?: boolean; warnings: string[] }
 
 export interface Scan { id: string; state: 'reading' | 'done' | 'failed'; done: number; total: number; document?: DocumentSummary; warnings?: string[]; error?: string }
 export class ApiError extends Error { readonly status: number; readonly code: string; constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code } }

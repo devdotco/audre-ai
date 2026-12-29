@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** One account's books. Every method takes the account, and runs where only its rows can be seen. */
 import { randomUUID } from 'node:crypto'
-import { buildDocument, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
+import { buildDocument, improves, movesTo, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
 import { newer, Settings, settled, time, type Annotation, type DocumentSummary, type SyncBook } from '@audre/library'
 import { CloudError, noRoom } from './accounts.ts'
 import type { Database, Query } from './db.ts'
@@ -48,6 +48,24 @@ export class Store {
         [account, id, document.revision, fileHash, document.title, document.author ?? '', document.language, source.name.slice(0, 255), source.url ?? null, raw.cover?.name ?? null, document.sentenceCount, document.characterCount, bytes])
       for (const a of assets.values()) await q.query('INSERT INTO assets VALUES ($1,$2,$3,$4)', [account, id, a.name, a.mime])
       await q.query('DELETE FROM deletions WHERE prefix = $1', [folder]); return { summary: summary(row), existing: false }
+    })
+  }
+  /** Puts a better reading of the same file in place of the old one. The title, place and notes stay. */
+  async reread(account: string, id: string, raw: RawDocument, limitBytes: number): Promise<boolean> {
+    const next = buildDocument(raw), text = Buffer.from(JSON.stringify(next)), folder = this.folder(account, id)
+    return this.db.as(account, async q => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [account])
+      if (!(await q.query('SELECT 1 FROM documents WHERE id = $1 FOR UPDATE', [id])).rowCount || (await q.query('SELECT 1 FROM documents WHERE revision = $1', [next.revision])).rowCount) return false
+      const before = await this.objects.get(`${folder}text`), old: AudreDocument | undefined = before && JSON.parse(before.toString('utf8')); if (!before || !old || !improves(old, next)) return false
+      const have = new Set((await q.query('SELECT name FROM assets WHERE document_id = $1', [id])).rows.map(r => r.name)), assets = [...new Map([...(raw.assets ?? []), ...(raw.cover ? [raw.cover] : [])].map(a => [a.name, a])).values()].filter(a => !have.has(a.name))
+      const more = text.length - before.length + assets.reduce((n, a) => n + a.data.length, 0); if (more > 0 && await this.storage(account, q) + more > limitBytes) throw noRoom(limitBytes)
+      const to = movesTo(old, next)
+      await q.query('UPDATE documents SET revision = $2, language = $3, sentence_count = $4, character_count = $5, bytes = bytes + $6 WHERE id = $1', [id, next.revision, next.language, next.sentenceCount, next.characterCount, more])
+      await q.query('UPDATE documents SET position = $2 WHERE id = $1 AND position > 0', [id, to((await q.query('SELECT position FROM documents WHERE id = $1', [id])).rows[0].position)])
+      for (const n of (await q.query('SELECT id, sentence, end_sentence FROM annotations WHERE document_id = $1', [id])).rows) await q.query('UPDATE annotations SET sentence = $2, end_sentence = $3 WHERE id = $1', [n.id, to(n.sentence), Math.max(to(n.sentence), to(n.end_sentence))])
+      for (const a of assets) { await this.objects.put(`${folder}asset/${sha256(a.name)}`, a.data, a.mime); await q.query('INSERT INTO assets VALUES ($1,$2,$3,$4)', [account, id, a.name, a.mime]) }
+      // Last, so that a fault before this leaves the old reading whole.
+      await this.objects.put(`${folder}text`, text, 'application/json'); return true
     })
   }
   list(account: string): Promise<DocumentSummary[]> { return this.db.as(account, async q => (await q.query('SELECT * FROM documents ORDER BY coalesce(opened_at, created_at) DESC')).rows.map(summary)) }

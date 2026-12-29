@@ -37,7 +37,7 @@ const Found = z.object({ results: z.array(z.object({ documentId: z.string(), tit
 const id = z.string(), Summary = z.object({ id, revision: z.string(), title: z.string(), author: z.string(), language: z.string(), sourceName: z.string(), sourceUrl: z.string().nullable(), hasCover: z.boolean(), sentenceCount: z.number(), characterCount: z.number(), createdAt: z.string(), openedAt: z.string().nullable(), position: z.number().describe('The sentence last read'), tags: z.array(z.string()), folder: z.string().describe('Empty when it is in no folder') })
 const Annotation = NewAnnotation.extend({ id, documentId: id, createdAt: z.string() })
 const Export = z.object({ id, documentId: id, status: z.enum(['queued', 'running', 'done', 'failed', 'cancelled']), done: z.number(), total: z.number(), file: z.string().nullable(), error: z.string().nullable(), format: z.enum(EXPORT_FORMATS), createdAt: z.string() })
-const Added = z.object({ document: Summary, existing: z.boolean(), warnings: z.array(z.string()), unread: z.number().optional().describe('Pages that are pictures. POST /scans can read them') })
+const Added = z.object({ document: Summary, existing: z.boolean(), updated: z.boolean().optional().describe('The book was here, and its text was read again and replaced'), warnings: z.array(z.string()), unread: z.number().optional().describe('Pages that are pictures. POST /scans can read them') })
 const Scan = z.object({ id, name: z.string(), state: z.enum(['reading', 'done', 'failed']), done: z.number().describe('Pages read'), total: z.number(), document: Summary.optional(), warnings: z.array(z.string()).optional(), error: z.string().optional() })
 const Sentence = z.object({ id: z.number(), start: z.number(), end: z.number() }).describe('Offsets into the text of its block')
 const Book = z.object({ summary: Summary, annotations: z.array(Annotation), document: z.object({ title: z.string(), language: z.string(), warnings: z.array(z.string()), sections: z.array(z.object({ id: z.number(), title: z.string(), blocks: z.array(z.object({ id: z.number(), kind: z.string(), text: z.string(), sentences: z.array(Sentence) }).loose()) })) }).loose() })
@@ -71,6 +71,7 @@ export const ROUTES: Record<string, Route> = {
   'GET /documents/:id': { summary: 'The full text, with notes', gives: Book },
   'PATCH /documents/:id': { summary: 'Change the title, author, tags or folder', body: Details, gives: Summary },
   'DELETE /documents/:id': { summary: 'Delete a book with its notes and audio', status: 204 },
+  'POST /documents/:id/reread': { summary: 'Read the original file again. The title, place and notes stay', gives: Added },
   'GET /documents/:id/cover': { summary: 'The cover picture', gives: 'image/*' },
   'PUT /documents/:id/cover': { summary: 'Set the cover to a JPEG, PNG or WebP picture', upload: 'image/*', status: 204 },
   'GET /documents/:id/assets/:name': { summary: 'A picture from the book', gives: 'image/*' },

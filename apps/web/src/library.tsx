@@ -37,7 +37,7 @@ export function LibraryView({ status, settings, refresh, given, onGiven }: Share
     const imported: Imported[] = []
     for (const [i, f] of files.entries()) {
       const change = (c: object) => setQueue(q => q.map((x, j) => j === i ? { ...x, ...c } : x))
-      try { const r = await api.upload(f); imported.push(r); change({ state: 'done', note: r.existing ? 'Already in your library.' : r.warnings.join(' '), ...(r.unread && !r.existing ? { scan: f, replaces: r.document.id } : {}) }) } catch (e) { change({ state: 'failed', note: message(e), ...(e instanceof ApiError && e.code === 'scanned' ? { scan: f } : {}) }) }
+      try { const r = await api.upload(f); imported.push(r); change({ state: 'done', note: r.existing ? r.updated ? 'Already in your library. Its text was read again and replaced.' : 'Already in your library.' : r.warnings.join(' '), ...(r.unread && !r.existing ? { scan: f, replaces: r.document.id } : {}) }) } catch (e) { change({ state: 'failed', note: message(e), ...(e instanceof ApiError && e.code === 'scanned' ? { scan: f } : {}) }) }
     }
     await load()
     if (files.length === 1 && imported[0] && !imported[0].warnings.length) location.hash = `#/book/${imported[0].document.id}`
@@ -122,7 +122,8 @@ function RenameFolder({ name, taken, books, onClose, onSaved }: { name: string; 
 }
 
 function EditDialog({ hosted, folders, book, queued, onQueue, onClose, onSaved }: { hosted: boolean; queued: boolean; onQueue: () => void; folders: string[]; book: DocumentSummary; onClose: () => void; onSaved: () => void }) {
-  const [error, setError] = useState(''), [confirm, setConfirm] = useState(false)
+  const [error, setError] = useState(''), [confirm, setConfirm] = useState(false), [again, setAgain] = useState('')
+  const reread = () => { setError(''); setAgain('Reading the file…'); api.post<Imported>(`/documents/${book.id}/reread`, {}).then(r => setAgain(r.updated ? 'The text was replaced. Your place and notes were kept.' : 'Nothing changed. This is already the best reading Audre has.'), e => { setAgain(''); setError(message(e)) }) }
   const run = (work: Promise<unknown>) => work.then(onSaved, e => setError(message(e)))
   return <Dialog title="Edit details" onClose={onClose}>
     <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget), cover = d.get('cover') as File; void run((async () => {
@@ -131,7 +132,7 @@ function EditDialog({ hosted, folders, book, queued, onQueue, onClose, onSaved }
     })()) }}>
       <label>Title<input name="title" defaultValue={book.title} required /></label><label>Author<input name="author" defaultValue={book.author} /></label><label>Folder<input name="folder" list="folders" defaultValue={book.folder ?? ''} maxLength={100} placeholder="None" autoComplete="off" /></label><datalist id="folders">{folders.map(f => <option key={f} value={f} />)}</datalist><label>Tags, separated by commas<input name="tags" defaultValue={book.tags.join(', ')} /></label><label>Cover picture<input name="cover" type="file" accept="image/jpeg,image/png,image/webp" /></label>
       {error && <p className="error" role="alert">{error}</p>}<button className="primary">Save</button></form>
-    <div className="danger"><button onClick={onQueue}>{queued ? 'Take off Up next' : 'Add to Up next'}</button><a href={`/api/v1/documents/${book.id}/original`} download>Download the original file</a>{!hosted && <button onClick={() => void run(api.delete(`/documents/${book.id}/audio`))}>Delete its audio only</button>}
+    <div className="danger"><button onClick={onQueue}>{queued ? 'Take off Up next' : 'Add to Up next'}</button><a href={`/api/v1/documents/${book.id}/original`} download>Download the original file</a>{!book.sourceUrl && book.sourceName !== 'pasted.txt' && <button disabled={again === 'Reading the file…'} onClick={reread}>Read the file again</button>}{again && <p role="status" className="muted">{again}</p>}{!hosted && <button onClick={() => void run(api.delete(`/documents/${book.id}/audio`))}>Delete its audio only</button>}
       {confirm ? <button className="destructive" onClick={() => void run(api.delete(`/documents/${book.id}`).then(() => unkeep(book.id)))}>Delete the book, notes and audio for good</button> : <button className="destructive" onClick={() => setConfirm(true)}>Delete book…</button>}</div>
   </Dialog>
 }

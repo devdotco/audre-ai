@@ -99,4 +99,18 @@ describe.skipIf(!havePostgres)('work, limits and moving a library, on a real Pos
     const [moved] = (await b.call('GET', '/documents')).json; expect(moved).toMatchObject({ title: 'Harbor', position: 2, tags: ['sea'] }); expect((await b.call('GET', `/documents/${moved.id}`)).json.annotations).toMatchObject([{ note: 'mine', sentence: 1 }])
     expect((await b.call('POST', '/restore', new Uint8Array([1, 2, 3]))).json.error.code).toBe('bad_backup')
   }, 30_000)
+
+  test('a book that was read badly is read again, from the same upload or from the file we kept', async () => {
+    const { person, store, db } = await setup(), a = await person('ann@example.com'), b = await person('bob@example.com'), id = await a.add(), good = (await a.call('GET', `/documents/${id}`)).json.document
+    const spoil = async () => {
+      const bad = structuredClone(good); bad.revision = 'f'.repeat(64); for (const s of bad.sections) for (const k of s.blocks) k.text = k.text.replace(/[a-z]/g, 'x')
+      await store.objects.put(`${store.folder(a.id, id)}text`, Buffer.from(JSON.stringify(bad))); await db.as(a.id, q => q.query('UPDATE documents SET revision = $2 WHERE id = $1', [id, bad.revision]))
+    }
+    await a.call('PATCH', `/documents/${id}`, { title: 'Mine' }); await a.call('PUT', `/documents/${id}/position`, { sentence: 2 }); const room = await store.storage(a.id)
+    await spoil(); expect((await b.call('POST', `/documents/${id}/reread`, {})).status).toBe(404); const same = await a.call('POST', '/documents?name=harbor.md', new TextEncoder().encode(BOOK)); expect(same.status).toBe(200); expect(same.json).toMatchObject({ existing: true, updated: true, document: { id, title: 'Mine', position: 2, revision: good.revision } })
+    expect((await a.call('GET', `/documents/${id}`)).json.document.sections).toEqual(good.sections); await spoil()
+    const r = await a.call('POST', `/documents/${id}/reread`, {}); expect(r.status, JSON.stringify(r.json)).toBe(200); expect(r.json).toMatchObject({ updated: true, document: { id, title: 'Mine' } }); expect((await a.call('GET', `/documents/${id}`)).json.document.sections).toEqual(good.sections)
+    expect((await a.call('POST', `/documents/${id}/reread`, {})).json.updated).toBe(false); expect(await store.storage(a.id)).toBe(room)
+    const pasted = (await a.call('POST', '/documents/text', { text: 'A line.' })).json.document.id; expect((await a.call('POST', `/documents/${pasted}/reread`, {})).status).toBe(409)
+  }, 30_000)
 })

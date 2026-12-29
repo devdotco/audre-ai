@@ -108,3 +108,8 @@ test('a scanned book: asked first, read with progress, then listened to', async 
   await expect(page.locator('.imports')).toContainText('probably a scan'); await page.getByRole('button', { name: 'Read the pictures' }).click(); await expect(page.locator('.imports')).toContainText(/Reading page \d of 2|Added/); await expect(page.locator('.imports')).toContainText('Read 2 scanned pages', { timeout: 20_000 })
   await page.getByRole('link', { name: /old book/ }).click(); await expect(page.locator('main')).toContainText('Curiouser and curiouser! cried Alice')
 })
+test('a book can be read again from its file', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.locator('input[type=file][multiple]').setInputFiles({ name: 'again.md', mimeType: 'text/markdown', buffer: Buffer.from('# Read twice\n\nThe lamp was lit. Nobody spoke.') }); await expect(page.locator('.current')).toBeVisible()
+  await page.goto('/#/'); await page.getByRole('button', { name: /^Edit .*(Read twice|again)/i }).first().click(); await page.getByRole('button', { name: 'Read the file again' }).click(); await expect(page.getByText('This is already the best reading Audre has.')).toBeVisible()
+  await page.screenshot({ path: '.data/look-reread.png' })
+})

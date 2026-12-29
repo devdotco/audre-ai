@@ -6,7 +6,7 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
-import { findIn, listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { canReread, findIn, listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, readFeed } from '@audre/ingest'
 import { ALL_VOICES } from '@audre/kokoro'
 import { SyncBooks, type DocumentSummary } from '@audre/library'
@@ -178,7 +178,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   const open = new Map<string, Promise<{ document: AudreDocument; sentences: SentenceRef[] }>>()
   const load = (account: string, id: string) => { const key = `${account}/${id}`; let e = open.get(key); if (!e) { e = store.content(account, id).then(document => ({ document, sentences: listSentences(document) })); e.catch(() => open.delete(key)); if (open.size >= 50) open.delete(open.keys().next().value!); open.set(key, e) } return e }
   const book = (c: Context<Env>): Promise<DocumentSummary> => store.get(me(c), c.req.param('id')!)
-  const added = async (c: Context<Env>, job: Job) => { const { result: r } = await jobs.wait(me(c), job.id, { seconds: 180 }); return c.json({ document: await store.get(me(c), r.id), existing: r.existing, warnings: r.warnings, ...(r.unread ? { unread: r.unread } : {}) }, r.existing ? 200 : 201) }
+  const added = async (c: Context<Env>, job: Job) => { const { result: r } = await jobs.wait(me(c), job.id, { seconds: 180 }); if (r.updated) open.delete(`${me(c)}/${r.id}`); return c.json({ document: await store.get(me(c), r.id), existing: r.existing, updated: !!r.updated, warnings: r.warnings, ...(r.unread ? { unread: r.unread } : {}) }, r.existing ? 200 : 201) }
   /** The upload is stored under the job's own number, then the job is released. */
   const withFile = async (c: Context<Env>, kind: 'import' | 'scan' | 'restore', input: object, data: Uint8Array) => {
     if (!data.length) throw new CloudError(400, 'empty', 'Choose a file.')
@@ -206,6 +206,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     await store.setCover(me(c), id, { data, mime, extension: extension! }, await bytes(c)); return c.body(null, 204)
   })
   const download = async (c: Context<Env>, object: string, name: string) => { const link = c.req.query('view') === undefined && await store.objects.link(object, name, 300); return link ? c.redirect(link, 302) : c.body(await store.objects.stream(object), 200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="audre"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, x => `%${x.charCodeAt(0).toString(16)}`)}` }) }
+  api.post('/documents/:id/reread', async c => { const s = await book(c); if (!canReread(s)) throw new CloudError(409, 'no_file', 'Only a book that came from a file can be read again.'); return added(c, await jobs.add(me(c), 'import', { name: s.sourceName, reread: s.id })) })
   api.get('/documents/:id/original', async c => { const s = await book(c); return download(c, `${store.folder(me(c), s.id)}original`, s.sourceName) })
   api.put('/documents/:id/position', json, async c => { const s = await book(c), { sentence, at } = await body(c, Position); if (sentence > Math.max(0, s.sentenceCount - 1)) throw new CloudError(422, 'invalid_position', 'That sentence does not exist.'); await store.setPosition(me(c), s.id, sentence, placedAt(at)); return c.body(null, 204) })
   api.post('/documents/:id/annotations', json, async c => { const s = await book(c), a = await body(c, NewAnnotation); if (a.endSentence < a.sentence || a.endSentence >= s.sentenceCount) throw new CloudError(422, 'invalid_range', 'That passage does not exist.'); return c.json(await store.annotate(me(c), { ...a, documentId: s.id }), 201) })

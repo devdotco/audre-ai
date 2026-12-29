@@ -2,8 +2,8 @@
 /** Opens files and makes speech, away from the web server. Runs as a separate process with no public address. */
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { listSentences, NORMALIZER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { extname, join } from 'node:path'
+import { canReread, listSentences, NORMALIZER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl } from '@audre/ingest'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
 import { buildAudiobook, combine, pauseAfter, SAMPLE, spokenText, textDocument, tidy, trim, type Take } from '@audre/narration'
@@ -104,12 +104,18 @@ export class Worker {
       }
       case 'notify': await this.#o.hooks?.deliver(job); return { result: null }
       case 'import': {
+        if (job.input.reread) {
+          const id: string = job.input.reread, { sourceName } = await store.get(account, id), file = await store.objects.get(`${store.folder(account, id)}original`); if (!file) throw new CloudError(404, 'not_found', 'The original file was not found.')
+          const raw = await importFile({ data: new Uint8Array(file), name: sourceName }); return { result: { id, existing: true, updated: await store.reread(account, id, raw, await most()), warnings: raw.warnings ?? [] } }
+        }
         const { name, url, title, format } = job.input as { name: string; url?: string; title?: string; format?: 'text' }, incoming = `a/${account}/in/${job.id}`
         const page = url ? await importUrl(url, { maxBytes: 100e6, timeoutMs: 60_000 }) : undefined, file = page?.file ?? await store.objects.get(incoming)
         if (!file) throw new CloudError(422, 'import_failed', 'The upload did not arrive. Try again.')
         const raw = page?.document ?? await importFile({ data: new Uint8Array(file), name: title ?? name, ...(format ? { format } : {}) })
         const added = await store.add(account, title ? { ...raw, title } : raw, { name: page?.name ?? name, file: new Uint8Array(file), url: page?.url }, await most(), undefined, signal)
-        await store.objects.removeAll(incoming); return { result: { id: added.summary.id, existing: added.existing, warnings: raw.warnings ?? [], ...(raw.unread ? { unread: raw.unread } : {}) } }
+        // A file that is already here may be read better now than when it came.
+        const updated = added.existing && !url && !format && canReread(added.summary) && extname(added.summary.sourceName) === extname(name) && await store.reread(account, added.summary.id, raw, await most())
+        await store.objects.removeAll(incoming); return { result: { id: added.summary.id, existing: added.existing, updated, warnings: raw.warnings ?? [], ...(raw.unread ? { unread: raw.unread } : {}) } }
       }
       case 'scan': {
         const { name } = job.input as { name: string }, incoming = `a/${account}/in/${job.id}`, file = await store.objects.get(incoming), { ledger, scanPages = SCAN_PAGES } = this.#o; if (!file) throw new CloudError(422, 'import_failed', 'The upload did not arrive. Try again.')

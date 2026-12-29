@@ -9,7 +9,7 @@ import { pipeline } from 'node:stream/promises'
 import { createWriteStream } from 'node:fs'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
-import { findIn, listSentences, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { canReread, findIn, listSentences, type AudreDocument, type RawDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl, MAX_FILE_BYTES, reach, readFeed } from '@audre/ingest'
 import { KokoroProvider, ModelStore, VARIANTS, type Progress, type Variant } from '@audre/kokoro'
 import { Library, type RemoteProvider, restoreBackup, writeBackup, type DocumentSummary } from '@audre/library'
@@ -184,10 +184,18 @@ export function createApp(options: AppOptions) {
   })
 
   api.get('/documents', c => c.json(library.list()))
+  const reread = (id: string, d: RawDocument) => { const done = library.reread(id, d); if (done) open.delete(id); return done }
+  api.post('/documents/:id/reread', async c => {
+    const s = book(c); if (!canReread(s)) return fail(c, 409, 'no_file', 'Only a book that came from a file can be read again.')
+    const updated = reread(s.id, await importFile({ data: new Uint8Array(readFileSync(library.original(s.id)!.path)), name: s.sourceName }))
+    return c.json({ document: library.get(s.id)!, existing: true, updated, warnings: library.content(s.id)!.warnings })
+  })
   api.post('/documents', async c => {
     const name = z.string().min(1).max(255).parse(c.req.query('name')), data = await upload(c, MAX_FILE_BYTES)
     const document = await importFile({ data, name }), { summary, existing } = library.add(document, { name, file: data })
-    return c.json({ document: summary, existing, warnings: library.content(summary.id)!.warnings, ...(document.unread ? { unread: document.unread } : {}) }, existing ? 200 : 201)
+    // A file that is already here may be read better now than when it came.
+    const updated = existing && canReread(summary) && extname(summary.sourceName) === extname(name) && reread(summary.id, document)
+    return c.json({ document: library.get(summary.id)!, existing, updated, warnings: library.content(summary.id)!.warnings, ...(document.unread ? { unread: document.unread } : {}) }, existing ? 200 : 201)
   })
   // One at a time: recognizing text keeps a processor core busy for a while.
   let scan: { id: string; name: string; state: 'reading' | 'done' | 'failed'; done: number; total: number; document?: DocumentSummary; warnings?: string[]; error?: string; stop: AbortController } | undefined

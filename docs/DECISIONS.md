@@ -54,3 +54,7 @@ Checking a passkey by hand invites quiet mistakes, so SimpleWebAuthn does it (MI
 ## A person's own voice service is never asked twice (2026-12-29)
 
 Our own voice is tried again after a fault. A paid one is not, because it may have charged already. The person sees what went wrong and decides.
+
+## A better reading replaces the old one (2026-12-29)
+
+A PDF whose text came out scrambled stayed scrambled after the reader was fixed: the app recognized the file and opened the old copy. Adding the same file again, or "Read the file again", now replaces the text. The place and notes move to the same sentence, or to the same way through the book if the words changed. Books read from scans are left alone, because a plain reading would lose those pages.

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { buildDocument, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
+import { buildDocument, improves, movesTo, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
 import { Settings } from './settings.ts'
 import { newer, settled, time, type SyncBook } from './sync.ts'
 
@@ -106,6 +106,18 @@ export class Library {
       for (const a of assets) this.#run('INSERT OR IGNORE INTO assets VALUES (?,?,?,?)', id, a.name, a.mime, a.hash)
     })
     return { summary: this.get(id)!, existing: false }
+  }
+  /** Puts a better reading of the same file in place of the old one. The title, place and notes stay. */
+  reread(id: string, raw: RawDocument): boolean {
+    const old = this.content(id), next = buildDocument(raw); if (!old || !improves(old, next) || this.hasRevision(next.revision)) return false
+    const to = movesTo(old, next), content = this.putBlob(JSON.stringify(next)), assets = [...(raw.assets ?? []), ...(raw.cover ? [raw.cover] : [])].map(a => ({ ...a, hash: this.putBlob(a.data) }))
+    this.transaction(() => {
+      this.#run('UPDATE documents SET revision = ?, content_hash = ?, language = ?, sentence_count = ?, character_count = ? WHERE id = ?', next.revision, content, next.language, next.sentenceCount, next.characterCount, id)
+      for (const a of assets) this.#run('INSERT OR IGNORE INTO assets VALUES (?,?,?,?)', id, a.name, a.mime, a.hash)
+      const place = this.#one('SELECT sentence FROM progress WHERE document_id = ?', id); if (place) this.#run('UPDATE progress SET sentence = ? WHERE document_id = ?', to(Number(place['sentence'])), id)
+      for (const n of this.annotations(id)) this.#run('UPDATE annotations SET sentence = ?, end_sentence = ? WHERE id = ?', to(n.sentence), Math.max(to(n.sentence), to(n.endSentence)), n.id)
+    })
+    this.collect(); return true
   }
   insertDocument(row: Row): void {
     const columns = ['id', 'revision', 'title', 'author', 'language', 'source_name', 'source_url', 'content_hash', 'file_hash', 'cover', 'sentence_count', 'character_count', 'created_at', 'opened_at', 'folder']

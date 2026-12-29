@@ -78,3 +78,12 @@ test('folders: libraries from before them open, sync moves books, and an older c
   lib.db.exec("UPDATE documents SET details_at = '2020-01-01T00:00:00.000Z'"); const { folder: _, ...before } = mine; lib.mergeSync([{ ...before, title: 'D' }]); expect(lib.get(id)).toMatchObject({ folder: 'Sea', title: 'D' })
   lib.update(id, { folder: '' }); expect(lib.get(id)!.folder).toBe('')
 })
+test('a better reading takes the place of the old one, with the place and notes', () => {
+  const lib = new Library(dir()), { id } = lib.add(raw('Xxx xxxx xxx xxx. Xxx xxxx xxxx. Nine came home. Xxx xxxx xx.'), source).summary, lines = 'The lamp was lit. A boat left. Then it rained. Nine came home. We went in.'
+  lib.update(id, { title: 'Mine' }); lib.setPosition(id, 2); lib.annotate({ documentId: id, kind: 'highlight', sentence: 2, endSentence: 2, note: 'n' })
+  expect(lib.reread(id, raw(lines))).toBe(true); expect(lib.reread(id, raw(lines))).toBe(false)
+  expect(lib.get(id)).toMatchObject({ title: 'Mine', sentenceCount: 5, position: 3 }); expect(lib.content(id)!.sections[0]!.blocks[0]!.text).toBe(lines); expect(lib.annotations(id)).toMatchObject([{ sentence: 3, endSentence: 3, note: 'n' }])
+  // A book read from pictures would lose its pages.
+  const scan = lib.add({ ...raw('Read from a picture.'), warnings: ['Read 3 scanned pages. Some words may be wrong.'] }, { name: 's.pdf', file: new Uint8Array([8]) }).summary
+  expect(lib.reread(scan.id, raw('Only this.'))).toBe(false); expect(lib.content(scan.id)!.sections[0]!.blocks[0]!.text).toBe('Read from a picture.')
+})
