@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -9,7 +9,7 @@ RUN pnpm install --frozen-lockfile --filter '!@audre/desktop' && pnpm --filter @
  && rm -rf node_modules packages/*/node_modules apps/*/node_modules \
  && pnpm install --frozen-lockfile --prod --filter '@audre/server...' --filter '@audre/cli...' --filter '@audre/cloud...' --filter '@audre/billing...'
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 # Debian's FFmpeg package may be redistributed. See docs/LICENSE-AUDIT.md.
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
