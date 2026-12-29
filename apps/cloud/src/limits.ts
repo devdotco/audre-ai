@@ -43,6 +43,13 @@ export class Allowances {
   /** Asks again, because someone is about to delete an account on the strength of the answer. */
   paying = async (account: string): Promise<boolean> => { const p = await this.#plan(account, 0); return !!p.plan && p.renews }
   plans = () => this.#ask<Plan[]>('GET', '/plans')
+  #shown: { at: number; plans: Promise<Plan[]> } | undefined
+  /** For anyone to see. Asked at most once a minute, however many people look. If billing is down, nothing is for sale. */
+  shown = (): Promise<Plan[]> => {
+    if (!this.#billing) return Promise.resolve([])
+    if (!this.#shown || Date.now() - this.#shown.at > 60_000) this.#shown = { at: Date.now(), plans: this.plans().catch(() => []) }
+    return this.#shown.plans
+  }
   current = (account: string) => this.#plan(account, 0)
   /** Right after paying, Stripe knows before we do. */
   refresh = async (account: string): Promise<Subscription> => this.#keep(account, await this.#ask<Subscription>('POST', '/refresh', { account }))

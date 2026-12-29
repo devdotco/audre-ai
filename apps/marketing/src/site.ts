@@ -19,10 +19,12 @@ export const SITE = {
   /** The day the privacy policy and terms take effect, such as 'January 15, 2027'. Set it only when the owner and counsel have approved them. The public site cannot be built before. */
   legalFrom: null as string | null,
 }
-export const NAV: { label: string; links: [string, string, string][] }[] = [
+/** With `href`, the word is a link and has no menu. */
+export const NAV: { label: string; href?: string; links: [string, string, string][] }[] = [
   { label: 'Product', links: [['/ai-book-reader', 'Reader', 'Listen, follow along, take notes'], ['/desktop', 'Desktop', 'Mac, Windows and Linux'], ['/web', 'Browser', 'Runs from your own computer'], ['/voices', 'Voices', 'Hear them'], ['/mobile', 'Mobile', 'Planned']] },
   { label: 'Open source', links: [['/open-source', 'Overview', 'License and what it means'], ['/self-hosted', 'Self-host', 'Docker or Node.js'], ['/docs', 'Docs', 'Install, listen, export'], ['/open-source#take-part', 'Community', 'Take part']] },
-  { label: 'Cloud', links: [['/pricing', 'Plans', 'Free, and what may come'], ['/cloud', 'Cloud', 'Planned'], ['/compare', 'Compare', 'Audre and others'], ['/security', 'Security', 'How files are handled']] },
+  { label: 'Cloud', links: [['/cloud', 'Cloud', 'Not open yet'], ['/compare', 'Compare', 'Audre and others'], ['/security', 'Security', 'How files are handled']] },
   { label: 'Developers', links: [['/developers', 'Overview', 'Build on Audre'], ['/api', 'Local API', 'HTTP on your computer'], ['/cli', 'Command line', 'Scripts and batches'], ['/mcp', 'MCP', 'For AI assistants']] },
+  { label: 'Pricing', href: '/pricing', links: [] },
   { label: 'Resources', links: [['/guides', 'Guides', 'One for each kind of file'], ['/books', 'Free books', 'Where to find them'], ['/blog', 'Blog', 'How it is built'], ['/faq', 'Questions', 'Short answers'], ['/status', 'What works today', 'Tested, and not']] },
 ]

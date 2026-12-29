@@ -1,35 +1,36 @@
 ---
-title: Audre Cloud: the plan
-heading: Audre Cloud is planned, not open
-description: A paid service for people who want their library on every device without running anything. You cannot buy it yet. This is what we intend.
+title: Audre Cloud
+heading: Audre Cloud is built, but not open
+description: A paid service for people who want their library on every device without running anything. You cannot buy it yet. This is what it does and what we promise.
 group: cloud
 ---
-## What it would do
+## What it does
 
-- Keep one library in step across your phone, tablet and computer.
-- Make the audio on our servers, so an old laptop is no obstacle.
-- Remember your place everywhere.
+- Keeps one library for your phone, tablet and computer, in the browser.
+- Makes the audio on our servers, so an old laptop is no obstacle.
+- Remembers your place everywhere, and can sync with the app.
 
-It would not do anything to the free app, which stays complete and works without it. [How the two fit together](/open-source)
+The free app stays complete and works without it. [How the two fit together](/open-source)
 
-## What we would promise
+## What we promise
 
-**A clear allowance.** Making speech on servers costs money for every sentence. An "unlimited" plan would have to hide its limit somewhere. We would rather sell a number of hours a month, show what is left, and stop when it is used up.
+**A clear allowance.** Making speech on servers costs money for every sentence. An "unlimited" plan would have to hide its limit somewhere. We sell a number of hours a month, show what is left, and stop when it is used up. [Prices and what they include](/pricing)
 
-**No surprise charges.** Running out would never start billing you for more. You would have to choose that.
+**No surprise charges.** Running out never starts billing you for more.
 
-**No training on your files.** Your books and audio would not be used to train models.
+**No training on your files.** Your books and audio are not used to train models.
 
-**A way out.** You would be able to export your whole library and delete your account, and go back to the free app with everything you had.
+**A way out.** You can export your whole library, delete your account, and go back to the free app with everything you had.
 
 ## What has to happen first
 
-1. Accounts and storage that keep each person's files apart, with tests that try to break that.
-2. A measured cost for an hour of audio on real servers.
-3. A review by someone outside the project.
-4. Final prices, terms and a privacy policy.
+Accounts that keep each person's files apart are built and tested, the prices are set, and we have measured what an hour of speech costs. Still to do:
 
-None of this is finished, and we have no date to give. We are not collecting names for a waiting list, because we would have nothing to tell you yet.
+1. Put the service on its server, and test it there.
+2. Take a first real payment, and refund it.
+3. A lawyer's review of the terms and privacy policy.
+
+We have no date to give. We are not collecting names for a waiting list, because we would have nothing to tell you yet.
 
 ## If you need this today
 

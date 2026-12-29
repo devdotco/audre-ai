@@ -37,7 +37,7 @@ export async function checkAccount(stripe: Stripe, expected: string): Promise<vo
 export async function setup(stripe: Stripe, { apply, live, returnUrl }: { apply: boolean; live: boolean; returnUrl: string }): Promise<string[]> {
   const log: string[] = [], items: { product: string; prices: string[] }[] = [], did = apply ? 'Created' : 'Would create'
   if (apply && live) { const ideas = PLANS.filter(p => !p.approved); if (ideas.length) throw new Error(`Prices not approved yet: ${ideas.map(p => p.name).join(', ')}. See src/plans.ts.`) }
-  const existing = (await stripe.prices.list({ lookup_keys: PLANS.map(lookupKey), active: true, limit: 100 })).data
+  const existing = (await stripe.prices.list({ lookup_keys: PLANS.map(p => lookupKey(p)), active: true, limit: 100 })).data
   for (const plan of PLANS) {
     const key = lookupKey(plan), found = existing.find(p => p.lookup_key === key)
     if (found) {

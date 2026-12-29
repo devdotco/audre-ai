@@ -6,6 +6,9 @@ export const PLANS: Plan[] = [
   { id: 'cloud', name: 'Audre Cloud', description: 'About 50 hours of hosted listening a month, sync and 5 GB of storage', cents: 799, approved: true, hours: 50, storageGigabytes: 5 },
   { id: 'pro', name: 'Audre Pro', description: 'About 100 hours of hosted listening a month, sync and 20 GB of storage', cents: 1499, approved: true, hours: 100, storageGigabytes: 20 },
 ]
-/** Changing a price needs a new version here: Stripe prices cannot be edited. */
-export const lookupKey = (plan: Plan) => `audre_${plan.id}_monthly_v1`
-export const planFor = (key: string | null | undefined) => PLANS.find(p => lookupKey(p) === key)
+/** Changing a price needs a higher version here: Stripe prices cannot be edited. */
+const VERSION = 1
+export const lookupKey = (plan: Plan, version = VERSION) => `audre_${plan.id}_monthly_v${version}`
+/** Every key a plan has had. People who pay an older price still have the plan. */
+export const lookupKeys = (plan: Plan, version = VERSION) => Array.from({ length: version }, (_, i) => lookupKey(plan, i + 1))
+export const planFor = (key: string | null | undefined) => { const id = /^audre_(\w+)_monthly_v\d+$/.exec(key ?? '')?.[1]; return PLANS.find(p => p.id === id) }

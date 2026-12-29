@@ -10,7 +10,7 @@ group: resources
 Yes. The app that runs on your computer is free, without a time limit, an account or a paid upgrade.
 
 ### Will that change?
-The license cannot be taken back for versions already released. A paid [cloud service](/cloud) may come later, as a separate choice.
+The license cannot be taken back for versions already released. A paid [cloud service](/cloud) will be a separate choice. It is not open yet. [Prices](/pricing)
 
 ### Can I use it at work?
 Yes, at no charge. [What the license asks](/open-source#the-license)

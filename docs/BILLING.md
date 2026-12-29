@@ -15,6 +15,7 @@
 | No free webhook slot | It reads new events every minute. A webhook is optional |
 | Events late, repeated or out of order | Each is handled once, and the current state is fetched from Stripe |
 | A lost or wrong copy | `reconcile` compares every Audre subscription |
+| A price on the website that differs from Stripe | The site, the account page, checkout and `setup` share one list, `src/plans.ts`. Every minute the service compares it with Stripe. A plan whose price there is missing, off or different is withdrawn everywhere |
 | Buying twice | One open checkout per account, and none if a plan exists |
 | Customers seeing another brand | Audre has its own checkout name, card statement text and customer portal |
 
@@ -29,6 +30,10 @@ Use a restricted key with only these permissions: write for Customers, Subscript
 ## What people see
 
 In the hosted service, under Settings, Account: the plans with prices, and once they have one, its renewal date and "Manage plan". Paying, changing cards, switching plans, canceling and invoices happen on Stripe's pages. Audre sends its own message when a plan starts, a payment fails, a plan is canceled and a plan ends. An access key can never change a plan.
+
+The website's pricing page reads `/api/v1/plans` of the hosted service when `AUDRE_CLOUD_URL` is set for the site, such as `https://app.audre.ai`. Until a plan is for sale there, and people can sign up, the page shows its price and "Not open yet".
+
+To change a price: edit `src/plans.ts`, raise `VERSION` there, run `setup --apply`, and publish the service and the site. People who already pay keep their old price until they are moved.
 
 ## Connecting it
 

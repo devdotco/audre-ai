@@ -24,6 +24,7 @@ Set by the owner on 2026-12-28: articles from the content system, full legal pag
 - [x] Messages for a failed payment and an ended plan
 - [x] Billing runs beside the hosted service in `infra/cloud`
 - [x] Create the plans in the live Stripe account
+- [x] Pricing page that follows Stripe. When the service is up, set `AUDRE_CLOUD_URL` for the website
 - [ ] Try it all with real Stripe: buy, change, fail, cancel
 - [ ] Decide on sales tax
 

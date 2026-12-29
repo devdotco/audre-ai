@@ -7,7 +7,7 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type Stripe from 'stripe'
 import { z } from 'zod'
-import { lookupKey, planFor, PLANS } from './plans.ts'
+import { lookupKey, lookupKeys, planFor, PLANS } from './plans.ts'
 import { BillingError, portal, TAG, type Config } from './stripe.ts'
 
 export * from './plans.ts'
@@ -46,8 +46,18 @@ export class Billing {
     return { plan: plan!.id, hours: plan!.hours, storageGigabytes: plan!.storageGigabytes, status: row.status, endsAt: new Date(row.period_end * 1000).toISOString(), renews: !!row.renews }
   }
 
+  /** Plans whose price in Stripe is on and the same as ours. Empty until Stripe has been asked. */
+  private matching = new Set<string>()
+  /** Asks Stripe what the plans cost there. A plan that was turned off or differs is not offered anywhere, so nobody sees one price and pays another. */
+  async checkPrices(): Promise<void> {
+    const prices = (await this.stripe.prices.list({ lookup_keys: PLANS.map(p => lookupKey(p)), active: true, limit: 100 })).data
+    const same = PLANS.filter(plan => prices.some(p => p.lookup_key === lookupKey(plan) && p.metadata.app === TAG.app && p.unit_amount === plan.cents && p.currency === 'usd' && p.recurring?.interval === 'month' && (p.recurring.interval_count ?? 1) === 1))
+    for (const plan of PLANS) if (this.config.open && !same.includes(plan) && (this.matching.has(plan.id) || !this.checked)) console.error(`[billing] ${plan.name} is not on sale: its price in Stripe is missing, off or different.`)
+    this.matching = new Set(same.map(p => p.id)); this.checked = true
+  }
+  private checked = false
   /** What can be bought today. Empty while checkout is closed. */
-  plans() { return this.config.open ? PLANS.filter(p => p.approved || !this.config.live).map(({ id, name, cents, hours, storageGigabytes }) => ({ id, name, cents, hours, storageGigabytes })) : [] }
+  plans() { return this.config.open ? PLANS.filter(p => this.matching.has(p.id) && (p.approved || !this.config.live)).map(({ id, name, cents, hours, storageGigabytes }) => ({ id, name, cents, hours, storageGigabytes })) : [] }
   /** Reads one account from Stripe now. For someone who just paid and is looking at the page. */
   async refresh(account: string): Promise<Entitlement> {
     const row = this.db.prepare('SELECT customer FROM customers WHERE account = ?').get(account) as { customer: string } | undefined
@@ -110,6 +120,7 @@ export class Billing {
   }
   /** Reads recent events from Stripe. Needs no webhook endpoint, which matters because the shared account has no free one. */
   async poll(): Promise<number> {
+    await this.checkPrices()
     const started = this.now(), row = this.db.prepare("SELECT value FROM state WHERE key = 'polled'").get() as { value: number } | undefined
     // Stripe keeps events for 30 days. After a longer break, or at first, everything is compared instead.
     if (!row || started - row.value > 25 * DAY) { const n = await this.reconcile(); this.polled(started); return n }
@@ -122,7 +133,7 @@ export class Billing {
   /** Compares every Audre subscription with our copy. Returns how many differed. */
   async reconcile(): Promise<number> {
     let fixed = 0
-    for (const plan of PLANS) for (const price of (await this.stripe.prices.list({ lookup_keys: [lookupKey(plan)] })).data)
+    for (const plan of PLANS) for (const price of (await this.stripe.prices.list({ lookup_keys: lookupKeys(plan) })).data)
       for await (const s of this.stripe.subscriptions.list({ price: price.id, status: 'all', limit: 100 })) if (s.metadata.app === TAG.app && this.save(s)) fixed++
     return fixed
   }

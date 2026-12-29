@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type Stripe from 'stripe'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { API_VERSION, Billing, checkAccount, checkKey, createBillingApp, lookupKey, PLANS, readConfig, setup, type Config } from '../src/index.ts'
+import { API_VERSION, Billing, checkAccount, checkKey, createBillingApp, lookupKey, lookupKeys, planFor, PLANS, readConfig, setup, type Config } from '../src/index.ts'
 import { startStripe, type Row } from './stand-in.ts'
 
 let fake: Awaited<ReturnType<typeof startStripe>>, stripe: Stripe, tables: Record<string, Row[]>, seen: (typeof fake)['seen'], now: number, billing: Billing
@@ -98,8 +98,17 @@ describe('what people are told', () => {
     expect(await (await call('/v1/refresh', { account: 'ann' })).json()).toMatchObject({ plan: 'cloud', renews: true }); const before = seen.length; expect(await (await call('/v1/refresh', { account: 'bob' })).json()).toMatchObject({ plan: null }); expect(seen.length).toBe(before)
   })
   it('offers plans only while checkout is open, and unapproved prices never in live mode', async () => {
-    expect((await (await call('/v1/plans')).json()).map((p: Row) => p.id)).toEqual(['cloud', 'pro']); expect(new Billing(stripe, { ...config, open: false }).plans()).toEqual([])
-    const live = new Billing(stripe, { ...config, live: true }).plans(); expect(live).toHaveLength(PLANS.filter(p => p.approved).length)
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); const offered = async (o: Partial<Config> = {}) => { const b = new Billing(stripe, { ...config, ...o }); expect(b.plans()).toEqual([]); await b.checkPrices(); const ids = b.plans().map(p => p.id); b.close(); return ids }
+    await billing.checkPrices(); expect((await (await call('/v1/plans')).json()).map((p: Row) => p.id)).toEqual(['cloud', 'pro']); expect(await offered({ open: false })).toEqual([])
+    expect(await offered({ live: true })).toEqual(['cloud', 'pro']); PLANS[1]!.approved = false; try { expect(await offered({ live: true })).toEqual(['cloud']) } finally { PLANS[1]!.approved = true }
+  })
+  it('still knows the plan of people who pay an older price', () => {
+    expect(planFor('audre_cloud_monthly_v1')?.id).toBe('cloud'); expect(planFor('audre_pro_monthly_v12')?.id).toBe('pro'); for (const key of ['audre_gold_monthly_v1', 'other_cloud_monthly_v1', null]) expect(planFor(key)).toBeUndefined()
+    expect(lookupKeys(PLANS[0]!, 3)).toEqual(['audre_cloud_monthly_v1', 'audre_cloud_monthly_v2', 'audre_cloud_monthly_v3'])
+  })
+  it('takes a plan off sale when its price in Stripe is off or different, and puts it back', async () => {
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); const ids = async () => { await billing.poll(); return billing.plans().map(p => p.id) }, cloud = tables.prices!.find(p => p.lookup_key === lookupKey(PLANS[0]!))!
+    expect(await ids()).toEqual(['cloud', 'pro']); cloud.unit_amount = 899; expect(await ids()).toEqual(['pro']); cloud.unit_amount = 799; expect(await ids()).toEqual(['cloud', 'pro']); cloud.recurring = { interval: 'year' }; expect(await ids()).toEqual(['pro']); cloud.recurring = { interval: 'month' }; cloud.active = false; expect(await ids()).toEqual(['pro'])
   })
   it('states the price and renewal at checkout, returns to the right page, and adds tax only when switched on', async () => {
     await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); const last = () => seen.findLast(r => r.path === 'checkout/sessions' && r.method === 'POST')!.body
