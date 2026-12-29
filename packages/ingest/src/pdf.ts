@@ -3,6 +3,7 @@ import type { RawBlock, RawDocument, RawSection } from '@audre/document-format'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { ImportError } from './error.ts'
+import { letterOf, looksLikeWords, looksNumbered, restore } from './glyphs.ts'
 import type { Recognizer } from './ocr.ts'
 
 export interface Line { text: string; x: number; right: number; y: number; size: number }
@@ -23,16 +24,37 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?:
     throw new ImportError('This PDF is damaged or could not be read.', { cause: error })
   }
   if (pdf.numPages > MAX_PAGES) throw new ImportError(`This PDF has more than ${MAX_PAGES} pages.`)
-  const pages: Page[] = []
-  for (let n = 1; n <= pdf.numPages; n++) {
-    const page = await pdf.getPage(n), { width, height } = page.getViewport({ scale: 1 })
-    const [left, bottom] = page.view as [number, number]
-    const items = (await page.getTextContent()).items.flatMap(i => 'str' in i && i.str.trim() ? [{
-      text: i.str, x: i.transform[4] - left, y: i.transform[5] - bottom, width: i.width, size: Math.hypot(i.transform[2], i.transform[3]) || i.height,
+  const pages: Page[] = [], fonts = new Map<string, string>()
+  const toPage = (page: Awaited<ReturnType<typeof pdf.getPage>>, items: { str: string; transform: number[]; width: number; height: number }[]): Page => {
+    const { width, height } = page.getViewport({ scale: 1 }), [left, bottom] = page.view as [number, number]
+    return { number: page.pageNumber, width, height, lines: toLines(items.flatMap(i => i.str.trim() ? [{
+      text: i.str, x: i.transform[4]! - left, y: i.transform[5]! - bottom, width: i.width, size: Math.hypot(i.transform[2]!, i.transform[3]!) || i.height,
       // Rotated text is almost always a watermark or a margin stamp.
-      upright: Math.abs(i.transform[1]) < 0.01 * Math.abs(i.transform[0] || 1),
-    }] : []).filter(i => i.upright)
-    pages.push({ number: n, width, height, lines: toLines(items) })
+      upright: Math.abs(i.transform[1]!) < 0.01 * Math.abs(i.transform[0] || 1),
+    }] : []).filter(i => i.upright)) }
+  }
+  const textOf = async (page: Awaited<ReturnType<typeof pdf.getPage>>, raw = false) => (await page.getTextContent({ disableNormalization: raw })).items.flatMap(i => 'str' in i ? [i] : [])
+  const suspects = new Map<string, number[]>()
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n), items = await textOf(page)
+    for (const i of items) if (i.str.trim()) { fonts.set(i.fontName, (fonts.get(i.fontName) ?? '') + i.str); const on = suspects.get(i.fontName) ?? []; if (on.at(-1) !== n) on.push(n); suspects.set(i.fontName, on) }
+    pages.push(toPage(page, items)); page.cleanup()
+  }
+  // Fonts that hide their letters. Where the usual order gives words, use it. Otherwise the page has to be read as a picture.
+  const numbered = new Map([...fonts].filter(([, t]) => looksNumbered(t)).map(([f, t]) => [f, [...t].map(c => c === ' ' ? c : letterOf(c.codePointAt(0)!)).join('')])), sure = [...numbered.values()].some(t => t.length >= 200 && looksLikeWords(t))
+  const known = new Set([...numbered].filter(([, t]) => looksLikeWords(t) || (sure && t.length < 200)).map(([f]) => f))
+  for (const n of new Set([...numbered.keys()].flatMap(f => suspects.get(f)!))) {
+    const page = await pdf.getPage(n), items = await textOf(page, true), { fnArray, argsArray } = await page.getOperatorList()
+    const drawn = fnArray.flatMap((fn, i) => fn === pdfjs.OPS.showText ? (argsArray[i][0] as (number | { unicode: string })[]).map(g => typeof g === 'object' && g ? g.unicode : '') : []).join('')
+    const whole = restore(items.map(i => ({ str: i.str, numbered: known.has(i.fontName) })), drawn)
+    pages[n - 1] = toPage(page, items.flatMap((i, at) => {
+      if (!numbered.has(i.fontName)) return [i]
+      if (!known.has(i.fontName)) return []
+      const { text, closes } = whole?.[at] ?? { text: [...i.str].map(c => c === ' ' ? c : letterOf(c.codePointAt(0)!)).join(''), closes: false }, next = items.slice(at + 1).find(n => n.str.trim())
+      // The shape put back at the end takes up the room before the next item.
+      const room = closes && next && Math.abs(next.transform[5] - i.transform[5]) < 1 ? next.transform[4] - i.transform[4] : 0
+      return [{ ...i, str: text, width: room > i.width && room - i.width < Math.abs(i.transform[0]) * 1.5 ? room : i.width }]
+    }))
     page.cleanup()
   }
   const scanned = onPage ? pages.filter(p => letters(p.lines) < FEW) : []; let read = 0
