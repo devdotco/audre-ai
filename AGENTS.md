@@ -39,3 +39,4 @@ corepack pnpm audre bench
 - 2026-12-29: Passkeys and voices with a person's own key live on the hosted service. A book already in the library can be read again.
 - 2026-12-29: Voices of the device, backups with a second place, questions about a book, and daily totals.
 - 2026-12-29: Two security reviews by AI agents, their findings fixed and tested, and a pack for the outside reviewer in `docs/SECURITY-REVIEW.md`.
+- 2026-12-29: `main` is protected: work on a branch, open a pull request, merge when all ten checks pass. Files are opened by the `reader` container. Assistants can read a hosted library.
