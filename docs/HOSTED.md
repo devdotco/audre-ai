@@ -34,7 +34,7 @@ Or put your own proxy with TLS in front of `127.0.0.1:4748`. Set `AUDRE_TRUST_PR
 
 | Setting | Effect |
 |---|---|
-| `AUDRE_SMTP_URL`, `AUDRE_MAIL_FROM` | Email through any SMTP service. People can reset passwords and change their address themselves |
+| `AUDRE_SMTP_URL`, `AUDRE_MAIL_FROM` | Email through any SMTP service. People can reset passwords and change their address themselves. Many hosts, Hetzner included, block ports 25 and 465: use `smtp://` with port 587, which Audre only uses encrypted |
 | `AUDRE_TERMS_URL`, `AUDRE_PRIVACY_URL`, `AUDRE_TERMS_VERSION` | Your own terms, accepted at sign-up. The version and date are kept with the account |
 | `AUDRE_SIGNUP=1` | Anyone can join with a link sent to their address. Needs both of the above |
 | `AUDRE_SIGNUP_HOURS`, `AUDRE_SIGNUP_GB` | What a new account gets without a plan. Nothing, unless set |
