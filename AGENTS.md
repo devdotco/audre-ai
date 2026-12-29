@@ -40,3 +40,4 @@ corepack pnpm audre bench
 - 2026-12-29: Voices of the device, backups with a second place, questions about a book, and daily totals.
 - 2026-12-29: Two security reviews by AI agents, their findings fixed and tested, and a pack for the outside reviewer in `docs/SECURITY-REVIEW.md`.
 - 2026-12-29: `main` is protected: work on a branch, open a pull request, merge when all ten checks pass. Files are opened by the `reader` container. Assistants can read a hosted library.
+- 2026-12-29: Assistants can ask to be let in on `/oauth/authorize` (`apps/cloud/src/connections.ts`). Live. Not tried on the Claude or ChatGPT websites.
