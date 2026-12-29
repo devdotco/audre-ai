@@ -49,7 +49,7 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
 
   test('speech can be sent as a small file, with its words’ times, and is counted once', async () => {
     const { person, made } = await setup(), a = await person('ann@example.com'), id = await a.add(), at = `/documents/${id}/sentences/1/audio?${V}`
-    const wav = await a.call('GET', at), mp3 = await a.call('GET', `${at}&compact=1`); expect(mp3.headers.get('content-type')).toBe('audio/mpeg'); expect(mp3.headers.get('x-audre-words')).toBe(''); expect(mp3.headers.get('x-audre-cached')).toBe('true'); expect(mp3.bytes.length).toBeLessThan(wav.bytes.length / 4); expect(made).toHaveLength(1)
+    const wav = await a.call('GET', at), mp3 = await a.call('GET', `${at}&compact=1`), asked = await a.call('GET', at, undefined, { accept: 'audio/mpeg' }), any = await a.call('GET', at, undefined, { accept: '*/*' }); expect([wav, asked, any].map(r => r.headers.get('content-type'))).toEqual(['audio/wav', 'audio/mpeg', 'audio/wav']); expect(asked.bytes).toEqual(mp3.bytes); expect(mp3.headers.get('content-type')).toBe('audio/mpeg'); expect(mp3.headers.get('x-audre-words')).toBe(''); expect(mp3.headers.get('x-audre-cached')).toBe('true'); expect(mp3.bytes.length).toBeLessThan(wav.bytes.length / 4); expect(made).toHaveLength(1)
   })
 
   test('any text becomes speech while it is being made, counted, and kept nowhere', async () => {

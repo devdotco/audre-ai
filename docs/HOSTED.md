@@ -68,6 +68,8 @@ Logs hold where an error happened, never its message, because a message can cont
 
 ## More speed
 
+For how many people need how many workers, see the capacity plan in [COST-MODEL.md](COST-MODEL.md#capacity-plan).
+
 One worker makes speech for one listener at a time. Start more on other machines with the same database and an S3 bucket. Each takes work nobody else has. Each needs its own `AUDRE_WORK_DIR` and a `reader` beside it. Measure a server with `audre bench` before promising anything.
 
 ## When something stops

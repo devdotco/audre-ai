@@ -36,7 +36,7 @@ function OpenBook({ summary, document: doc, annotations: saved, start, to, statu
     const p = new Player({
       device: () => { const here = chosenHere(); return here ? { voice: here, text: (n, language) => toSay({ text: flat[n]!.text, kind: flat[n]!.block.kind }, language, voice.current) } : undefined },
       count: flat.length, characters: n => flat[n]!.text.length, sectionEnd: n => (starts.find(s => s > n) ?? flat.length) - 1,
-      url: n => { const { provider, voice: v, generationRate } = voice.current; return `/api/v1/documents/${summary.id}/sentences/${n}/audio?${new URLSearchParams({ provider, voice: v, rate: String(generationRate) })}` },
+      small: !!status.hosted, url: n => { const { provider, voice: v, generationRate } = voice.current; return `/api/v1/documents/${summary.id}/sentences/${n}/audio?${new URLSearchParams({ provider, voice: v, rate: String(generationRate) })}` },
     }, pendingPlace(summary.id) ?? summary.position, Number(localStorage.getItem('audre.rate')) || 1)
     setPlayer(p); if (start) { history.replaceState(null, '', `#/book/${summary.id}`); void p.play(p.state.sentence >= flat.length - 1 ? 0 : undefined) } if (to !== undefined) { history.replaceState(null, '', `#/book/${summary.id}`); if (to < flat.length) p.goTo(to) } return () => p.destroy()
   }, [flat, starts, summary.id, summary.position, start, to])

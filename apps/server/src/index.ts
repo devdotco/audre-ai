@@ -13,9 +13,9 @@ import { canReread, findIn, listSentences, type AudreDocument, type RawDocument,
 import { ImportError, importFile, importUrl, MAX_FILE_BYTES, reach, readFeed } from '@audre/ingest'
 import { KokoroProvider, ModelStore, VARIANTS, type Progress, type Variant } from '@audre/kokoro'
 import { ASSISTANT, type Assistant, Library, type RemoteProvider, restoreBackup, writeBackup, type DocumentSummary } from '@audre/library'
-import { Exporter, exportFile, findFfmpeg, Narrator, needsFfmpeg, pauseAfter, SAMPLE, SOUND_TYPES, soundStream, textDocument, toMp3 } from '@audre/narration'
+import { Exporter, exportFile, findFfmpeg, Narrator, needsFfmpeg, pauseAfter, SAMPLE, SOUND_TYPES, soundStream, textDocument, smallSpeech } from '@audre/narration'
 import { askBook, checkAssistant, MacSystemProvider, OpenAiCompatibleProvider } from '@audre/providers'
-import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider, wordHeader } from '@audre/tts-contract'
+import { encodeWav, ProviderRegistry, SpeechError, type SpeechProvider } from '@audre/tts-contract'
 import { Details, FeedAddress, ModelChoice, NewAnnotation, NewAssistant, NewExport, NewProvider, NewQuestion, NewSpeech, NewSync, NewText, NewUrl, Note, openapi, placedAt, Position, SearchQuery, Session, SettingsChange, SpeechQuery, SyncInclude, VoiceQuery } from './openapi.ts'
 import { AccountSync, atMost, LARGEST_BACKUP, SyncError } from './sync.ts'
 import { access, fail, headers, type AccessOptions, type Status } from './security.ts'
@@ -266,8 +266,8 @@ export function createApp(options: AppOptions) {
     if (compact && !findFfmpeg()) return fail(c, 422, 'ffmpeg_missing', 'Keeping books for offline needs FFmpeg on the computer that runs Audre.')
     const spoken = await narrator.sentence(id, document, ref, voice, { signal: c.req.raw.signal })
     if (!spoken) return c.body(null, 204)
+    if (compact) { const small = await smallSpeech(spoken.samples, pauseAfter(ref), spoken.sampleRate, spoken.words); return c.body(small.sound as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/mpeg', 'X-Audre-Words': small.words }) }
     const out = new Float32Array(spoken.samples.length + Math.round(pauseAfter(ref) * spoken.sampleRate)); out.set(spoken.samples)
-    if (compact) return c.body(await toMp3(out, spoken.sampleRate) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/mpeg', 'X-Audre-Words': wordHeader(spoken.words) })
     return c.body(encodeWav(out, spoken.sampleRate, spoken.words) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': 'audio/wav', 'X-Audre-Cached': String(spoken.cached) })
   })
   api.post('/audio/speech', async c => {

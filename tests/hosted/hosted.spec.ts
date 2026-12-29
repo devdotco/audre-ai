@@ -20,7 +20,7 @@ async function addText(page: Page, title: string, text: string) { await page.get
 test('join, listen with the real voice, export, sign out and back in, delete', async ({ page }) => {
   await join_(page, 0, 'ann@example.com'); await expect(page.getByText('Your files stay on this computer')).toHaveCount(0)
   await addText(page, 'Lamp', 'The lamp was lit. The kettle was on. Nobody spoke for a long while.')
-  const audio = page.waitForResponse(r => r.url().includes('/sentences/') && r.status() === 200); await page.getByRole('button', { name: 'Play', exact: true }).click(); expect((await audio).headers()['content-type']).toBe('audio/wav')
+  const audio = page.waitForResponse(r => r.url().includes('/sentences/') && r.status() === 200); await page.getByRole('button', { name: 'Play', exact: true }).click(); expect((await audio).headers()['content-type']).toBe('audio/mpeg')
   await expect(page.locator('.current')).toHaveText(/Nobody spoke/, { timeout: 20_000 })
   await page.locator('.left .text-button').click(); await expect(page.getByText('Made by your Audre account.')).toBeVisible(); const sample = page.waitForResponse(r => r.url().includes('/voices/sample')); await page.getByRole('button', { name: 'Hear Audre' }).click(); expect((await sample).status()).toBe(200); await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Export audio' }).click(); await page.getByRole('button', { name: 'Export', exact: true }).click(); const saved = page.waitForEvent('download'); await page.getByRole('link', { name: 'Save' }).click({ timeout: 30_000 }); expect((await saved).suggestedFilename()).toBe('Lamp.m4b')
