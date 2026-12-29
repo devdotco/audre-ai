@@ -95,7 +95,7 @@ export class Accounts {
   /** Signs out everywhere, tokens included. The password changes first, so that a sign-in going on at that moment either sees the new one or is ended here. */
   async #change(account: string, password: string): Promise<void> {
     const sealed = await seal(password), c = await this.#db.pool.connect()
-    try { await c.query('BEGIN'); await c.query('UPDATE accounts SET password = $2 WHERE id = $1', [account, sealed]); await c.query('DELETE FROM sessions WHERE account_id = $1', [account]); await c.query('DELETE FROM links WHERE account_id = $1', [account]); await c.query('COMMIT') } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e } finally { c.release() }
+    try { await c.query('BEGIN'); await c.query('UPDATE accounts SET password = $2 WHERE id = $1', [account, sealed]); await c.query('DELETE FROM sessions WHERE account_id = $1', [account]); await c.query('DELETE FROM connections WHERE account_id = $1', [account]); await c.query('DELETE FROM links WHERE account_id = $1', [account]); await c.query('COMMIT') } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e } finally { c.release() }
   }
   /** Then starts one new session, as strong as the one that asked. */
   async setPassword(account: string, password: string, strong = false): Promise<string> { await this.#change(account, password); return this.#session(account, { strong }) }
@@ -144,7 +144,7 @@ export class Accounts {
     const step = matchingStep(this.#seal.open(a.totp_pending, account), code.replace(/\s/g, ''), 0); if (step === undefined) throw new CloudError(422, 'wrong_code', 'That code is not right. Check that your phone’s clock is correct, then try the next one.')
     const codes = recoveryCodes(), r = await this.#db.pool.query('UPDATE accounts SET totp = totp_pending, totp_pending = NULL, totp_step = $2, recovery = $3 WHERE id = $1 AND totp_pending = $4', [account, step, codes.map(recoveryHash), a.totp_pending])
     if (!r.rowCount) throw new CloudError(409, 'not_started', 'Start again.')
-    await this.#db.pool.query('DELETE FROM sessions WHERE account_id = $1 AND hash <> $2', [account, hash(current)]); await this.#db.pool.query('UPDATE sessions SET strong = true WHERE hash = $1', [hash(current)]); return codes
+    await this.#db.pool.query('DELETE FROM sessions WHERE account_id = $1 AND hash <> $2', [account, hash(current)]); await this.#db.pool.query('DELETE FROM connections WHERE account_id = $1', [account]); await this.#db.pool.query('UPDATE sessions SET strong = true WHERE hash = $1', [hash(current)]); return codes
   }
   async stopTwoStep(account: string, code: string): Promise<void> { await this.limit(`confirm ${account}`, 10, 900); if (!await this.#passes(account, code)) throw new CloudError(403, 'wrong_code', 'That code is not right, or was already used.'); await this.#clearTwoStep('id', account) }
   /** For the operator, after making sure who is asking. */
@@ -152,7 +152,7 @@ export class Accounts {
   async #clearTwoStep(by: 'id' | 'email', value: string): Promise<boolean> { return !!(await this.#db.pool.query(`UPDATE accounts SET totp = NULL, totp_pending = NULL, totp_step = 0, recovery = '{}' WHERE ${by} = $1`, [value])).rowCount }
   /** Only from the command line. The admin page also needs two-step sign-in to be on. */
   async setAdmin(email: string, admin: boolean): Promise<void> { if (admin && !this.#seal) throw new Error('Set AUDRE_SECRET first. Admins need two-step sign-in.'); if (!(await this.#db.pool.query('UPDATE accounts SET admin = $2 WHERE email = $1', [email.trim().toLowerCase(), admin])).rowCount) throw new Error('No account has that email address.') }
-  async disable(email: string, disabled: boolean): Promise<void> { const r = await this.#db.pool.query('UPDATE accounts SET disabled = $2 WHERE email = $1 RETURNING id', [email.trim().toLowerCase(), disabled]); if (!r.rowCount) throw new Error('No account has that email address.'); if (disabled) await this.#db.pool.query('DELETE FROM sessions WHERE account_id = $1', [r.rows[0].id]) }
+  async disable(email: string, disabled: boolean): Promise<void> { const r = await this.#db.pool.query('UPDATE accounts SET disabled = $2 WHERE email = $1 RETURNING id', [email.trim().toLowerCase(), disabled]); if (!r.rowCount) throw new Error('No account has that email address.'); if (disabled) for (const t of ['sessions', 'connections']) await this.#db.pool.query(`DELETE FROM ${t} WHERE account_id = $1`, [r.rows[0].id]) }
   /** Rows go at once. Files are listed for deletion in the same transaction, and the worker removes them. */
   async remove(account: string): Promise<void> { await this.#db.as(account, async q => { await q.query('INSERT INTO deletions (prefix) VALUES ($1) ON CONFLICT DO NOTHING', [`a/${account}/`]); await q.query('DELETE FROM accounts WHERE id = $1', [account]) }) }
 }

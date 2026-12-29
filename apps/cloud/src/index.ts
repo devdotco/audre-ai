@@ -19,6 +19,7 @@ import { headers } from '@audre/server/security'
 import { Admin } from './admin.ts'
 import type { Figures } from './figures.ts'
 import { Accounts, CloudError, noRoom, type Account } from './accounts.ts'
+import { Asked, Connections, OAuthError, SCOPE } from './connections.ts'
 import type { Hooks } from './hooks.ts'
 import type { Job, Jobs } from './jobs.ts'
 import type { Allowances } from './limits.ts'
@@ -28,7 +29,7 @@ import type { Services } from './services.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 import { exportFolder, sampleName, sayFolder, speechKey, withVoice, type HostedVoice, type Limits } from './worker.ts'
 
-export * from './accounts.ts'; export * from './admin.ts'; export * from './db.ts'; export * from './figures.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './passkeys.ts'; export * from './services.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
+export * from './accounts.ts'; export * from './admin.ts'; export * from './connections.ts'; export * from './db.ts'; export * from './figures.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './passkeys.ts'; export * from './services.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
 
 export interface CloudOptions {
   accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
@@ -53,6 +54,8 @@ export interface CloudOptions {
   figures?: Figures | undefined
   /** Lets people connect an online voice or an AI service with their own key. */
   services?: Services | undefined
+  /** Lets assistants ask people for access. */
+  connections?: Connections | undefined
 }
 type Env = { Variables: { account: Account; token: string }; Bindings: { incoming?: { socket: { remoteAddress?: string } } } }
 const NewHook = z.object({ url: z.url({ protocol: /^https?$/, message: 'Enter a full address, starting with https://.' }).max(500) }), Told = z.object({ id: z.string(), url: z.string(), createdAt: z.string(), lastStatus: z.number().nullable().describe('What your server answered last. 0 means it could not be reached'), lastAt: z.string().nullable() })
@@ -78,6 +81,8 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   if (o.signUp && !(o.mail && o.legal)) throw new Error('Open sign-up needs a mail service, and terms and a privacy policy to accept.')
   const app = new Hono<Env>()
   const fail = (c: Context, e: CloudError) => c.json({ error: { code: e.code, message: e.message } }, e.status)
+  // The page that asks about an assistant may have been opened by that assistant's own window, which waits for it to come back.
+  app.use('/oauth/authorize', async (c, next) => { await next(); c.header('Cross-Origin-Opener-Policy', 'unsafe-none') })
   app.use(headers); if (secure) app.use(async (c, next) => { await next(); c.header('Strict-Transport-Security', 'max-age=31536000') })
   app.onError((e, c) => {
     if (e instanceof CloudError) return fail(c, e)
@@ -126,19 +131,28 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   let described: object | undefined
   api.get('/openapi.json', c => c.json(described ??= openapi(o.version, { title: 'Audre hosted API', description: 'The same library API as the free app, for an account on this service. May change until version 1.0.', server: `${o.origin}/api/v1`, key: 'An access key from Settings', routes: { ...Object.fromEntries(Object.entries(ROUTES).filter(([k]) => PUBLIC.has(k) && k !== 'POST /session' && k !== 'DELETE /session')), ...HOOKS } })))
 
-  // For assistants that connect over the internet. Their keys can only read, and only here, so a misled one has nothing else to reach.
+  const connections = o.connections ?? new Connections(store.db, o.origin)
+  app.get('/.well-known/oauth-protected-resource', c => c.json(connections.about)); app.get('/.well-known/oauth-protected-resource/api/v1/mcp', c => c.json(connections.about)); app.get('/.well-known/oauth-authorization-server', c => c.json(connections.server))
+  app.all('/.well-known/*', c => c.json({ error: { code: 'not_found', message: 'There is nothing here.' } }, 404))
+  const small = bodyLimit({ maxSize: 20_000, onError: () => { throw new CloudError(413, 'too_large', 'That is too long.') } })
+  const oauth = async (c: Context<Env>, work: () => Promise<Response>) => { c.header('Cache-Control', 'no-store'); try { return await work() } catch (e) { if (e instanceof OAuthError) { await accounts.limit(`oauth ${from(c)}`, 600, 900); return c.json({ error: e.code, error_description: e.message }, 400) } throw e } }
+  app.post('/oauth/register', small, c => oauth(c, async () => { await accounts.limit(`clients ${from(c)}`, 100, 3600); await accounts.limit('clients', 3000, 86400); return c.json(await connections.register(await c.req.json().catch(() => undefined)), 201) }))
+  app.post('/oauth/token', small, c => oauth(c, async () => c.json(await connections.token(new URLSearchParams(await c.req.text())))))
+  app.post('/oauth/revoke', small, c => oauth(c, async () => { const t = new URLSearchParams(await c.req.text()).get('token'); if (t) await connections.end(t); return c.json({}) }))
+  // For assistants that connect over the internet. Their keys and passes can only read, and only here, so a misled one has nothing else to reach.
+  const assistant = async (c: Context<Env>): Promise<{ id: string }> => { const t = /^Bearer (\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1], a = await accounts.who(t, true) ?? await connections.who(t); if (a) return a; c.header('WWW-Authenticate', connections.challenge(!!t)); throw new CloudError(401, 'assistant_key', 'Connect again, or create a key for an assistant under Account.') }
   api.post('/mcp', bodyLimit({ maxSize: 100_000, onError: () => { throw new CloudError(413, 'too_large', 'That is too long.') } }), async c => {
-    const a = await accounts.who(/^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')?.[1], true); if (!a) { c.header('WWW-Authenticate', 'Bearer'); throw new CloudError(401, 'assistant_key', 'Create a key for an assistant under Account.') }
+    const a = await assistant(c)
     await accounts.limit(`assistant ${a.id}`, 300, 900)
     const message = await body(c, z.looseObject({ jsonrpc: z.literal('2.0'), id: z.union([z.string().max(200), z.number()]).nullish(), method: z.string().max(200).optional(), params: z.record(z.string(), z.unknown()).optional() }))
     const found = <T,>(work: Promise<T>) => work.catch((e: unknown) => { if (e instanceof CloudError && e.status === 404) return undefined; throw e }), real = (id: string) => z.uuid().safeParse(id).success
-    const reply = await answer({ list: () => store.list(a.id), get: async id => real(id) ? found(store.get(a.id, id)) : undefined, content: id => found(store.content(a.id, id)), annotations: id => store.annotations(a.id, id) }, message as Message, { changes: false, version: o.version, shows: () => false })
+    const reply = await answer({ list: () => store.list(a.id), get: async id => real(id) ? found(store.get(a.id, id)) : undefined, content: id => found(store.content(a.id, id)), annotations: id => store.annotations(a.id, id) }, message as Message, { changes: false, version: o.version, scope: SCOPE, shows: () => false })
     return reply ? c.json(reply) : c.body(null, 202)
   })
-  api.on(['GET', 'DELETE'], '/mcp', c => { c.header('Allow', 'POST'); throw new CloudError(405, 'post_only', 'Send messages with POST.') })
+  api.on(['GET', 'DELETE'], '/mcp', async c => { await assistant(c); c.header('Allow', 'POST'); throw new CloudError(405, 'post_only', 'Send messages with POST.') })
   api.use(async (c, next) => { const t = token(c), a = await accounts.who(t); if (!a) throw new CloudError(401, 'sign_in', 'Sign in to open your library.'); c.set('account', a); c.set('token', t!); await next() })
   const me = (c: Context<Env>) => c.get('account').id, bytes = async (c: Context<Env>) => (await o.limits(c.get('account'))).storageGigabytes * 1e9
-  api.get('/account', async c => { const a = c.get('account'), l = await o.limits(a); return c.json({ email: a.email, twoStep: { available: accounts.twoStepAvailable, on: a.twoStep }, usage: { hours: await ledger.usedMs(a.id) / 3_600_000, bytes: await store.storage(a.id) }, limits: l, sessions: await accounts.sessions(a.id, c.get('token')) }) })
+  api.get('/account', async c => { const a = c.get('account'), l = await o.limits(a); return c.json({ email: a.email, twoStep: { available: accounts.twoStepAvailable, on: a.twoStep }, usage: { hours: await ledger.usedMs(a.id) / 3_600_000, bytes: await store.storage(a.id) }, limits: l, sessions: [...await accounts.sessions(a.id, c.get('token')), ...await connections.list(a.id)] }) })
   const inPerson = (c: Context<Env>) => { if (c.get('account').key) throw new CloudError(403, 'password_only', 'An access key cannot do this. Sign in with your password.') }
   /** For changing how one gets in. Someone who only knows the password must not be able to add a way in of their own, or move the account to their address. */
   const surely = (c: Context<Env>) => { inPerson(c); const a = c.get('account'); if ((a.passkeys || a.twoStep) && !a.strong) throw new CloudError(403, 'passkey_first', 'Sign out, then sign in with your passkey to change this. If you lost it, choose “Forgot your password?” on the sign-in page.') }
@@ -157,8 +171,14 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.post('/account/passkeys/question', json, async c => { surely(c); await accounts.confirm(me(c), (await body(c, z.object({ password: z.string().max(200) }))).password); return c.json(await passkeys.start(me(c), c.get('account').email)) })
   api.post('/account/passkeys', json, async c => { surely(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), response: NewPasskey })); await passkeys.finish(me(c), b.name, b.response); tell(c, messages.passkeyAdded(o.origin)); return c.json(await passkeys.list(me(c)), 201) })
   api.delete('/account/passkeys/:id', async c => { surely(c); if (!await passkeys.remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That passkey was not found.'); return c.body(null, 204) })
+  // The two halves of our own page for an assistant that asks for access: who is it, and what does the person say.
+  api.get('/connect', async c => { inPerson(c); await accounts.limit(`connect ${me(c)}`, 60, 900); return c.json(await connections.check(Asked.parse(c.req.query()))) })
+  api.post('/connect', json, async c => {
+    inPerson(c); await accounts.limit(`connect ${me(c)}`, 60, 900); const { asked, allow } = await body(c, z.object({ asked: Asked, allow: z.boolean() }))
+    if (!allow) return c.json({ go: await connections.refuse(asked) }); const { go, host } = await connections.allow(me(c), asked); tell(c, messages.assistant(host, o.origin)); return c.json({ go })
+  })
   api.post('/account/tokens', json, async c => { inPerson(c); const b = await body(c, z.object({ name: z.string().trim().min(1).max(60), password: z.string().max(200), reading: z.boolean().default(false) })); const checked = await accounts.confirm(me(c), b.password); return c.json({ token: await accounts.createToken(me(c), b.name, checked, b.reading) }, 201) })
-  api.delete('/account/sessions/:id', async c => { inPerson(c); if (!await accounts.revoke(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That session was not found.'); return c.body(null, 204) })
+  api.delete('/account/sessions/:id', async c => { inPerson(c); if (!await accounts.revoke(me(c), c.req.param('id')) && !await connections.remove(me(c), c.req.param('id'))) throw new CloudError(404, 'not_found', 'That session was not found.'); return c.body(null, 204) })
   api.delete('/account', json, async c => {
     inPerson(c); const b = await body(c, z.object({ password: z.string().max(200) })); await accounts.confirm(me(c), b.password)
     if (await o.paying?.(me(c))) throw new CloudError(409, 'has_plan', 'Cancel your plan first, so that it does not keep charging you.')

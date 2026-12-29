@@ -132,7 +132,14 @@ It runs every minute while the app is open. For each place, note and title, the 
 
 ## Assistants
 
-`POST /api/v1/mcp` speaks the Model Context Protocol, one message for each request. It takes only keys made for an assistant, under Account. Those keys read books and notes there and open no other address. 300 messages in 15 minutes for each account. There is no OAuth, so assistants that insist on a sign-in page cannot connect.
+`POST /api/v1/mcp` speaks the Model Context Protocol, one message for each request. It takes only keys made for an assistant, under Account. Those keys read books and notes there and open no other address. 300 messages in 15 minutes for each account. 
+
+Assistants that send people to a sign-in page use OAuth 2.1, as MCP of 2025-11-25 describes it. They find everything from the 401 answer. Nothing needs to be set up.
+
+- The page is `/oauth/authorize`. It names the website the person will be sent to, which cannot be faked, before the name the assistant gives itself, which can.
+- An assistant proves who it is with a document at its own https address, or registers itself. There are no client secrets. PKCE is required.
+- Codes work once, for two minutes. Passes last an hour and are renewed. Using an old renewal again after two minutes ends the connection, because someone has a copy.
+- A new password, turning on two-step sign-in, or locking the account ends every connection.
 
 ## Passkeys
 

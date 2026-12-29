@@ -83,6 +83,7 @@ browser ──https──> Cloudflare ──https──> Caddy ──> web ─�
 - **Queries that skip `db.as(account, …)`.** Accounts, sessions, links and the queue are used across accounts on purpose.
 - **Two-step sign-in, passkeys and resets together.** Look for an order of steps that gets around one of them. We found and closed several.
 - **The database user.** Row level security catches a forgotten condition in a query. It does not stop code that already runs as the application, which can name any account.
+- **The page that lets an assistant in,** `/oauth/authorize`, and what stands behind it. Can someone get a code sent elsewhere, skip the question, or keep access after it was ended?
 - **Limits under load:** speech held before it is made, plans that change in the middle of a month, many requests at once.
 - **Signed links and caches,** including Cloudflare's and the service worker's.
 
@@ -122,7 +123,8 @@ By chapter of OWASP ASVS 5.0. This is our own view, not a certification, and nob
 | Authentication | Good. Two-step sign-in is optional, except for admins. Passwords are not compared with leaked lists |
 | Sessions | Strong. Hashed, listed, revocable, ended by a new password. Each one records whether it began with a second step |
 | Authorization | Strong. Enforced again by the database, and tested at every address |
-| Self-contained tokens, OAuth | Not used |
+| Self-contained tokens | Not used |
+| OAuth | Good, and new. Public clients only, exact return addresses, PKCE, renewal that notices copies. In `connections.ts` |
 | Cryptography | Good. Standard library only. `AUDRE_SECRET` has no version, so changing it means entering some things again |
 | Communication | Good. The oldest TLS version accepted is decided by the proxy or CDN in front |
 | Configuration | Good. Read-only containers without privileges. Settings are in one file on the server |

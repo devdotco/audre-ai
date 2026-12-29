@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
@@ -114,4 +117,20 @@ test('the admin page: two-step first, then invite, change, lock and look back', 
     const check = async (name: string) => { const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze(); expect(violations.map(v => `${name}: ${v.id} ${v.nodes.map(x => x.target.join(' ')).slice(0, 3)}`)).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits`).toBe(true); await page.screenshot({ path: `test-results/hosted-${name}-${scheme}.png`, fullPage: true }) }
     await check('admin'); await page.getByRole('button', { name: 'Change guest@example.com' }).click(); await check('admin-change'); await page.keyboard.press('Escape')
   }
+})
+
+test('an assistant asks for access, and gets it only after a yes', async ({ page }) => {
+  const got: string[] = [], server = createServer((q, r) => { got.push(q.url!); r.end('Connected.') }).listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r)); const back = `http://127.0.0.1:${(server.address() as AddressInfo).port}/callback`
+  try {
+    await join_(page, 18, 'asked@example.com'); const { client_id } = await (await page.context().request.post('/oauth/register', { data: { client_name: 'Desk helper', redirect_uris: ['http://127.0.0.1/callback'] } })).json()
+    const verifier = randomBytes(32).toString('base64url'), go = `/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id, redirect_uri: back, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state: 's1' })}`
+    // Signed out, a person signs in first and lands on the question.
+    await page.goto('/#/settings'); await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await page.getByRole('heading', { name: 'Open your library' }).waitFor(); const opened = await page.goto(go); expect(opened!.headers()['cross-origin-opener-policy']).toBe('unsafe-none'); await page.getByLabel('Email').fill('asked@example.com'); await page.getByLabel('Password').fill(PASSWORD); await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Let a program on this computer read your library?' })).toBeVisible(); await expect(page.getByText('Desk helper')).toBeVisible(); await expect(page.getByText('Signed in as asked@example.com')).toBeVisible()
+    for (const [scheme, width] of [['light', 1200], ['dark', 390]] as const) { await page.emulateMedia({ colorScheme: scheme }); await page.setViewportSize({ width, height: 800 }); const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze(); expect(violations.map(v => v.id)).toEqual([]); if (process.env.AUDRE_SHOTS) await page.screenshot({ path: `${process.env.AUDRE_SHOTS}/allow-${scheme}.png` }) }
+    await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForURL(/error=access_denied/); await page.goto(go); await page.getByRole('button', { name: 'Allow' }).click(); await page.waitForURL(/code=/); const code = new URL(page.url()).searchParams.get('code')!
+    const { access_token } = await (await page.context().request.post('/oauth/token', { form: { grant_type: 'authorization_code', code, client_id, redirect_uri: back, code_verifier: verifier } })).json(), call = () => page.context().request.post('/api/v1/mcp', { headers: { authorization: `Bearer ${access_token}`, cookie: '' }, data: { jsonrpc: '2.0', id: 1, method: 'tools/list' } }); expect((await call()).status()).toBe(200)
+    await page.goto('/#/settings'); await page.getByRole('button', { name: /^Sign out Desk helper \(this computer\)/ }).click(); await expect(page.getByText('Signed out there.')).toBeVisible(); expect((await call()).status()).toBe(401)
+    await page.goto(go.replace('127.0.0.1', 'evil.example')); await expect(page.getByRole('alert')).toBeVisible(); await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0); expect(got.some(u => u.includes('code='))).toBe(true)
+  } finally { server.closeAllConnections(); server.close() }
 })

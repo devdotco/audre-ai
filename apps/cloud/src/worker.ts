@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { canReread, listSentences, NORMALIZER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl } from '@audre/ingest'
+import { sweepConnections } from './connections.ts'
 import { Library, restoreBackup, writeBackup } from '@audre/library'
 import { buildAudiobook, combine, pauseAfter, SAMPLE, spokenText, textDocument, tidy, trim, type Take } from '@audre/narration'
 import { cacheKey, decodeWav, encodeWav, SpeechError, type SpeechProvider } from '@audre/tts-contract'
@@ -36,7 +37,7 @@ export class Worker {
   constructor(options: WorkerOptions) { this.#o = options }
 
   /** Each lane takes its own kinds, so a long audiobook never holds up a listener or an import. */
-  start(): void { for (const kinds of [['speech'], ['say'], ['import'], ['backup', 'restore'], ['export'], ['scan'], ['notify']] as Kind[][]) this.#lane(kinds); for (const kinds of [['speech'], ['speech'], ['say'], ['export'], ['export']] as Kind[][]) if (this.#o.services) this.#lane(kinds, undefined, true); this.#lane(['import'], undefined, true); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep(); await this.#o.figures?.count() }) }
+  start(): void { for (const kinds of [['speech'], ['say'], ['import'], ['backup', 'restore'], ['export'], ['scan'], ['notify']] as Kind[][]) this.#lane(kinds); for (const kinds of [['speech'], ['speech'], ['say'], ['export'], ['export']] as Kind[][]) if (this.#o.services) this.#lane(kinds, undefined, true); this.#lane(['import'], undefined, true); this.#lane([], async () => { await this.#o.store.sweep(); await this.#o.ledger.sweep(); await this.#o.jobs.sweep(); await sweepConnections(this.#o.store.db); await this.#o.figures?.count() }) }
   #lane(kinds: Kind[], chore?: () => Promise<void>, outside = false): void {
     const run = async () => {
       while (!this.#closed) {

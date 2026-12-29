@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { Invited, type Session, SignIn } from './account.tsx'
 import { AdminView } from './admin.tsx'
 import { api, message, type Settings, type Status } from './api.ts'
+import { Connect } from './connect.tsx'
 import { Feeds } from './feeds.tsx'
 import { LibraryView } from './library.tsx'
 import { belongsTo, sendPlaces, startOffline } from './offline.ts'
@@ -48,4 +49,4 @@ function App() {
   const shared = { status, settings, refresh }
   return <>{!online && status.hosted && <p className="offline" role="status">You are offline. Books saved on this device still play.</p>}{at.page === 'book' && at.id ? <Reader key={at.id} id={at.id} start={at.then === 'play'} to={/^\d+$/.test(at.then) ? Number(at.then) : undefined} {...shared} /> : at.page === 'settings' ? <SettingsView {...shared} /> : at.page === 'admin' && status.hosted?.admin ? <AdminView /> : at.page === 'feeds' ? <Feeds {...shared} /> : <LibraryView {...shared} given={sharedIn} onGiven={() => setSharedIn(undefined)} />}</>
 }
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode>{location.pathname === '/oauth/authorize' ? <Connect /> : <App />}</StrictMode>)
