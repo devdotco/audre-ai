@@ -53,8 +53,8 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Scanned pages | Made-up scans word for word, one page each of four real books from the Internet Archive, and one 29-page book in 62 s on an M4. **No error rate has been measured** |
 | API description | A test fails if an address is missing from it, or listed but not served |
 | Client library | Tested against the real server |
-| Speech for any text | Six formats in tests, on both servers. Hosted: sent as it is made, counted, given back after a fault, stopped when the listener leaves, and nothing kept. **No program made for OpenAI has been tried with it** |
-| Messages to a person's own server | Signature checked, repeated after a refusal with the same number, closed to other accounts and to private addresses. Delivery itself was tested only to a server on the same computer |
+| Speech for any text | Six formats in tests, on both servers. Hosted: sent as it is made, counted, given back after a fault, stopped when the listener leaves, and nothing kept. On 2026-12-29 OpenAI's own Node.js library got an MP3 from app.audre.ai: the first sound after 1.8 s, and 15 s of speech in 12 s |
+| Messages to a person's own server | Signature checked, repeated after a refusal with the same number, closed to other accounts and to private addresses. From app.audre.ai, a message reached a public address and a private one was refused |
 | Search in every book | Both servers and a browser. Hosted stops after 8 seconds and says there may be more |
 | MCP server | Unit tests, a test as a separate program, and one session with Claude Code in read-only mode |
 | Keys in the system keychain | Passed in the packaged Mac app: encrypted on disk, and still working after a restart |
@@ -66,7 +66,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Real hosted Kokoro | Passed on this Mac: join, import, listen, export and delete in a browser, with separate web, worker and PostgreSQL processes |
 | Listening offline | Real voice in Chromium with the network off: opens, plays, sends the place back, and is removed at sign-out. **Not tried on a real phone** |
 | Installing on a home screen, and the Share menu | The manifest, icons and the address it opens are tested. **Not installed on a real phone** |
-| Scanned pages | Made-up scans, with the monthly limit and other accounts refused |
+| Scanned pages | Made-up scans, with the monthly limit and other accounts refused. Two pages took 4.7 s on the live server |
 | Printed PDF pages | Drawn in a browser and checked for ink, not compared by eye with many real files |
 | Up next, notes and text as files | Real browser |
 | Accounts kept apart | Passed: every address tried from another account, and queries without a filter |
