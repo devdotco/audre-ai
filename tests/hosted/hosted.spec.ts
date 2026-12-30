@@ -57,7 +57,11 @@ test('sign up by email, buy a plan, fail a payment, cancel, and forget the passw
   await expect(page.getByRole('link', { name: 'terms of service' })).toHaveAttribute('href', 'https://example.com/terms'); await page.getByLabel(/I accept/).check(); await page.getByRole('button', { name: 'Create account' }).click(); await page.getByRole('heading', { name: 'What would you like to hear?' }).waitFor()
   // Without a plan there is no room for books, and the reader says what to do.
   await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByLabel('Paste text').fill('The lamp was lit.'); await page.getByRole('button', { name: 'Add text' }).click(); await expect(page.getByText('Choose a plan under Settings first')).toBeVisible(); await page.keyboard.press('Escape')
-  await page.goto('/#/settings'); await expect(page.getByText('$7.99 a month')).toBeVisible(); await page.screenshot({ path: 'test-results/hosted-plans.png', fullPage: true })
+  await page.goto('/#/settings'); await expect(page.getByText('$7.99 a month')).toBeVisible(); await expect(page.getByText('It may show the name Our Company')).toBeVisible(); await page.screenshot({ path: 'test-results/hosted-plans.png', fullPage: true })
+  // Back from Stripe without a payment: nothing is claimed, and nobody is told to pay twice.
+  await page.goto('/?checkout=done#/settings'); await expect(page.getByText('Checking your payment')).toBeVisible(); await expect(page.getByText('please do not pay again')).toBeVisible({ timeout: 30_000 }); expect(page.url()).not.toContain('checkout=')
+  // Stripe's page, then the browser's own Back button: the buttons work again.
+  await page.getByRole('button', { name: 'Choose Audre Cloud' }).click(); await expect(page.getByText(/charged every month/)).toBeVisible(); await page.goBack(); await expect(page.getByRole('button', { name: 'Choose Audre Cloud' })).toBeEnabled()
   await page.getByRole('button', { name: 'Choose Audre Cloud' }).click(); await expect(page.getByText(/charged every month/)).toBeVisible(); expect(page.url()).toContain('127.0.0.1'); await page.getByRole('button', { name: 'pay' }).click()
   await expect(page.getByText(/Audre Cloud, \$7\.99 a month\. Renews on/)).toBeVisible({ timeout: 10_000 }); await expect(page.getByText(/of 50 h/)).toBeVisible(); expect(page.url()).not.toContain('checkout='); expect(await letter('pat@example.com', 'Your Audre Cloud plan has started')).toContain('until you cancel')
   await page.goto('/#/'); await addText(page, 'Lamp', 'The lamp was lit.'); await page.goto('/#/settings')

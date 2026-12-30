@@ -18,7 +18,8 @@ export const GRACE_DAYS = 7
 export const EVENTS = ['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'customer.subscription.paused', 'customer.subscription.resumed'] as const
 /** Reread this much on every check, in case Stripe listed an event late. */
 const OVERLAP = 3600, DAY = 86400
-export interface Entitlement { plan: string | null; hours: number; storageGigabytes: number; status: string; endsAt: string | null; renews: boolean }
+/** `name` and `cents` are what this person pays, also when the plan is no longer sold or costs others something else. `seller` is whose name Stripe's pages show. */
+export interface Entitlement { plan: string | null; name: string | null; cents: number | null; hours: number; storageGigabytes: number; status: string; endsAt: string | null; renews: boolean; seller: string | null }
 
 export class Billing {
   private db: DatabaseSync; private stripe: Stripe; private config: Config; private now: () => number
@@ -33,17 +34,19 @@ export class Billing {
       CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL, kind TEXT NOT NULL, created INTEGER NOT NULL);`)
+    if (!this.db.prepare("SELECT 1 FROM pragma_table_info('subscriptions') WHERE name = 'cents'").get()) this.db.exec('ALTER TABLE subscriptions ADD COLUMN cents INTEGER')
   }
   close(): void { this.db.close() }
 
   entitlement(account: string): Entitlement {
-    const rows = this.db.prepare('SELECT * FROM subscriptions WHERE account = ? ORDER BY created DESC').all(account) as { plan: string | null; status: string; period_end: number; renews: number; past_due_since: number | null }[]
+    const rows = this.db.prepare('SELECT * FROM subscriptions WHERE account = ? ORDER BY created DESC').all(account) as { plan: string | null; status: string; period_end: number; renews: number; past_due_since: number | null; cents: number | null }[]
     const good = rows.filter(r => r.status === 'active' || r.status === 'trialing' || (r.status === 'past_due' && this.now() < (r.past_due_since ?? 0) + GRACE_DAYS * DAY))
     // With two subscriptions, the larger plan counts.
     const best = good.map(row => ({ row, plan: PLANS.find(p => p.id === row.plan) })).filter(x => x.plan).sort((a, b) => b.plan!.hours - a.plan!.hours)[0]
-    if (!best) return { plan: null, hours: 0, storageGigabytes: 0, status: rows[0]?.status ?? 'none', endsAt: null, renews: false }
+    const seller = this.config.seller ?? null
+    if (!best) return { plan: null, name: null, cents: null, hours: 0, storageGigabytes: 0, status: rows[0]?.status ?? 'none', endsAt: null, renews: false, seller }
     const { row, plan } = best
-    return { plan: plan!.id, hours: plan!.hours, storageGigabytes: plan!.storageGigabytes, status: row.status, endsAt: new Date(row.period_end * 1000).toISOString(), renews: !!row.renews }
+    return { plan: plan!.id, name: plan!.name, cents: row.cents ?? plan!.cents, hours: plan!.hours, storageGigabytes: plan!.storageGigabytes, status: row.status, endsAt: new Date(row.period_end * 1000).toISOString(), renews: !!row.renews, seller }
   }
 
   /** For the admin page. Totals only. */
@@ -94,6 +97,12 @@ export class Billing {
       return false
     })
   }
+  /** A page for paying works for a day after it was opened. When checkout is closed, those pages close too. */
+  async closeCheckouts(): Promise<number> {
+    let n = 0
+    for await (const s of this.stripe.checkout.sessions.list({ status: 'open', limit: 100 })) if (s.metadata?.app === TAG.app) { await this.stripe.checkout.sessions.expire(s.id); n++ }
+    return n
+  }
   checkout(account: string, email: string, planId: string): Promise<string> { return this.inTurn(account, () => this.openCheckout(account, email, planId)) }
   private async openCheckout(account: string, email: string, planId: string): Promise<string> {
     if (!this.config.open) throw new BillingError(503, 'Audre Cloud is not on sale yet.')
@@ -108,7 +117,7 @@ export class Billing {
     if (!price || price.metadata.app !== TAG.app || price.unit_amount !== plan.cents) throw new BillingError(503, 'This plan is not set up in Stripe.')
     const metadata = { ...TAG, account }
     const session = await this.stripe.checkout.sessions.create({ mode: 'subscription', customer, client_reference_id: account, line_items: [{ price: price.id, quantity: 1 }], metadata, subscription_data: { metadata, description: `${plan.name}, from Nead, LLC` },
-      branding_settings: { display_name: 'Audre.ai' }, custom_text: { submit: { message: `$${(plan.cents / 100).toFixed(2)} is charged every month, plus any tax, until you cancel. Cancel any time in Audre under Settings.` } },
+      branding_settings: { display_name: 'Audre.ai', button_color: '#0d6670', ...(this.config.returnUrl.startsWith('https:') ? { icon: { type: 'url' as const, url: new URL('/icon-512.png', this.config.returnUrl).href } } : {}) }, custom_text: { submit: { message: `$${(plan.cents / 100).toFixed(2)} is charged every month, plus any tax, until you cancel. Cancel any time in Audre under Settings.` } },
       ...(this.config.tax ? { automatic_tax: { enabled: true }, billing_address_collection: 'required' as const, customer_update: { address: 'auto' as const, name: 'auto' as const } } : {}), success_url: this.returned(), cancel_url: this.config.returnUrl })
     if (!session.url) throw new Error('Stripe returned no checkout address.')
     return session.url
@@ -125,8 +134,13 @@ export class Billing {
   private returned(): string { const u = new URL(this.config.returnUrl); u.searchParams.set('checkout', 'done'); return u.href }
   private async customer(account: string, email: string): Promise<string> {
     const row = this.db.prepare('SELECT customer FROM customers WHERE account = ?').get(account) as { customer: string } | undefined
-    if (row) return row.customer
-    const { id } = await this.stripe.customers.create({ email, metadata: { ...TAG, account } }, { idempotencyKey: `audre-customer-${createHash('sha256').update(account).digest('hex')}` })
+    if (row) {
+      // They may have changed their address since, and the page for paying does not let them correct it.
+      try { await this.stripe.customers.update(row.customer, { email }); return row.customer }
+      catch (e) { if ((e as { code?: string }).code !== 'resource_missing') throw e } // Someone removed them in Stripe, so they need a new entry.
+    }
+    const { id } = await this.stripe.customers.create({ email, metadata: { ...TAG, account } }, { idempotencyKey: `audre-customer-${createHash('sha256').update(`${account} ${email} ${row?.customer ?? ''}`).digest('hex')}` })
+    if (row) this.db.prepare('UPDATE customers SET customer = ? WHERE account = ?').run(id, account)
     this.link(account, id); return id
   }
   private link(account: string, customer: string): void { this.db.prepare('INSERT INTO customers (account, customer) VALUES (?, ?) ON CONFLICT DO NOTHING').run(account, customer) }
@@ -170,10 +184,10 @@ export class Billing {
     if (s.metadata.app !== TAG.app || !account || !item) return false
     this.link(account, typeof s.customer === 'string' ? s.customer : s.customer.id)
     const before = this.db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(s.id) as { status: string; renews: number; past_due_since: number | null } | undefined
-    const next = { id: s.id, account, plan: planFor(item.price.lookup_key)?.id ?? null, status: s.status, period_end: item.current_period_end, renews: s.cancel_at_period_end || s.cancel_at ? 0 : 1, past_due_since: s.status === 'past_due' ? before?.past_due_since ?? this.now() : null, created: s.created }
+    const next = { id: s.id, account, plan: planFor(item.price.lookup_key)?.id ?? null, status: s.status, period_end: item.current_period_end, renews: s.cancel_at_period_end || s.cancel_at ? 0 : 1, past_due_since: s.status === 'past_due' ? before?.past_due_since ?? this.now() : null, created: s.created, cents: item.price.unit_amount ?? null }
     if (before && JSON.stringify({ ...before }) === JSON.stringify(next)) return false
-    this.db.prepare(`INSERT INTO subscriptions (id, account, plan, status, period_end, renews, past_due_since, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (id) DO UPDATE SET plan = excluded.plan, status = excluded.status, period_end = excluded.period_end, renews = excluded.renews, past_due_since = excluded.past_due_since`).run(...Object.values(next))
+    this.db.prepare(`INSERT INTO subscriptions (id, account, plan, status, period_end, renews, past_due_since, created, cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET plan = excluded.plan, status = excluded.status, period_end = excluded.period_end, renews = excluded.renews, past_due_since = excluded.past_due_since, cents = excluded.cents`).run(...Object.values(next))
     const good = (x?: string) => x === 'active' || x === 'trialing', had = good(before?.status) || before?.status === 'past_due'
     const kind = good(s.status) && !had ? 'started' : s.status === 'past_due' && before?.status !== 'past_due' ? 'failed' : had && !good(s.status) && s.status !== 'past_due' ? 'ended' : good(s.status) && before?.renews && !next.renews ? 'canceled' : undefined
     if (kind === 'started' && (this.db.prepare("SELECT count(*) AS n FROM subscriptions WHERE account = ? AND status IN ('active','trialing','past_due')").get(account) as { n: number }).n > 1) console.error('[billing] One account has two plans at once. Cancel one in Stripe and refund it.')
