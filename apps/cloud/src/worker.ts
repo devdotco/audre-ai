@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
-import { canReread, listSentences, NORMALIZER_VERSION, READER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { canReread, listSentences, NORMALIZER_VERSION, readAs, READER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl, openBackup } from '@audre/ingest'
 import { sweepConnections } from './connections.ts'
 import { sweepSafety } from './safety.ts'
@@ -114,8 +114,8 @@ export class Worker {
       case 'notify': await this.#o.hooks?.deliver(job); return { result: null }
       case 'import': {
         if (job.input.reread) {
-          const id: string = job.input.reread, { sourceName } = await store.get(account, id), file = await store.objects.get(`${store.folder(account, id)}original`); if (!file) throw new CloudError(404, 'not_found', 'The original file was not found.')
-          const raw = await this.#read({ data: new Uint8Array(file), name: sourceName }); return { result: { id, existing: true, updated: await store.reread(account, id, raw, await most()), warnings: raw.warnings ?? [] } }
+          const id: string = job.input.reread, book = await store.get(account, id), file = await store.objects.get(`${store.folder(account, id)}original`); if (!file) throw new CloudError(404, 'not_found', 'The original file was not found.')
+          const raw = await this.#read({ data: new Uint8Array(file), ...readAs(book) }); return { result: { id, existing: true, updated: await store.reread(account, id, raw, await most()), warnings: raw.warnings ?? [] } }
         }
         const { name, url, title, format } = job.input as { name: string; url?: string; title?: string; format?: 'text' }, incoming = `a/${account}/in/${job.id}`
         const page = url ? await importUrl(url, { maxBytes: 100e6, timeoutMs: 60_000 }, input => this.#read(input)) : undefined, file = page?.file ?? await store.objects.get(incoming)
@@ -123,7 +123,7 @@ export class Worker {
         const raw = page?.document ?? await this.#read({ data: new Uint8Array(file), name: title ?? name, ...(format ? { format } : {}) }); await jobs.claimed(job)
         const added = await store.add(account, title ? { ...raw, title } : raw, { name: page?.name ?? name, file: new Uint8Array(file), url: page?.url }, await most(), undefined, signal)
         // A file that is already here may be read better now than when it came.
-        const updated = added.existing && !url && !format && canReread(added.summary) && extname(added.summary.sourceName) === extname(name) && await store.reread(account, added.summary.id, raw, await most())
+        const updated = added.existing && !url && !format && !added.summary.sourceUrl && canReread(added.summary) && extname(added.summary.sourceName) === extname(name) && await store.reread(account, added.summary.id, raw, await most())
         await store.objects.removeAll(incoming); return { result: { id: added.summary.id, existing: added.existing, updated, warnings: raw.warnings ?? [], ...(raw.unread ? { unread: raw.unread } : {}) } }
       }
       case 'scan': {

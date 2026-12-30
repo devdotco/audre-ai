@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { referenceBlocks } from './references.ts'
 import { splitSentences } from './segment.ts'
+import { rowRanges } from './tables.ts'
 import { FORMAT_VERSION, type AudreDocument, type Block, type RawDocument, type Section } from './types.ts'
 
 export const sha256 = (data: string | Uint8Array): string => createHash('sha256').update(data).digest('hex')
@@ -16,7 +17,7 @@ export function buildDocument(raw: RawDocument): AudreDocument {
     for (const rawBlock of section.blocks) {
       if (!rawBlock.text.trim() && rawBlock.kind !== 'image') continue
       // Images are shown, and their alt text is not read as if it were prose.
-      const ranges = rawBlock.kind === 'image' ? [] : splitSentences(rawBlock.text, language)
+      const ranges = rawBlock.kind === 'image' ? [] : rawBlock.kind === 'table' ? rowRanges(rawBlock.text) : splitSentences(rawBlock.text, language)
       characterCount += rawBlock.kind === 'image' ? 0 : rawBlock.text.length
       blocks.push({ ...rawBlock, id: blockId++, sentences: ranges.map(range => ({ id: sentenceId++, ...range })) })
     }
@@ -30,13 +31,13 @@ export function buildDocument(raw: RawDocument): AudreDocument {
   }
 }
 
-export interface SentenceRef { id: number; section: Section; block: Block; text: string; endsBlock: boolean; /** In a list of references, such as at the end of a paper. */ reference: boolean }
+export interface SentenceRef { id: number; section: Section; block: Block; start: number; text: string; endsBlock: boolean; /** In a list of references, such as at the end of a paper. */ reference: boolean }
 
 /** Every sentence in reading order; index equals sentence id. */
 export function listSentences(doc: AudreDocument): SentenceRef[] {
   const references = referenceBlocks(doc)
   return doc.sections.flatMap(section => section.blocks.flatMap(block => block.sentences.map((s, i) => ({
-    id: s.id, section, block, text: block.text.slice(s.start, s.end), endsBlock: i === block.sentences.length - 1, reference: references.has(block.id),
+    id: s.id, section, block, start: s.start, text: block.text.slice(s.start, s.end), endsBlock: i === block.sentences.length - 1, reference: references.has(block.id),
   }))))
 }
 

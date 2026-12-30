@@ -45,5 +45,5 @@ export function isAnswer(v: unknown, gives: Kind): boolean {
   const web = (u: unknown) => text(u, 4000) && /^https?:/.test(u)
   if (gives === 'feed') return web(v['url']) && (v['next'] === null || web(v['next'])) && list(v['entries'], e => record(e) && ['title', 'author', 'summary'].every(k => text(e[k])) && (e['published'] === null || text(e['published'], 40)) && web(e['url']) && ['page', 'book', 'catalog', 'other'].includes(e['kind'] as string))
   return maybe(v['author'], text) && maybe(v['language'], text) && maybe(v['unread'], count) && maybe(v['warnings'], w => list(w, text)) && maybe(v['cover'], picture) && maybe(v['assets'], a => list(a, picture))
-    && list(v['sections'], s => record(s) && text(s['title']) && list(s['blocks'], b => record(b) && KINDS.has(b['kind']) && text(b['text']) && maybe(b['level'], count) && maybe(b['page'], count) && maybe(b['asset'], text)))
+    && list(v['sections'], s => record(s) && text(s['title']) && list(s['blocks'], b => record(b) && KINDS.has(b['kind']) && text(b['text']) && maybe(b['level'], count) && maybe(b['page'], count) && maybe(b['asset'], text) && maybe(b['header'], h => typeof h === 'boolean')))
 }

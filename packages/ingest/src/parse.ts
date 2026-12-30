@@ -11,6 +11,18 @@ import { htmlToBlocks, sectionize } from './html.ts'
 import { parsePdf } from './pdf.ts'
 import { readZip } from './zip.ts'
 
+/** The part of a page that is worth reading. Where a table is most of the page, the search returns its rows without the table around them, and nothing else. Then the tables are set aside, the text is found, and they are put back. */
+function findArticle(html: string) {
+  const search = (page: ReturnType<typeof parseHTML>['document']) => new Readability(page as unknown as Document).parse()
+  const { document } = parseHTML(html), found = search(document)
+  if (!found?.content || !/<t(?:body|head|r)\b/i.test(found.content.split(/<table\b/i)[0]!)) return found
+  const { document: again } = parseHTML(html), aside: string[] = []
+  // The boxes of links around an article are tables too.
+  for (const t of [...again.querySelectorAll('table')]) if (t.querySelector('th') && !t.querySelector('table') && !t.closest('nav, footer, aside, [role=navigation], .navbox, .infobox, .sidebar')) { const mark = again.createElement('p'); mark.textContent = `audre-table-${aside.push(t.outerHTML) - 1}-`; t.replaceWith(mark) }
+  const text = search(again), back = (c: string) => c.replace(/audre-table-(\d+)-/g, (_, n: string) => aside[+n] ?? '')
+  return text?.content?.includes('audre-table-') ? { ...text, content: back(text.content) } : { ...found, content: `<table>${found.content.replace(/<\/?(?:div|section|article)\b[^>]*>/gi, '')}</table>` }
+}
+
 export type Format = 'epub' | 'pdf' | 'docx' | 'markdown' | 'text' | 'html' | 'article'
 export interface ParseInput { data: Uint8Array; name: string; format?: Format; /** Also read pages that are pictures. Slow. */ scans?: boolean }
 
@@ -86,8 +98,7 @@ export async function parseDocument({ data, name, format, scans }: ParseInput, o
       return fromHtml(value, title, assets)
     }
     case 'article': {
-      const { document } = parseHTML(decodeText(data))
-      const article = new Readability(document as unknown as Document).parse()
+      const article = findArticle(decodeText(data))
       if (!article?.content || !article.textContent?.trim()) throw new ImportError('No article was found on that page.')
       const parsed = fromHtml(article.content, title), heading = article.title?.trim() || title
       return { ...parsed, title: heading, ...(article.byline?.trim() ? { author: article.byline.trim() } : {}), ...(article.lang ? { language: article.lang } : {}) }

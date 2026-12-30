@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { READER_VERSION } from '../../../packages/document-format/src/types.ts'
+import { canReread } from '../../../packages/document-format/src/source.ts'
 import { bookAddress, FREE_BOOKS, firstSentence, fromLibrary, type FreeBook } from './catalog.ts'
 import { api, ApiError, message, request, type AudreDocument, type DocumentSummary, type Imported, type Scan, type Settings, type Status } from './api.ts'
 import type { SharedIn } from './main.tsx'
@@ -42,7 +43,7 @@ function OlderBooks({ books, hosted, onDone }: { books: DocumentSummary[]; hoste
     setAt(undefined); onDone(`${better ? `${better} ${better === 1 ? 'book was' : 'books were'} improved. Your places and notes were kept.` : 'Nothing needed to change.'}${device ? ` Save ${device === 1 ? 'one' : device} of them on this device again to listen offline.` : ''}${failed ? ` ${failed} could not be read again and stayed as they were.` : ''}`)
   }
   return <section className="notice" aria-label="Better reading">{at !== undefined ? <><div role="status"><h2>Reading your books again</h2><p>{Math.min(at + 1, n)} of {n}</p></div><button onClick={() => { stop.current = true }}>Stop</button></>
-    : <><div><h2>Audre reads files better now</h2><p>It finds footnotes, formulas and chart labels, and passes over them. {one ? 'One book' : `${n} books`} in your library came before that. {one ? 'It' : 'They'} can be read again from the {one ? 'file' : 'files'} you added. Your places and notes stay. {hosted && 'Only sentences that change count toward your hours again.'}</p></div>
+    : <><div><h2>Audre reads files better now</h2><p>It passes over footnotes, formulas and chart labels, and keeps tables in order. {one ? 'One book' : `${n} books`} in your library came before that. {one ? 'It' : 'They'} can be read again from the {one ? 'file' : 'files'} you added. Your places and notes stay. {hosted && 'Only sentences that change count toward your hours again.'}</p></div>
       <div className="row"><button className="primary" onClick={() => void all()}>{one ? 'Read it again' : 'Read them again'}</button><button onClick={() => { localStorage.setItem(KEY, String(READER_VERSION)); setHidden(true) }}>Not now</button></div></>}</section>
 }
 
@@ -154,7 +155,7 @@ function EditDialog({ hosted, folders, book, queued, onQueue, onClose, onSaved }
     })()) }}>
       <label>Title<input name="title" defaultValue={book.title} required /></label><label>Author<input name="author" defaultValue={book.author} /></label><label>Folder<input name="folder" list="folders" defaultValue={book.folder ?? ''} maxLength={100} placeholder="None" autoComplete="off" /></label><datalist id="folders">{folders.map(f => <option key={f} value={f} />)}</datalist><label>Tags, separated by commas<input name="tags" defaultValue={book.tags.join(', ')} /></label><label>Cover picture<input name="cover" type="file" accept="image/jpeg,image/png,image/webp" /></label>
       {error && <p className="error" role="alert">{error}</p>}<button className="primary">Save</button></form>
-    <div className="danger"><button onClick={onQueue}>{queued ? 'Take off Up next' : 'Add to Up next'}</button><a href={`/api/v1/documents/${book.id}/original`} download>Download the original file</a>{!book.sourceUrl && book.sourceName !== 'pasted.txt' && <button disabled={again === 'Reading the file…'} onClick={reread}>Read the file again</button>}{again && <p role="status" className="muted">{again}</p>}{!hosted && <button onClick={() => void run(api.delete(`/documents/${book.id}/audio`))}>Delete its audio only</button>}
+    <div className="danger"><button onClick={onQueue}>{queued ? 'Take off Up next' : 'Add to Up next'}</button><a href={`/api/v1/documents/${book.id}/original`} download>Download the original file</a>{canReread(book) && <button disabled={again === 'Reading the file…'} onClick={reread}>Read the file again</button>}{again && <p role="status" className="muted">{again}</p>}{!hosted && <button onClick={() => void run(api.delete(`/documents/${book.id}/audio`))}>Delete its audio only</button>}
       {confirm ? <button className="destructive" onClick={() => void run(api.delete(`/documents/${book.id}`).then(() => unkeep(book.id)))}>Delete the book, notes and audio for good</button> : <button className="destructive" onClick={() => setConfirm(true)}>Delete book…</button>}</div>
   </Dialog>
 }

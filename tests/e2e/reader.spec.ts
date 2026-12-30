@@ -49,6 +49,17 @@ test('tables are skipped, chapters turn by themselves, and the end is the end', 
   await expect(page.locator('.current')).toContainText('Good-bye, feet!', { timeout: 30_000 })
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15_000 }); await expect(page.getByRole('alert')).toHaveCount(0)
 })
+test('a table is shown as one, a row at a time, and read aloud when asked for', async ({ page, request }) => {
+  const text = '# Harbors\n\nThe list follows.\n\n| Harbor | Boats | Cost |\n|---|---|---|\n| Wick | | $5 |\n| Oban | 12 | $7 |\n\nGood night.'
+  const { document } = await (await request.post('/api/v1/documents?name=harbors.md', { data: Buffer.from(text) })).json() as { document: { id: string } }
+  try {
+    await page.goto(`/#/book/${document.id}`); const table = page.getByRole('table'); await expect(table.getByRole('columnheader')).toHaveText(['Harbor', 'Boats', 'Cost']); await expect(page.getByText('Table, not read aloud')).toBeVisible()
+    await expect(table.getByRole('row').nth(1).getByRole('cell')).toHaveText(['Wick', '', '$5']); await page.screenshot({ path: '.data/look-table.png' })
+    expect((await new AxeBuilder({ page }).include('.table').analyze()).violations).toEqual([])
+    await request.patch('/api/v1/settings', { data: { readTables: true } }); await page.reload(); await expect(page.getByText('Table, not read aloud')).toHaveCount(0)
+    const asked = page.waitForResponse(r => /sentences\/4\/audio/.test(r.url())); await table.getByRole('cell', { name: 'Oban' }).click(); expect((await asked).status()).toBe(200); await expect(table.getByRole('row').nth(2)).toHaveAttribute('aria-current', 'true')
+  } finally { await request.patch('/api/v1/settings', { data: { readTables: false } }); await request.delete(`/api/v1/documents/${document.id}`) }
+})
 test('a list of references is passed over in both directions, and can be turned on', async ({ page, request }) => {
   const text = '# Findings\n\nLamps are warm.\n\n# References\n\n' + Array.from({ length: 40 }, (_, i) => `[${i + 1}] A. Lamp. On light, part ${i + 1}. 1999.`).join('\n\n') + '\n\n# Afterword\n\nGood night.'
   const { document } = await (await request.post('/api/v1/documents?name=paper.md', { data: Buffer.from(text) })).json() as { document: { id: string } }, asked: number[] = []

@@ -5,9 +5,6 @@ import type { AudreDocument } from './types.ts'
 /** Whether a new reading of the same file should take the place of the old one. Pages read as pictures are kept: a plain reading would lose them. */
 export const improves = (old: AudreDocument, next: AudreDocument): boolean => old.revision !== next.revision && next.sentenceCount > 0 && !old.warnings.some(w => /^Read \d+ scanned page/.test(w))
 
-/** A web page may have changed since, and pasted text has no file to read. */
-export const canReread = (b: { sourceName: string; sourceUrl: string | null }): boolean => !b.sourceUrl && b.sourceName !== 'pasted.txt'
-
 /** Where each sentence of the old reading is in the new one: the same words nearest to the same place, or else the same way through the text. */
 export function movesTo(old: AudreDocument, next: AudreDocument): (sentence: number) => number {
   const from = listSentences(old), to = listSentences(next), same = new Map<string, number[]>(), starts: number[] = []; let total = 0

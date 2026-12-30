@@ -2,7 +2,7 @@
 import { parse, type DefaultTreeAdapterTypes as T } from 'parse5'
 import { power, type BlockKind, type RawBlock, type RawSection } from '@audre/document-format'
 
-const BLOCKS = new Set('address article aside blockquote body center dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html li main nav ol p pre section summary table ul'.split(' '))
+const BLOCKS = new Set('address article aside blockquote body center dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html li main nav ol p pre section summary table tr td th caption ul'.split(' '))
 const SKIP = new Set('head script style noscript template iframe object embed svg button input select textarea audio video canvas'.split(' '))
 
 /** How EPUBs and web pages mark footnotes and endnotes, one or a list of them. */
@@ -55,12 +55,9 @@ export function htmlToBlocks(html: string, asset: (src: string) => string | unde
     if (tag === 'blockquote') return inside({ kind: 'quote' }, node)
     if (tag === 'pre') return inside({ kind: 'code' }, node)
     if (tag === 'table') {
-      flush()
-      const rows = find(node, 'tr').map(row => row.childNodes.filter((c): c is T.Element => 'tagName' in c && /^t[dh]$/.test(c.tagName)).map(c => textOf(c)).filter(Boolean))
-      // Layout tables with a single column are ordinary text.
-      if (rows.every(r => r.length <= 1)) return inside(context, node)
-      const text = rows.filter(r => r.length).map(r => r.join(' | ')).join('\n')
-      if (text) blocks.push({ kind: 'table', text })
+      const table = readTable(node); if (!table) return inside(context, node)
+      flush(); for (const c of find(node, 'caption')) inside({ kind: 'paragraph' }, c)
+      if (table.text) blocks.push({ kind: 'table', ...table })
       return
     }
     // Footnote markers become "[3]" so the citation setting can skip them.
@@ -80,6 +77,26 @@ export function htmlToBlocks(html: string, asset: (src: string) => string | unde
 function find(node: Node, tag: string): T.Element[] {
   return children(node).flatMap(c => [...('tagName' in c && c.tagName === tag ? [c] : []), ...find(c, tag)])
 }
+/** A row for each line, with every cell under its own column. Undefined when the table only arranges ordinary text: one column, pictures, a table inside, or the lines of a play. */
+function readTable(table: T.Element): { text: string; header?: boolean } | undefined {
+  const own = find(table, 'tr'), isCell = (c: Node): c is T.Element => 'tagName' in c && /^t[dh]$/.test(c.tagName), heads = find(table, 'th').length > 0
+  if (/^(?:presentation|none)$/.test(attr(table, 'role') ?? '') || /drama/.test(attr(table, 'epub:type') ?? '') || find(table, 'table').length || (!heads && find(table, 'img').length)) return
+  const busy: number[] = [], rows: { line: string[]; names: boolean }[] = []
+  for (const row of own) {
+    const line: string[] = [], here = row.childNodes.filter(isCell); let at = 0
+    // A cell can be as wide or as tall as several. Its words are given once, and the other places stay empty.
+    const place = () => { while ((busy[at] ?? 0) > 0) { busy[at]!--; line[at++] = '' } }
+    for (const c of here) { place(); const wide = span(c, 'colspan'), tall = span(c, 'rowspan'); for (let i = 0; i < wide && at < MOST_COLUMNS; i++) { line[at] = i ? '' : textOf(c).replaceAll('|', '¦'); busy[at++] = tall - 1 } }
+    place(); rows.push({ line, names: here.length > 0 && (row.parentNode?.nodeName === 'thead' || here.every(c => c.tagName === 'th' || !textOf(c))) })
+  }
+  const full = rows.filter(r => r.line.some(Boolean)); if (full.every(r => r.line.filter(Boolean).length <= 1)) return
+  // Prose set in columns, such as a dialogue without a mark that says so.
+  const longest = full.map(r => r.line.reduce((a, b) => b.length > a.length ? b : a, ''))
+  if (!heads && longest.reduce((n, l) => n + l.length, 0) / full.length > 80 && longest.filter(l => /[.!?…]["”’')\]]*$/.test(l)).length > full.length * 0.7) return
+  return { text: full.map(r => r.line.slice(0, r.line.findLastIndex(Boolean) + 1).join(' | ')).join('\n'), ...(full[0]!.names && !full[1]?.names && full[0]!.line.filter(Boolean).length > 1 ? { header: true } : {}) }
+}
+const MOST_COLUMNS = 200, span = (cell: T.Element, name: string) => Math.min(MOST_COLUMNS, Math.max(1, Number.parseInt(attr(cell, name) ?? '1', 10) || 1))
+
 /** A formula in one line. Books also carry it in the notation of TeX, which no one wants to read. */
 function mathText(node: Node): string {
   if (node.nodeName === '#text') return (node as T.TextNode).value.trim()
@@ -90,7 +107,7 @@ function mathText(node: Node): string {
   if (node.nodeName === 'mo') return /^[=<>≤≥≈+−±×→∈-]$/.test(parts.join('')) ? ` ${parts.join('')} ` : parts.join('')
   return parts.join('').replace(/\s+/g, ' ')
 }
-const rawText = (node: Node): string => node.nodeName === '#text' ? (node as T.TextNode).value : node.nodeName === 'math' ? mathText(node) : 'tagName' in node && SKIP.has(node.tagName) ? '' : children(node).map(rawText).join('')
+const rawText = (node: Node): string => node.nodeName === '#text' ? (node as T.TextNode).value : node.nodeName === 'math' ? mathText(node) : 'tagName' in node && SKIP.has(node.tagName) ? '' : node.nodeName === 'br' ? ' ' : BLOCKS.has(node.nodeName) ? ` ${children(node).map(rawText).join('')} ` : children(node).map(rawText).join('')
 const textOf = (node: Node) => rawText(node).replace(/\s+/g, ' ').trim()
 const findTitle = (head: Node) => { const t = find(head, 'title')[0]; return t ? textOf(t) || undefined : undefined }
 

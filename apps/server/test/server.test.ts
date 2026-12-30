@@ -167,6 +167,13 @@ test('API keys move into the system key store when there is one', async () => {
   const broken = await again({ ...store, open: async () => { throw new Error('locked') } }); expect((await broken.call('GET', '/health')).status).toBe(200); quiet.mockRestore()
 })
 
+test('a web page is read again from the copy that was kept, as an article, without visiting it', async () => {
+  let visits = 0; const { call } = start(), words = 'The keeper counted the boats twice, as he did every night, and wrote the number in a small green book. '
+  const site = createServer((_, r) => { visits++; r.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><html><head><title>Boats</title></head><body><nav><ul><li><a href="/a">Cookies and offers</a></li></ul></nav><article><h1>Boats</h1>${`<p>${words.repeat(3)}</p>`.repeat(5)}</article></body></html>`) }).listen(0, '127.0.0.1')
+  await new Promise(done => site.once('listening', done)); opened.push(async () => { site.close() }); const base = `http://127.0.0.1:${(site.address() as AddressInfo).port}`
+  await call('PATCH', '/settings', { feeds: [{ url: `${base}/feed`, title: 'Home' }] }); const { json } = await call('POST', '/documents/url', { url: `${base}/boats`, feed: `${base}/feed` }), text = async () => JSON.stringify((await call('GET', `/documents/${json.document.id}`)).json.document.sections), before = await text()
+  expect(before).toContain('counted the boats'); expect(before).not.toContain('Cookies'); const again = await call('POST', `/documents/${json.document.id}/reread`, {}); expect(again.status).toBe(200); expect(again.json.updated).toBe(false); expect(await text()).toBe(before); expect(visits).toBe(1)
+})
 test('a book server on the home network works once followed, and only for that server', async () => {
   const { call } = start(), site = createServer((q, r) => q.url === '/opds' ? r.writeHead(200, { 'content-type': 'application/atom+xml' }).end('<feed xmlns="http://www.w3.org/2005/Atom"><title>Shelf</title><entry><title>Tides</title><link rel="http://opds-spec.org/acquisition" type="text/plain" href="/get/1"/></entry></feed>') : r.writeHead(200, { 'content-type': 'text/plain' }).end('The tide came in. It went out.')).listen(0, '127.0.0.1')
   await new Promise(done => site.once('listening', done)); opened.push(async () => { site.close() })

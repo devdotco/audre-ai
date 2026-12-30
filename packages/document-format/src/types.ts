@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Bump when the meaning of stored documents changes; importers must migrate. */
 export const FORMAT_VERSION = 1
-/** Raise when files are read better than before. People are then offered to have their older books read again. 2: footnotes, formulas and powers, December 30, 2026. */
-export const READER_VERSION = 2
+/** Raise when files are read better than before. People are then offered to have their older books read again. 2: footnotes, formulas and powers, December 30, 2026. 3: tables with their columns, and dialogue set as a table. */
+export const READER_VERSION = 3
 
 /** A `note` is a footnote or endnote. */
 export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'quote' | 'code' | 'table' | 'image' | 'note' | 'formula'
@@ -16,6 +16,8 @@ export interface RawBlock {
   page?: number
   /** Asset name for images. `text` is then the alt text. */
   asset?: string
+  /** The first row of a table names its columns. */
+  header?: boolean
 }
 export interface RawSection { title: string; blocks: RawBlock[] }
 export interface RawAsset { name: string; mime: string; data: Uint8Array }
