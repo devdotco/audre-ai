@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Files are opened by a process that can do little else, here or behind a socket. */
+import { buildDocument, sha256 } from '@audre/document-format'
+import { zipSync } from 'fflate'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
-import { importFile, readAt, serveReader } from '../src/index.ts'
+import { importFile, openBackup, readAt, serveReader } from '../src/index.ts'
 import { permissions } from '../src/run.ts'
 import { frames, isAnswer, pack } from '../src/wire.ts'
 import { SCAN, scan } from './fixtures.ts'
@@ -42,4 +44,28 @@ test('messages arrive whole, however they are cut', () => {
   const sent = { a: 1, file: Buffer.from('abc'), list: [new Uint8Array([1, 2]), new Uint8Array(0)] }, bytes = Buffer.concat([...pack(sent), ...pack('two')]), got: unknown[] = [], read = frames(v => got.push(v), () => got.push('bad'))
   for (const b of bytes) read(Buffer.from([b])); expect(got).toEqual([{ ...sent, file: new Uint8Array(sent.file) }, 'two'])
   const bad: string[] = [], json = Buffer.from('{"$file":[0,9]}'), head = Buffer.alloc(8); head.writeUInt32LE(json.length, 0); frames(() => bad.push('got'), () => bad.push('bad'))(Buffer.concat([head, json])); expect(bad).toEqual(['bad'])
+})
+
+/** A backup as the app writes it, with as many books as asked for. */
+function backup(count: number, change: (m: any) => void = () => {}) {
+  const files: Record<string, Uint8Array> = {}, put = (b: Uint8Array) => { files[`blobs/${sha256(b)}`] = b; return sha256(b) }, at = '2026-01-01T00:00:00.000Z', documents = [], annotations = [], progress = []
+  for (let i = 0; i < count; i++) {
+    const d = buildDocument({ title: `Book ${i}`, sections: [{ title: 'One', blocks: [{ kind: 'paragraph', text: `This is book ${i}. The lamp was lit.` }] }] }), id = crypto.randomUUID(), content = put(text(JSON.stringify(d)))
+    documents.push({ id, revision: d.revision, title: d.title, author: '', language: 'en', source_name: 'b.txt', source_url: null, content_hash: content, file_hash: put(text(`file ${i}`)), cover: null, sentence_count: d.sentenceCount, character_count: d.characterCount, created_at: at, opened_at: null, folder: 'Sea' }); progress.push({ document_id: id, sentence: 1, updated_at: at }); annotations.push({ id: crypto.randomUUID(), document_id: id, kind: 'highlight', sentence: 0, end_sentence: 1, note: `note ${i}`, created_at: at })
+  }
+  const m = { format: 'audre-backup', version: 1, createdAt: at, settings: {}, documents, assets: [], tags: [{ document_id: documents[0]!.id, tag: 'old' }], progress, annotations }; change(m); return zipSync({ 'audre-backup.json': text(JSON.stringify(m)), ...files })
+}
+test('a backup is opened apart, a part at a time, with its notes and places', async () => {
+  await behind(); const data = backup(5), books = []; let from: number | null = 0, parts = 0
+  while (from !== null) { const p = await openBackup(data, from, { part: 1000 }); books.push(...p.books); from = p.next; parts++ }
+  expect(parts).toBeGreaterThan(1); expect(books.map(b => b.title)).toEqual([0, 1, 2, 3, 4].map(n => `Book ${n}`)); expect(books[0]).toMatchObject({ folder: 'Sea', tags: ['old'], name: 'b.txt', sync: { position: 1, notes: [{ note: 'note 0', sentence: 0, endSentence: 1 }] } }); expect(new TextDecoder().decode(books[4]!.file)).toBe('file 4')
+})
+test('a damaged, false or oversized backup is refused before any of it is used', async () => {
+  await behind(); const late = backup(3, m => { m.documents[2].sentence_count = 99 })
+  await expect(openBackup(late, 0, { part: 1 })).rejects.toThrow('a book in it cannot be read'); await expect(openBackup(backup(2, m => { m.documents[1].file_hash = 'a'.repeat(64) }), 0, {})).rejects.toThrow('missing or was changed')
+  await expect(openBackup(text('PK nope'), 0, {})).rejects.toThrow('not a valid Audre backup'); await expect(openBackup(backup(2), 0, { total: 10 })).rejects.toThrow('too large to open here')
+  // A reader that was taken over cannot hand over a program in place of a picture, or a folder in place of a name.
+  const book = { title: 'x', author: '', language: 'en', sections: [], warnings: [], assets: [], cover: null, name: 'n', file: new Uint8Array(), url: null, tags: [], folder: '', sync: {} }; expect(isAnswer({ books: [book], next: null }, 'backup')).toBe(true)
+  for (const bad of [{ assets: [{ name: '../x', mime: 'image/png', data: new Uint8Array() }] }, { assets: [{ name: 'x', mime: 'text/html', data: new Uint8Array() }] }, { file: 'text' }, { tags: [1] }, { sync: null }, { name: 5 }]) expect(isAnswer({ books: [{ ...book, ...bad }], next: null }, 'backup')).toBe(false)
+  expect(isAnswer({ books: [book], next: -1 }, 'backup')).toBe(false)
 })

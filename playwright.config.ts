@@ -3,7 +3,9 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineConfig } from '@playwright/test'
+import { ownTemp } from './scripts/temp.ts'
 
+ownTemp()
 // Uses the real voice model. Point AUDRE_MODEL_DIR at an installed copy.
 const model = process.env.AUDRE_MODEL_DIR ?? join(import.meta.dirname, '.data/fresh/models/kokoro-v1.0')
 // On macOS the server runs with outbound traffic denied, which proves reading works offline.

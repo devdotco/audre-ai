@@ -440,6 +440,9 @@ importers:
       '@audre/document-format':
         specifier: workspace:*
         version: link:../document-format
+      '@audre/library':
+        specifier: workspace:*
+        version: link:../library
       '@mozilla/readability':
         specifier: 0.6.0
         version: 0.6.0

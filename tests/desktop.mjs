@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Drives the packaged app, not the source. Usage: node tests/desktop.mjs <executable> <folder with an installed voice model>
 import assert from 'node:assert/strict'
-import { cpSync, constants, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { cpSync, constants, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from '@playwright/test'
@@ -25,7 +25,14 @@ try {
   await page.locator('[aria-label="Back to the library"]').click(); await add('old.pdf', Buffer.from(scan([SCAN[0]]))); await page.getByRole('button', { name: 'Read the pictures' }).click(); await page.getByText('Read 1 scanned page').waitFor({ timeout: 30_000 }); console.log('ok  a scanned page is read'); await page.getByRole('link', { name: /Test & Book/ }).waitFor()
   assert.equal(await page.evaluate(() => typeof globalThis.require + typeof globalThis.process), 'undefinedundefined'); console.log('ok  the page has no access to Node')
   assert.equal(await page.evaluate(() => fetch('https://example.com').then(() => 'open', () => 'blocked')), 'blocked'); console.log('ok  the page cannot reach the internet')
+  // A made-up key for a service that is never called. Where the system has a key store, the file must not show it.
+  const call = (method, path, body) => page.evaluate(async ([method, path, body]) => { const r = await fetch(`/api/v1${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }); return r.status === 204 ? null : r.json() }, [method, path, body])
+  const { keychain } = await call('GET', '/status'), files = () => readdirSync(data).filter(f => f.startsWith('secrets'))
+  await call('POST', '/providers', { id: 'custom-test', name: 'Test', baseUrl: 'https://voice.example/v1', model: 'm', voices: ['a'], apiKey: 'made-up-key', consent: true })
+  assert.deepEqual(files(), [keychain ? 'secrets.sealed' : 'secrets.json']); assert.equal(readFileSync(join(data, files()[0]), 'utf8').includes('made-up-key'), !keychain)
   await app.close(); ({ app, page } = await launch())
+  if (keychain) assert.equal(await app.evaluate(async ({ safeStorage }, sealed) => (await safeStorage.decryptStringAsync(Buffer.from(sealed, 'base64'))).result, readFileSync(join(data, 'secrets.sealed'), 'utf8')), '{"custom-test":"made-up-key"}')
+  console.log(keychain ? 'ok  a saved key is sealed by the system and opens after quitting' : 'ok  a saved key is kept in a private file, as this system has no key store')
   await page.getByRole('link', { name: /Test & Book/ }).click(); assert.equal(await page.locator('.current').getAttribute('data-s'), place); console.log('ok  the place is kept after quitting')
   assert.ok(!readdirSync(data).some(f => /Cache|Cookies|Local Storage/.test(f))); console.log('ok  the library folder holds only the library'); await app.close()
   // Quitting while speech is being made must still end the process.

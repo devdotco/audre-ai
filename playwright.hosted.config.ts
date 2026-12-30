@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { join } from 'node:path'
 import { defineConfig } from '@playwright/test'
+import { ownTemp } from './scripts/temp.ts'
 
+ownTemp()
 // Needs PostgreSQL's programs on this computer and an installed voice model.
 const executablePath = process.env.AUDRE_CHROMIUM
 export default defineConfig({

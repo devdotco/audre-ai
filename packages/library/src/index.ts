@@ -9,6 +9,7 @@ import { newer, settled, time, type SyncBook } from './sync.ts'
 
 export * from './settings.ts'
 export * from './backup.ts'
+export type { BackupBook, BackupPart, RestoreLimits } from './backup-file.ts'
 export * from './sync.ts'
 
 /** Append only. Each entry runs once, in order, inside a transaction. */

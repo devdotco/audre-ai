@@ -56,6 +56,8 @@ pnpm audre export <book id> --format m4b
 
 `apps/cloud` serves many people with separate accounts, and `apps/billing` adds plans to it. The reader needs neither. See [docs/HOSTED.md](docs/HOSTED.md) and [docs/BILLING.md](docs/BILLING.md).
 
+To build, test or run any part, start with the [runbook](docs/RUNBOOK.md).
+
 ## Privacy
 
 Audre uses the internet in three cases only: to download the voice, to fetch a web address or feed you enter, and to reach a service you connect yourself: an online voice, an AI service for questions, or an account. The browser tests run the server with outbound network access switched off.

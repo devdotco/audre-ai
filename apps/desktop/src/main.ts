@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
 import { app, BrowserWindow, dialog, Menu, safeStorage, session, shell } from 'electron'
-import { createApp, dataDirectory, SECRET_COOKIE, SOURCE_URL } from '@audre/server'
+import { createApp, dataDirectory, openVault, SECRET_COOKIE, SOURCE_URL } from '@audre/server'
 
 app.setName('Audre')
 // Electron's own cache stays out of the folder that holds the person's books.
@@ -14,9 +14,12 @@ let window: BrowserWindow | undefined, origin = '', shutdown: (() => Promise<voi
 
 async function start(): Promise<void> {
   // On Linux without a key store, Electron only disguises the text. That is no better than a private file.
-  const safe = safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
-  const vault = { seal: (text: string) => safeStorage.encryptString(text).toString('base64'), open: (sealed: string) => safeStorage.decryptString(Buffer.from(sealed, 'base64')) }
-  const secret = randomBytes(32).toString('base64url'), { app: api, close } = createApp({ secret, ...(safe ? { vault } : {}), dataDir: dataDirectory(), webDir: join(import.meta.dirname, 'web') })
+  const safe = (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text') && await safeStorage.isAsyncEncryptionAvailable(), dataDir = dataDirectory()
+  const vault = safe ? await openVault(dataDir, {
+    seal: async text => (await safeStorage.encryptStringAsync(text)).toString('base64'),
+    open: async sealed => { const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(Buffer.from(sealed, 'base64')); return { text: result, stale: shouldReEncrypt } }
+  }) : undefined
+  const secret = randomBytes(32).toString('base64url'), { app: api, close } = createApp({ secret, ...(vault ? { vault } : {}), dataDir, webDir: join(import.meta.dirname, 'web') })
   shutdown = close
   // Loopback only, on a port the system picks.
   const server = serve({ fetch: api.fetch, hostname: '127.0.0.1', port: 0 })

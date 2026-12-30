@@ -60,7 +60,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Messages to a person's own server | Signature checked, repeated after a refusal with the same number, closed to other accounts and to private addresses. From app.audre.ai, a message reached a public address and a private one was refused |
 | Search in every book | Both servers and a browser. Hosted stops after 8 seconds and says there may be more |
 | MCP server | Unit tests, a test as a separate program, and one session with Claude Code in read-only mode |
-| Keys in the system keychain | Passed in the packaged Mac app: encrypted on disk, and still working after a restart |
+| Keys in the system keychain | Passed in the packaged Mac app: encrypted on disk, and still working after a restart. The desktop test now checks this on every system, and says when one has no key store |
 
 ## Phase 2, hosted reader: running by invitation at app.audre.ai
 
@@ -94,7 +94,8 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Security reviews by AI agents, 2026-12-29 | Two reviews, of the hosted service and of the apps. Every problem they found in the code was fixed and has a test. Hostile files were run again: a small PDF that unpacks to 3 GB is stopped at about 1.5 GB, and a Word file that claims 6 GB uses 64 MB. The fixes went live the same day: a temporary account read, listened, searched, scanned two pages and was deleted, and a backup was restored. What stays open is under *Known gaps* in [THREAT-MODEL.md](THREAT-MODEL.md). **No outside person has reviewed it** |
 | An assistant connected to an account | Another account's books, every other address, changes, full keys and ended keys are all refused. On 2026-12-29 Claude Code answered a question from a book on app.audre.ai with such a key, and the key opened nothing else there |
 | An assistant that asks to be let in | Wrong return addresses, no PKCE, copied codes and passes, liars about who they are, other websites, a new password and a locked account are all refused. In a real browser: signed out, sign in, cancel, allow, end it. On app.audre.ai on 2026-12-29, the official MCP client library connected, read a book and renewed its pass, both with Claude Code's own identity document and by registering. The documents of the Claude and ChatGPT websites pass our checks. **Nobody has tried it on the Claude or ChatGPT websites** |
-| Files from strangers | Opened in a container without a network, keys or stored files. CI looks inside it. A reader that lies about its answer is refused |
+| Files from strangers | Opened in a container without a network, keys or stored files. CI looks inside it. A reader that lies about its answer is refused. Restored backups go the same way: tests cover several parts, a damaged file, and a book claiming a `javascript:` source |
+| A disk filling up | Tests with a pretend disk: speech is kept 30, 7 or 1 days. **Has not happened on the live server** |
 | Admin page | Passed, on PostgreSQL and in a real browser: refused without two-step sign-in, for access keys and for everyone else. Inviting, limits, locking and the list of actions |
 | Buying, managing and losing a plan | Passed in a real browser with the real billing service and Stripe library: sign up, buy, a failed payment, cancel, and a message for each. **Stripe's side was a stand-in** |
 

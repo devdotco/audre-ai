@@ -39,7 +39,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 | Surprise cost, or using more than allowed | Speech is held against a hard limit first, under a lock. Uploads reserve their space before they are written | Yes, many at once |
 | Paying twice, or after leaving | One open checkout for each person. An account cannot be deleted while Stripe would still charge for it | Yes, against a stand-in |
 | One person slowing everyone | Turns between people, and limits on waiting work, storage, notes, feeds and backups | Yes, except under heavy real load |
-| A harmful file | Opened in the `reader` container: no network, keys, database or stored files, on a read-only system without privileges. What it hands back is checked. Backups people restore are opened in the worker | Yes. CI looks inside the container |
+| A harmful file | Opened in the `reader` container: no network, keys, database or stored files, on a read-only system without privileges. What it hands back is checked. Backups people restore are opened there too | Yes. CI looks inside the container |
 | Private text in logs | Error messages are left out. Only their place is logged | By design |
 | Using sign-up to flood inboxes or find out who has an account | Limits per address, per visitor and in all. The same answer every time, and the work happens after it | Yes |
 | A stolen access key buying or canceling a plan | Plans need a signed-in browser | Yes |

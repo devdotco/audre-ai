@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
@@ -90,9 +90,24 @@ describe.skipIf(!havePostgres)('work, limits and moving a library, on a real Pos
     const dir = mkdtempSync(join(tmpdir(), 'audre-move-')), path = join(dir, 'b.zip'); writeFileSync(path, backup.bytes)
     const local = new Library(join(dir, 'lib')); expect(await restoreBackup(local, path)).toMatchObject({ added: 1 }); const [d] = local.list(); expect(d).toMatchObject({ title: 'Harbor', position: 2, tags: ['sea'] }); expect(local.annotations(d!.id)).toMatchObject([{ note: 'mine' }])
     const out = join(dir, 'out.zip'); await writeBackup(local, out); local.close()
-    const { readFileSync } = await import('node:fs'); expect((await b.call('POST', '/restore', new Uint8Array(readFileSync(out)))).json).toEqual({ added: 1, skipped: 0 }); expect((await b.call('POST', '/restore', new Uint8Array(readFileSync(out)))).json).toEqual({ added: 0, skipped: 1 })
+    expect((await b.call('POST', '/restore', new Uint8Array(readFileSync(out)))).json).toEqual({ added: 1, skipped: 0 }); expect((await b.call('POST', '/restore', new Uint8Array(readFileSync(out)))).json).toEqual({ added: 0, skipped: 1 })
     const [moved] = (await b.call('GET', '/documents')).json; expect(moved).toMatchObject({ title: 'Harbor', position: 2, tags: ['sea'] }); expect((await b.call('GET', `/documents/${moved.id}`)).json.annotations).toMatchObject([{ note: 'mine', sentence: 1 }])
     expect((await b.call('POST', '/restore', new Uint8Array([1, 2, 3]))).json.error.code).toBe('bad_backup')
+  }, 30_000)
+
+  test('a restored book may claim to come from the web, and from nowhere else', async () => {
+    const { person } = await setup(), b = await person('bob@example.com'), dir = mkdtempSync(join(tmpdir(), 'audre-from-')), local = createApp({ dataDir: join(dir, 'lib') }), path = join(dir, 'b.zip')
+    for (const [name, url] of [['one', 'https://example.com/a'], ['two', 'javascript:alert(1)']] as const) { const r = await local.app.request(`http://localhost:4747/api/v1/documents?name=${name}.txt`, { method: 'POST', headers: { host: 'localhost:4747' }, body: `Book ${name} is here.` }); local.library.db.prepare('UPDATE documents SET source_url = ? WHERE id = ?').run(url, (await r.json() as any).document.id) }
+    await writeBackup(local.library, path); await local.close(); expect((await b.call('POST', '/restore', new Uint8Array(readFileSync(path)))).json).toEqual({ added: 2, skipped: 0 })
+    expect(((await b.call('GET', '/documents')).json as { sourceUrl: string | null }[]).map(d => d.sourceUrl).toSorted()).toEqual(['https://example.com/a', null])
+  }, 30_000)
+
+  test('speech is dropped sooner when the disk is filling up', async () => {
+    const { person, db, store } = await setup(), a = await person('ann@example.com'), id = await a.add(), left = async (free: number, days: number) => {
+      await a.call('GET', `/documents/${id}/sentences/1/audio?${V}`); store.objects.room = async () => ({ free, all: 100 })
+      await db.as(a.id, q => q.query('UPDATE audio SET used_at = now() - make_interval(days => $1)', [days])); await store.sweep(); return db.as(a.id, async q => (await q.query('SELECT 1 FROM audio')).rowCount)
+    }
+    expect([await left(50, 29), await left(50, 31), await left(15, 6), await left(15, 8), await left(5, 0), await left(5, 2)]).toEqual([1, 0, 1, 0, 1, 0])
   }, 30_000)
 
   test('a book that was read badly is read again, from the same upload or from the file we kept', async () => {

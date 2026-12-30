@@ -10,7 +10,7 @@ import { ImportError } from './error.ts'
 import { frames, isAnswer, pack } from './wire.ts'
 
 export interface Bounds { /** For the whole file, or for each scanned page. */ timeoutMs?: number; /** Memory it may take, its own and what it holds outside the JavaScript heap. */ megabytes?: number; onPage?: ((done: number, total: number) => void) | undefined; signal?: AbortSignal | undefined }
-export type Kind = 'document' | 'feed'
+export type Kind = 'document' | 'feed' | 'backup'
 /** Between the part that asks and the part that reads. */
 export interface Job { input: object; gives: Kind; timeoutMs?: number | undefined; megabytes?: number | undefined }
 export type Reply = { total: number; done: number } | { answer: unknown } | { failed: string; detail?: string; scan?: boolean }
@@ -82,7 +82,7 @@ export function inThread<T>(input: object, gives: Kind, { timeoutMs = 120_000, m
     const before = process.memoryUsage.rss(), watch = setInterval(() => { if (process.memoryUsage.rss() - before > megabytes * 1e6) finish(() => reject(new ImportError(HEAVY))) }, 50)
     const finish = (settle: () => void) => { clearTimeout(timer); clearInterval(watch); signal?.removeEventListener('abort', stop); settle(); void worker.terminate() }
     signal?.addEventListener('abort', stop, { once: true })
-    worker.on('message', (m: { document?: T; feed?: T; message?: string; detail?: string; scan?: boolean; done?: number; total?: number }) => {
+    worker.on('message', (m: { document?: T; feed?: T; backup?: T; message?: string; detail?: string; scan?: boolean; done?: number; total?: number }) => {
       if (m.total !== undefined) { clearTimeout(timer); timer = setTimeout(late, timeoutMs); onPage?.(m.done!, m.total); return }
       finish(() => { const answer = m[gives]; if (answer) resolve(answer); else reject(Object.assign(new ImportError(m.message, { cause: m.detail }), { scan: !!m.scan })) })
     })

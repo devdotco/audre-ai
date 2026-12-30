@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { defineConfig } from '@playwright/test'
+import { ownTemp } from './scripts/temp.ts'
 
+ownTemp()
 // Tests the built website. Run "pnpm build:site" first.
 const executablePath = process.env.AUDRE_CHROMIUM
 export default defineConfig({

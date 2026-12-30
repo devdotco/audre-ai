@@ -70,6 +70,8 @@ Logs hold where an error happened, never its message, because a message can cont
 
 For how many people need how many workers, see the capacity plan in [COST-MODEL.md](COST-MODEL.md#capacity-plan).
 
+Speech is kept for 30 days after it was last played. When less than a fifth of the disk is free, that becomes 7 days, and below a tenth, one day. Remaking it does not count against anyone's hours in the same month. With a bucket it is always 30 days.
+
 One worker makes speech for one listener at a time. Start more on other machines with the same database and an S3 bucket. Each takes work nobody else has. Each needs its own `AUDRE_WORK_DIR` and a `reader` beside it. Measure a server with `audre bench` before promising anything.
 
 ## When something stops

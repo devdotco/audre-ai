@@ -30,9 +30,21 @@ export function dataDirectory(env = process.env): string {
 export const VERSION = '0.1.0'
 export const SOURCE_URL = process.env.AUDRE_SOURCE_URL ?? 'https://github.com/devdotco/audre-ai'
 
+/** The system's key store. `stale` asks for the text to be sealed again, as after its key was changed. */
+export interface KeyStore { seal: (text: string) => Promise<string>; open: (sealed: string) => Promise<{ text: string; stale?: boolean }> }
+export interface Vault { saved: Record<string, string>; stale: boolean; seal: KeyStore['seal'] }
+const SEALED = 'secrets.sealed'
+/** Opens the saved keys before the app starts, because a key store answers in its own time. */
+export async function openVault(dataDir: string, store: KeyStore): Promise<Vault> {
+  const file = join(dataDir, SEALED), sealed = existsSync(file) ? readFileSync(file, 'utf8') : ''; let saved: Record<string, string> = {}, stale = false
+  // A key store that cannot be read, as after moving to a new computer, must not stop the app from opening.
+  if (sealed) try { const r = await store.open(sealed); saved = JSON.parse(r.text); stale = !!r.stale } catch { console.error('[audre] Saved API keys could not be opened. Enter them again in Settings.') }
+  return { saved, stale, seal: store.seal }
+}
+
 export interface AppOptions extends AccessOptions { dataDir: string; modelDir?: string; webDir?: string | undefined; providers?: SpeechProvider[]
-  /** Encrypts saved API keys with the system's own key store. Without it they are kept in a private file. */
-  vault?: { seal: (text: string) => string; open: (sealed: string) => string }
+  /** Encrypts saved API keys with the system's own key store, from `openVault`. Without it they are kept in a private file. */
+  vault?: Vault
   /** For tests: another way to reach the account, and how often. */
   sync?: { fetch?: (url: string, init?: RequestInit) => Promise<Response>; every?: number } }
 
@@ -51,26 +63,24 @@ function claim(dir: string): () => void {
 
 /** API keys: sealed by the system's key store on the desktop, or in a file only this user can read. */
 function openSecrets({ dataDir, vault }: AppOptions) {
-  const plain = join(dataDir, 'secrets.json'), sealed = join(dataDir, 'secrets.sealed'), read = (f: string) => existsSync(f) ? readFileSync(f, 'utf8') : ''
-  const secrets: Record<string, string> = JSON.parse(read(plain) || '{}')
-  if (vault && read(sealed)) {
-    // A key store that cannot be read, as after moving to a new computer, must not stop the app from opening.
-    try { Object.assign(secrets, JSON.parse(vault.open(read(sealed)))) } catch { console.error('[audre] Saved API keys could not be opened. Enter them again in Settings.') }
-  }
-  const saveSecrets = () => {
-    const file = vault ? sealed : plain
-    writeFileSync(`${file}.tmp`, vault ? vault.seal(JSON.stringify(secrets)) : JSON.stringify(secrets), { mode: 0o600 }); renameSync(`${file}.tmp`, file)
+  const plain = join(dataDir, 'secrets.json'), file = vault ? join(dataDir, SEALED) : plain
+  const secrets: Record<string, string> = { ...JSON.parse(existsSync(plain) ? readFileSync(plain, 'utf8') : '{}'), ...vault?.saved }
+  // One at a time, each with the keys as they are when its turn comes, so the last one written is the newest.
+  let saving: Promise<void> = Promise.resolve()
+  const saveSecrets = (): Promise<void> => saving = saving.catch(() => {}).then(async () => {
+    const text = JSON.stringify(secrets)
+    writeFileSync(`${file}.tmp`, vault ? await vault.seal(text) : text, { mode: 0o600 }); renameSync(`${file}.tmp`, file)
     if (vault) rmSync(plain, { force: true })
-  }
+  })
   // Keys saved by an older version move into the key store.
-  if (vault && existsSync(plain)) saveSecrets()
-  return { secrets, saveSecrets }
+  if (vault && (vault.stale || existsSync(plain))) saveSecrets().catch(() => console.error('[audre] Saved API keys could not be moved into the key store. They stay where they were.'))
+  return { secrets, saveSecrets, saved: () => saving.catch(() => {}) }
 }
 
 export function createApp(options: AppOptions) {
   const release = claim(options.dataDir)
   const library = new Library(options.dataDir), models = new ModelStore(options.modelDir ?? join(options.dataDir, 'models', 'kokoro-v1.0'))
-  const { secrets, saveSecrets } = openSecrets(options)
+  const { secrets, saveSecrets, saved } = openSecrets(options)
 
   const kokoro = new KokoroProvider(models, { variant: library.settings().modelVariant })
   const registry = new ProviderRegistry().register(kokoro)
@@ -174,7 +184,7 @@ export function createApp(options: AppOptions) {
     const provider: RemoteProvider = { ...input, consentedAt: new Date().toISOString() }
     const before = library.settings().remoteProviders.find(p => p.id === provider.id)
     // A saved key belongs to the address it was entered for, and never goes to another one.
-    if (apiKey) { secrets[provider.id] = apiKey; saveSecrets() } else if (secrets[provider.id] && !(before && new URL(before.baseUrl).origin === new URL(provider.baseUrl).origin)) { delete secrets[provider.id]; saveSecrets() }
+    if (apiKey) { secrets[provider.id] = apiKey; await saveSecrets() } else if (secrets[provider.id] && !(before && new URL(before.baseUrl).origin === new URL(provider.baseUrl).origin)) { delete secrets[provider.id]; await saveSecrets() }
     library.saveSettings({ remoteProviders: [...library.settings().remoteProviders.filter(p => p.id !== provider.id), provider] })
     addRemote(provider); return c.json(provider, 201)
   })
@@ -184,19 +194,19 @@ export function createApp(options: AppOptions) {
     // It is asked for one word first, so a wrong key or address is noticed now.
     try { await checkAssistant(assistant(input, apiKey)) } catch (e) { return fail(c, 422, 'cannot_connect', `${e instanceof SpeechError ? e.message : 'It did not answer.'} Nothing was saved.`) }
     const next: Assistant = { ...input, consentedAt: new Date().toISOString() }; library.saveSettings({ assistant: next })
-    if (apiKey) secrets[ASSISTANT] = apiKey; else delete secrets[ASSISTANT]; saveSecrets(); return c.json(next)
+    if (apiKey) secrets[ASSISTANT] = apiKey; else delete secrets[ASSISTANT]; await saveSecrets(); return c.json(next)
   })
-  api.delete('/assistant', c => { if (!library.settings().assistant) throw missing('That service'); library.saveSettings({ assistant: null }); delete secrets[ASSISTANT]; saveSecrets(); return c.body(null, 204) })
+  api.delete('/assistant', async c => { if (!library.settings().assistant) throw missing('That service'); library.saveSettings({ assistant: null }); delete secrets[ASSISTANT]; await saveSecrets(); return c.body(null, 204) })
   api.post('/documents/:id/questions', async c => {
     const { document } = load(book(c).id), q = await body(c, NewQuestion), a = library.settings().assistant
     if (!a) return fail(c, 409, 'no_assistant', 'Connect an AI service in Settings first.')
     return c.json(await askBook(document, q, assistant(a, secrets[ASSISTANT]), n => { if (!library.reserve(ASSISTANT, n, a.monthlyCharacterLimit)) throw new HttpError(402, 'own_limit', `${a.name} has reached the monthly limit you set (${a.monthlyCharacterLimit.toLocaleString('en-US')} characters).`) }, c.req.raw.signal))
   })
-  api.delete('/providers/:id', c => {
+  api.delete('/providers/:id', async c => {
     const id = c.req.param('id'), s = library.settings()
     if (!s.remoteProviders.some(p => p.id === id)) throw missing('That service')
     library.saveSettings({ remoteProviders: s.remoteProviders.filter(p => p.id !== id), ...(s.provider === id ? { provider: 'kokoro-local', voice: 'af_heart' } : {}) })
-    delete secrets[id]; saveSecrets(); registry.remove(id); return c.body(null, 204)
+    delete secrets[id]; await saveSecrets(); registry.remove(id); return c.body(null, 204)
   })
 
   api.get('/documents', c => c.json(library.list()))
@@ -312,7 +322,7 @@ export function createApp(options: AppOptions) {
   api.put('/sync', async c => {
     const b = await body(c, NewSync); let url: string
     try { url = await AccountSync.check(b.url, b.key, options.sync?.fetch) } catch (e) { return fail(c, 422, 'cannot_connect', e instanceof SyncError ? e.message : 'The account could not be reached.') }
-    await sync.stop(); library.forgetSynced(); secrets[ACCOUNT] = b.key; saveSecrets()
+    await sync.stop(); library.forgetSynced(); secrets[ACCOUNT] = b.key; await saveSecrets()
     library.saveSettings({ sync: { url, include: b.include, consentedAt: new Date().toISOString() } }); sync.start(); return c.json(sync.status())
   })
   api.patch('/sync', async c => {
@@ -320,7 +330,7 @@ export function createApp(options: AppOptions) {
     await sync.stop(); library.saveSettings({ sync: { ...current, include: b.include, consentedAt: new Date().toISOString() } }); sync.start(); return c.json(sync.status())
   })
   api.post('/sync', async c => { if (!library.settings().sync) throw missing('A connected account'); await sync.now(); return c.json(sync.status()) })
-  api.delete('/sync', async c => { await sync.stop(); library.saveSettings({ sync: null }); library.forgetSynced(); delete secrets[ACCOUNT]; saveSecrets(); return c.body(null, 204) })
+  api.delete('/sync', async c => { await sync.stop(); library.saveSettings({ sync: null }); library.forgetSynced(); delete secrets[ACCOUNT]; await saveSecrets(); return c.body(null, 204) })
 
   // Each one is a full copy of the library on the disk until it has been fetched.
   let copying = false
@@ -355,5 +365,5 @@ export function createApp(options: AppOptions) {
       return file(c, send, MIME[extname(send)] ?? 'application/octet-stream', { 'Cache-Control': found && path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' })
     })
   }
-  return { app, library, close: async () => { install?.controller.abort(); scan?.stop.abort(); await sync.stop(); await exporter.close(); await kokoro.unload(); library.close(); release() } }
+  return { app, library, close: async () => { install?.controller.abort(); scan?.stop.abort(); await sync.stop(); await exporter.close(); await saved(); await kokoro.unload(); library.close(); release() } }
 }
