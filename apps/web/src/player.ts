@@ -10,7 +10,7 @@ import { readWordHeader, wordTimes, type WordTime } from '../../../packages/tts-
 import { deviceVoices, hush, say } from './device.ts'
 
 /** `device` names a voice of this phone or computer, and what it should say. An empty passage is passed over. */
-export interface PlayerSource { /** Over the internet, an MP3 an eighth of the size is asked for. */ small?: boolean; device?: () => { voice: string; text: (n: number, language: string) => string } | undefined; count: number; characters: (n: number) => number; url: (n: number) => string; sectionEnd: (n: number) => number }
+export interface PlayerSource { /** Passages the settings leave out, which are passed over without asking for them. */ leftOut?: (n: number) => boolean; /** Over the internet, an MP3 an eighth of the size is asked for. */ small?: boolean; device?: () => { voice: string; text: (n: number, language: string) => string } | undefined; count: number; characters: (n: number) => number; url: (n: number) => string; sectionEnd: (n: number) => number }
 export interface PlayerState { sentence: number; playing: boolean; waiting: boolean; error: string | undefined; rate: number; sleepAt: number | 'chapter' | undefined; finished: boolean }
 
 const AHEAD = 3
@@ -67,7 +67,13 @@ export class Player {
     for (const [n, { clip, stop }] of this.#clips) if (!keep(n)) { this.#clips.delete(n); stop.abort(); clip.then(c => c && URL.revokeObjectURL(c.url), () => {}) }
   }
 
+  /** The nearest passage that is read, in one direction. `count` or -1 when there is none. */
+  #heard(n: number, by: 1 | -1): number { while (n >= 0 && n < this.#source.count && this.#source.leftOut?.(n)) n += by; return n }
+  #finish() { this.#aloud = false; this.#loaded = -1; this.#set({ sentence: Math.max(0, this.#source.count - 1), playing: false, waiting: false, finished: true }) }
+
   async play(sentence = this.state.sentence, offset?: number): Promise<void> {
+    const asked = sentence; sentence = this.#heard(sentence, 1); if (sentence !== asked) offset = undefined
+    if (sentence >= this.#source.count) { this.#turn++; this.#quiet(); this.audio.pause(); this.#finish(); return }
     const turn = ++this.#turn, device = this.#source.device?.()
     if (device) return this.#speak(turn, sentence, device)
     if (sentence === this.#loaded && offset === undefined && this.audio.src && !this.audio.ended) {
@@ -79,8 +85,8 @@ export class Player {
     this.#drop(n => n >= sentence - 1 && n <= sentence + AHEAD)
     try {
       let n = sentence, clip: Clip = null
-      for (; n < this.#source.count; n++) { clip = await this.#fetch(n); if (turn !== this.#turn) return; if (clip) break }
-      if (!clip) { this.#set({ playing: false, waiting: false, finished: true }); return }
+      for (; n < this.#source.count; n = this.#heard(n + 1, 1)) { clip = await this.#fetch(n); if (turn !== this.#turn) return; if (clip) break }
+      if (!clip) { this.#finish(); return }
       this.audio.src = clip.url; this.#loaded = n; this.#words = clip.words
       this.audio.defaultPlaybackRate = this.audio.playbackRate = this.state.rate
       if (offset) {
@@ -91,7 +97,7 @@ export class Player {
       this.#set({ sentence: n, waiting: false })
       await this.audio.play()
       // Queue what comes next only after this sentence is underway, so it is never delayed.
-      for (let i = 1; i <= AHEAD && n + i < this.#source.count; i++) this.#fetch(n + i).catch(() => {})
+      for (let i = 1, next = this.#heard(n + 1, 1); i <= AHEAD && next < this.#source.count; i++, next = this.#heard(next + 1, 1)) this.#fetch(next).catch(() => {})
     } catch (error) {
       if (turn !== this.#turn) return
       const blocked = error instanceof DOMException && error.name === 'NotAllowedError'
@@ -110,9 +116,9 @@ export class Player {
         const said = await say(voice, words, this.state.rate, w => { this.#word = w }); if (turn !== this.#turn) return
         // Something else took over the voice, such as a sample.
         if (!said) { this.#aloud = false; this.#set({ playing: false }); return }
-        if (this.state.sleepAt === 'chapter' && n >= this.#sleepSection) { this.sleep(undefined); this.#move(Math.min(n + 1, this.#source.count - 1)); return }
+        if (this.state.sleepAt === 'chapter' && this.#heard(n + 1, 1) > this.#sleepSection) { this.sleep(undefined); this.#move(Math.min(n + 1, this.#source.count - 1)); return }
       }
-      this.#aloud = false; this.#set({ playing: false, waiting: false, finished: true })
+      this.#finish()
     } catch (e) { if (turn === this.#turn) { this.#aloud = false; this.#set({ playing: false, waiting: false, error: e instanceof Error && e.message ? e.message : undefined }) } }
   }
   #quiet() { if (this.#aloud) { this.#aloud = false; hush() } }
@@ -120,7 +126,7 @@ export class Player {
   word(): number | undefined { if (this.#aloud) return this.#word; const t = this.audio.currentTime; return this.#loaded === this.state.sentence ? this.#words.findLast(w => w.start <= t)?.word : undefined }
   #ended() {
     const next = this.#loaded + 1
-    if (this.state.sleepAt === 'chapter' && this.#loaded >= this.#sleepSection) { this.sleep(undefined); this.#move(Math.min(next, this.#source.count - 1)); return }
+    if (this.state.sleepAt === 'chapter' && this.#heard(next, 1) > this.#sleepSection) { this.sleep(undefined); this.#move(Math.min(next, this.#source.count - 1)); return }
     if (next >= this.#source.count) { this.#loaded = -1; this.#set({ playing: false, finished: true }); return }
     void this.play(next)
   }
@@ -129,15 +135,18 @@ export class Player {
   toggle() { if (this.state.playing) this.pause(); else void this.play(this.state.finished ? 0 : undefined) }
   goTo(sentence: number) { const n = Math.max(0, Math.min(sentence, this.#source.count - 1)); if (this.state.playing) void this.play(n); else { this.#move(n); this.#set({ finished: false, error: undefined }) } }
 
+  /** The passage before or after this one, going past any that are not read. */
+  step(by: 1 | -1) { const n = this.#heard(this.state.sentence + by, by); if (n >= 0 && n < this.#source.count) this.goTo(n) }
+
   /** Exact inside the current sentence, estimated across the ones not made yet. */
   skip(seconds: number) {
-    const estimate = (n: number) => this.#source.characters(n) / CHARACTERS_PER_SECOND + 0.3
+    const estimate = (n: number) => this.#source.leftOut?.(n) ? 0 : this.#source.characters(n) / CHARACTERS_PER_SECOND + 0.3
     const here = this.#loaded === this.state.sentence, length = here && Number.isFinite(this.audio.duration) ? this.audio.duration : estimate(this.state.sentence)
     let n = this.state.sentence, at = (here ? this.audio.currentTime : 0) + seconds * this.state.rate
     if (here && at >= 0 && at < length) { this.audio.currentTime = at; return }
-    if (at < 0) { while (at < 0 && n > 0) at += estimate(--n); at = Math.max(0, at) }
-    else { at -= length; n++; while (n < this.#source.count && at > estimate(n)) at -= estimate(n++) }
-    n = Math.min(n, this.#source.count - 1)
+    if (at < 0) { while (at < 0 && n > 0) at += estimate(--n); at = Math.max(0, at); if (this.#heard(n, -1) < 0) n = this.#heard(0, 1) }
+    else { at -= length; n++; while (n < this.#source.count && at >= estimate(n)) at -= estimate(n++) }
+    if (n >= this.#source.count) { n = Math.max(0, this.#heard(this.#source.count - 1, -1)); at = 0 }
     if (this.state.playing) void this.play(n, at || undefined); else this.goTo(n)
   }
   setRate(rate: number) { this.audio.defaultPlaybackRate = this.audio.playbackRate = rate; this.#set({ rate }); if (this.#aloud && this.state.playing) void this.play() }

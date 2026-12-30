@@ -53,6 +53,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Folders | App, hosted service, sync, backups, and libraries from before folders |
 | Word marking | Real voice in a real browser. Compared with Whisper on 43 words: median 0.025 s apart, 0.2 s at most. The sound is identical with and without it. Tried with both model sizes, on one voice |
 | Voices of the device | A stand-in for the browser's speech in tests. By hand on this Mac: a real Spanish voice read four sentences to the end with every word marked. **No phone has been tried,** and nobody who speaks another language has judged one |
+| Lists of references | Found whole in five real papers from arXiv, 11 to 18% of each, and what follows was still read. Only in English, and only under headings such as References, Bibliography or Works cited. **Not tried on a real book** |
 | Scanned pages | Made-up scans word for word, one page each of four real books from the Internet Archive, and one 29-page book in 62 s on an M4. **No error rate has been measured** |
 | API description | A test fails if an address is missing from it, or listed but not served |
 | Client library | Tested against the real server |

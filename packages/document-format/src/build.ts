@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHash } from 'node:crypto'
+import { referenceBlocks } from './references.ts'
 import { splitSentences } from './segment.ts'
 import { FORMAT_VERSION, type AudreDocument, type Block, type RawDocument, type Section } from './types.ts'
 
@@ -29,12 +30,13 @@ export function buildDocument(raw: RawDocument): AudreDocument {
   }
 }
 
-export interface SentenceRef { id: number; section: Section; block: Block; text: string; endsBlock: boolean }
+export interface SentenceRef { id: number; section: Section; block: Block; text: string; endsBlock: boolean; /** In a list of references, such as at the end of a paper. */ reference: boolean }
 
 /** Every sentence in reading order; index equals sentence id. */
 export function listSentences(doc: AudreDocument): SentenceRef[] {
+  const references = referenceBlocks(doc)
   return doc.sections.flatMap(section => section.blocks.flatMap(block => block.sentences.map((s, i) => ({
-    id: s.id, section, block, text: block.text.slice(s.start, s.end), endsBlock: i === block.sentences.length - 1,
+    id: s.id, section, block, text: block.text.slice(s.start, s.end), endsBlock: i === block.sentences.length - 1, reference: references.has(block.id),
   }))))
 }
 

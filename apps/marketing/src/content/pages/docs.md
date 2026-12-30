@@ -34,7 +34,7 @@ The speed control changes playback at once. **Speaking pace when audio is made**
 
 Open Settings and find **Pronunciation**. Enter the word as it is written, then the way it should sound: "Siobhan" and "Shivawn". Audre makes new audio only for the sentences that contain it.
 
-In **What to read aloud** you can turn citations, web addresses, tables and code on or off.
+In **What to read aloud** you can turn citations, lists of references, web addresses, tables and code on or off. A paper's list of references is skipped unless you turn it on.
 
 ## Make an audiobook
 

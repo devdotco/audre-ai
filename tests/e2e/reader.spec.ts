@@ -48,6 +48,22 @@ test('tables are skipped, chapters turn by themselves, and the end is the end', 
   await expect(page.locator('.current')).toContainText('Good-bye, feet!', { timeout: 30_000 })
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15_000 }); await expect(page.getByRole('alert')).toHaveCount(0)
 })
+test('a list of references is passed over in both directions, and can be turned on', async ({ page, request }) => {
+  const text = '# Findings\n\nLamps are warm.\n\n# References\n\n' + Array.from({ length: 40 }, (_, i) => `[${i + 1}] A. Lamp. On light, part ${i + 1}. 1999.`).join('\n\n') + '\n\n# Afterword\n\nGood night.'
+  const { document } = await (await request.post('/api/v1/documents?name=paper.md', { data: Buffer.from(text) })).json() as { document: { id: string } }, asked: number[] = []
+  page.on('request', r => { const n = /sentences\/(\d+)\/audio/.exec(r.url())?.[1]; if (n) asked.push(+n) })
+  try {
+    await page.goto(`/#/book/${document.id}`); await page.getByLabel('Playback speed').selectOption('3'); await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(page.locator('.current')).toContainText('Good night.', { timeout: 30_000 }); await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15_000 })
+    const last = await at(page); expect(asked.every(n => n < 3 || n >= last - 1), `asked for ${asked.join()}`).toBe(true)
+    await page.keyboard.press('ArrowLeft'); await expect(page.locator('.current')).toHaveText('Afterword'); await page.keyboard.press('ArrowLeft'); await expect(page.locator('.current')).toHaveText('References')
+    await expect(page.getByText('This list of references is not read aloud.')).toBeVisible(); await page.keyboard.press('ArrowRight'); await expect(page.locator('.current')).toHaveText('Afterword')
+    await page.keyboard.press('j'); await expect.poll(() => at(page)).toBeLessThan(3)
+    await page.goto('/#/settings'); const box = page.getByLabel('Skip lists of references'); await expect(box).toBeChecked(); await box.click(); await expect(page.getByText('Saved.')).toBeVisible()
+    await page.goto(`/#/book/${document.id}`); await page.getByRole('button', { name: 'Contents' }).click(); await page.locator('.contents button').nth(1).click(); await page.keyboard.press('ArrowRight'); await expect(page.locator('.current')).toContainText('[1]')
+    await expect(page.getByText('This list of references is not read aloud.')).toHaveCount(0)
+  } finally { await request.patch('/api/v1/settings', { data: { skipReferences: true } }); await request.delete(`/api/v1/documents/${document.id}`) }
+})
 test('search, contents, voice change and seeking', async ({ page }) => {
   await page.goto('/'); await page.getByRole('link', { name: /Down|alice/i }).first().click(); await page.getByRole('button', { name: 'Contents' }).click(); await page.locator('.contents button').first().click()
   await expect.poll(() => at(page)).toBe(0); await page.keyboard.press('ArrowRight'); await expect.poll(() => at(page)).toBe(1); await page.keyboard.press('l'); await expect.poll(() => at(page)).toBeGreaterThan(3)
