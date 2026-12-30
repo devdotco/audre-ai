@@ -1,6 +1,6 @@
 # For the outside security reviewer
 
-Audre reads people's own books and documents aloud. The hosted service, `apps/cloud`, keeps private files for many people on one server. It runs by invitation only and stays that way until someone outside the project has reviewed it. This page is what that person needs to start.
+Audre reads people's own books and documents aloud. The hosted service, `apps/cloud`, keeps private files for many people on one server. It opened to everyone on 2026-12-30, and nobody outside the project has reviewed it yet. This page is what that person needs to start.
 
 Read [THREAT-MODEL.md](THREAT-MODEL.md) next. It lists each threat, its defense, and whether a test covers it.
 

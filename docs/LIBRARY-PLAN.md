@@ -1,8 +1,8 @@
 # Plan: a free library at audre.ai/books
 
-Written on 2026-12-30, and approved by the owner the same day. On the public site, `/books` is still a page of links, and the app offers eight classics.
+Written on 2026-12-30, and approved by the owner the same day. Public since the same day.
 
-**Built:** step 1, the rights records and the importer, in [`packages/catalog`](../packages/catalog). So is step 2: the owner approved the first 25 books on 2026-12-30, and the search, book pages, chapters and downloads are in `apps/marketing`. **Switched off** on the public site until the owner says so: build it with `AUDRE_LIBRARY=1`. **Not built:** adding a book with one click, narration, and the OPDS catalog.
+**Built:** step 1, the rights records and the importer, in [`packages/catalog`](../packages/catalog). So is step 2: the owner approved the first 25 books on 2026-12-30, and the search, book pages, chapters and downloads are in `apps/marketing`. The public site is built with `AUDRE_LIBRARY=1`. **Not built:** adding a book with one click, narration, and the OPDS catalog.
 
 Two of the 25, by H. G. Wells, appear by themselves in the first build after January 1, 2027. See rule 2.
 
@@ -104,4 +104,4 @@ The years of death come from Wikidata alone. The Library of Congress refuses aut
 3. The narrations are given away under CC0.
 4. A public bucket on Cloudflare R2 for the audio, when narration begins.
 
-Still open: **a lawyer** should check the rules above together with the other pages before step 2 is public. Registering an agent for copyright complaints [costs $6](https://www.copyright.gov/dmca-directory/faq.html) and lasts three years.
+Still open: **a lawyer** has not checked the rules above. The owner chose to open the library first. Registering an agent for copyright complaints [costs $6](https://www.copyright.gov/dmca-directory/faq.html) and lasts three years.

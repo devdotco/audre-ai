@@ -116,7 +116,7 @@ The full description, in OpenAPI 3.1 form, is at `/openapi.json`. It includes ev
 
 ## On Audre Cloud
 
-[Audre Cloud](/cloud) is not open yet. It answers the same addresses for books, speech and audiobooks. The differences:
+[Audre Cloud](/cloud) answers the same addresses for books, speech and audiobooks. The differences:
 
 - Each request needs an access key from your account, sent as `Authorization: Bearer YOUR_KEY`.
 - Speech counts toward your monthly hours. A WAV of loose text holds up to 1,000 characters.

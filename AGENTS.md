@@ -45,4 +45,5 @@ corepack pnpm audre bench
 - 2026-12-29: Restored backups open in the `reader` too, old speech goes sooner on a full disk, the desktop uses Electron's asynchronous key store, and `docs/RUNBOOK.md` lists every setting. A test fails when one is missing.
 - 2026-12-29: `block` and `unblock` for one book after a copyright complaint. The database's own rules hide a blocked book. Its files do not know, so call `store.get` before reading any. Migration 15.
 - 2026-12-30: The importer of the free library (`packages/catalog`). Only a person approves a book: never set `approved` yourself, not even for a test book.
-- 2026-12-30: The free library's pages (`/books`), built only with `AUDRE_LIBRARY=1`. Without it the public site shows none. Test the site both ways.
+- 2026-12-30: The free library's pages (`/books`), built only with `AUDRE_LIBRARY=1`. Without it the site shows none. Test the site both ways.
+- 2026-12-30: The library, sign-up and paid plans are public. Real people may pay, so test buying only against the stand-in. The site still tells search engines to stay away.

@@ -17,7 +17,7 @@ const FORMATS = [
   ['Plain text', '/text-to-speech', 'Text, Markdown and HTML files, or anything you paste in.'],
 ] as const
 const FAQ = [
-  ['Is Audre really free?', <>Yes. The app that runs on your computer is free and complete, with no account and no listening limit. A paid cloud service will be for people who would rather not run anything themselves. It is not open yet. <a href="/pricing">See the prices</a></>],
+  ['Is Audre really free?', <>Yes. The app that runs on your computer is free and complete, with no account and no listening limit. A paid cloud service is there for people who would rather not run anything themselves. <a href="/pricing">See the prices</a></>],
   ['Does it work offline?', 'Yes. Audre downloads its voice once, about 107 MB. After that it needs no connection to read or to make audiobooks.'],
   ['What computer do I need?', <>It has been tested on Macs with Apple silicon. The core also passes its tests on Windows and Linux, but there is no download for them yet. Macs with Intel chips are not supported. <a href="/desktop">Details</a></>],
   ['Which languages does it read?', 'Audre’s own voices speak English, in American and British accents. It can also use the voices your device already has, which may cover many other languages.'],
@@ -47,7 +47,7 @@ export default function Home() {
 
     <section className="band"><div className="intro"><h2>Where it runs</h2></div>
       <div className="paths"><div><h3>On your computer</h3><p className="state yes">Works now</p><p>The whole reader, free, for any purpose. Use the Mac app, a browser on the same computer, or the command line. Put it on a home server to reach it from your other devices.</p><p><a href="/open-source">Open source</a> <a href="/self-hosted">Self-hosting</a></p></div>
-        <div><h3>In our cloud</h3><p className="state">Not open yet</p><p>For listening on any device without running anything. From {money(PLANS[0]!.cents)} a month, with a clear allowance and no surprise charges. Nothing in the free app is held back to sell it.</p><p><a href="/cloud">The plan for Cloud</a> <a href="/pricing">Pricing</a></p></div></div><Get /></section>
+        <div><h3>In our cloud</h3><p className="state">Paid</p><p>For listening on any device without running anything. From {money(PLANS[0]!.cents)} a month, with a clear allowance and no surprise charges. Nothing in the free app is held back to sell it.</p><p><a href="/cloud">About Audre Cloud</a> <a href="/pricing">Pricing</a></p></div></div><Get /></section>
 
     <section className="band questions"><div className="intro"><h2>Questions</h2><p><a href="/faq">All questions</a></p></div><div>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></section>
   </>

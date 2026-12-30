@@ -37,7 +37,7 @@ A second, simpler player would drift from the app. `apps/web/demo` builds the sa
 
 ## The hosted service uses PostgreSQL for everything but files (2026-12-28)
 
-Accounts, usage and the queue share one database, so a job, its cost and its result change together, and there is no Redis to run. The database itself keeps accounts apart, so a forgotten filter returns nothing. It joins by invitation only, because an open door needs email and abuse controls first.
+Accounts, usage and the queue share one database, so a job, its cost and its result change together, and there is no Redis to run. The database itself keeps accounts apart, so a forgotten filter returns nothing. It was by invitation only until email and abuse controls were there, and opened on 2026-12-30.
 
 ## Sync compares on the person's computer (2026-12-28)
 

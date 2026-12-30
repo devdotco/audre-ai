@@ -7,7 +7,7 @@ export function Plans({ offers }: { offers: Offer[] }) {
       <ul><li>Unlimited listening</li><li>All voices, and audiobook export</li><li>Works offline, and reads scanned pages</li></ul><p><a className="button primary" href="/download">Get Audre</a></p></div>
     {offers.map(o => <div key={o.id}><h2>{o.name}</h2><p className="price"><b>{money(o.cents)}</b> a month</p><p>{o.id === 'pro' ? 'The same service, for people who listen most days.' : 'We run it for you, so your library opens in any browser.'}</p>
       <ul><li>{o.hours} hours of new speech a month</li><li>About {books(o.hours)} long books a month</li><li>{o.storageGigabytes} GB for books and audiobooks</li></ul>
-      <p>{o.buy ? <a className="button" href={o.buy}>{`Choose ${o.name}`}</a> : <span className="state">Not open yet</span>}</p></div>)}
+      <p>{o.buy ? <a className="button" href={o.buy}>{`Choose ${o.name}`}</a> : <span className="state">Not for sale right now</span>}</p></div>)}
   </section>
 }
 

@@ -1,8 +1,8 @@
 # Legal pages: questions for counsel
 
-`/privacy` and `/terms` are drafts written without a lawyer. They describe what the software does today and what the hosted service is planned to do. They show a draft notice, and the public site cannot be built until `legalFrom` is set in `apps/marketing/src/site.ts`.
+`/privacy` and `/terms` were written without a lawyer. The owner put them into effect on 2026-12-30, by opening paid plans. **The questions below are still open.** Their date is `legalFrom` in `apps/marketing/src/site.ts`. If they change, raise `AUDRE_TERMS_VERSION` on the server too.
 
-## Decisions in the drafts
+## Decisions in them
 
 | Topic | What the draft says | Question |
 |---|---|---|

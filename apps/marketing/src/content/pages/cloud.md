@@ -1,7 +1,7 @@
 ---
 title: Audre Cloud
-heading: Audre Cloud is built, but not open
-description: A paid service for people who want their library on every device without running anything. You cannot buy it yet. This is what it does and what we promise.
+heading: Your library on every device
+description: A paid service for people who want their library on every device without running anything. What it does, what we promise, and what to know before you pay.
 group: cloud
 ---
 ## What it does
@@ -28,16 +28,22 @@ The free app stays complete and works without it. [How the two fit together](/op
 
 **A way out.** You can export your whole library, delete your account, and go back to the free app with everything you had.
 
-## What has to happen first
+## What to know first
 
-The service runs on its own server, by invitation only while we test it. The prices are set, and we have measured what an hour of speech costs. Still to do:
+- **It is new,** and runs on one small server. When several people start a book at the same moment, the first words can take up to 20 seconds. We sell only as many plans as the server can carry.
+- **It is not end-to-end encrypted.** The service has to open your books to read them. Keep a document you cannot share in the free app. [How files are handled](/security)
+- **Nobody outside the project has reviewed its security yet.**
+- **You may see the name DEV.co** on Stripe's pages and receipts. It belongs to the same company, Nead, LLC.
+- **English only,** in Audre's own voices.
 
-1. Take a first real payment, and refund it.
-2. A lawyer's review of the terms and privacy policy.
-3. A security review by someone outside the project.
+## How to start
 
-We have no date to give. We are not collecting names for a waiting list, because we would have nothing to tell you yet.
+1. [Create an account](https://app.audre.ai). We send a link to your email address.
+2. Open Settings, then Account, and choose a plan. Without one, an account cannot add books or make speech.
+3. Add a book and press play.
 
-## If you need this today
+Questions? [Write to us](/contact).
 
-[Run Audre on a server of your own](/self-hosted) and reach it from your other devices. If you would rather pay for something ready made, [our comparison](/compare) covers services that are open now.
+## If you would rather not pay
+
+The [free app](/download) does the same work on your computer. You can also [run Audre on a server of your own](/self-hosted) and reach it from your other devices.

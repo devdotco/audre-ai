@@ -1,7 +1,7 @@
 ---
 title: What works today
 heading: What works today
-description: Audre is version 0.1.0. This list separates what has been tested from what has not. Last checked on December 29, 2026.
+description: Audre is version 0.1.0. This list separates what has been tested from what has not. Last checked on December 30, 2026.
 group: resources
 ---
 ## Tested and working
@@ -43,12 +43,13 @@ group: resources
 - **Screen readers.** Nobody has tested Audre with VoiceOver or NVDA yet.
 - **Docker on a Raspberry Pi.** It runs on ARM servers, but nobody has tried a small computer.
 
+- **Audre Cloud.** It opened on December 30, 2026, on one small server. It has been tested by programs and by its makers, not yet by many people at once. Nobody outside the project has reviewed its security.
+
 ## Not built
 
 - Ready-made downloads for Windows and Linux. The apps build and pass their tests
 - A signed Mac download
 - Phone apps for the App Store and Google Play
-- A cloud service anyone can join. It is running, by invitation only
 - Other languages in Audre’s own voices. Your device’s voices may speak them
 - A large library of free books, and recordings of them. [What there is now](/books)
 

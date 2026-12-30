@@ -2,7 +2,7 @@
 
 `apps/cloud` serves many people from one address, with separate accounts. It is for operators. For your own library, use the local app or the ordinary Docker setup in [DEPLOYMENT.md](DEPLOYMENT.md), which need none of this.
 
-> One copy runs at app.audre.ai, by invitation only. See [ACCEPTANCE.md](ACCEPTANCE.md) for what was tested.
+> One copy runs at app.audre.ai, open to everyone since 2026-12-30. See [ACCEPTANCE.md](ACCEPTANCE.md) for what was tested.
 
 ## Parts
 

@@ -130,6 +130,11 @@ describe('what people are told', () => {
     await billing.checkPrices(); expect((await (await call('/v1/plans')).json()).map((p: Row) => p.id)).toEqual(['cloud', 'pro']); expect(await offered({ open: false })).toEqual([])
     expect(await offered({ live: true })).toEqual(['cloud', 'pro']); PLANS[1]!.approved = false; try { expect(await offered({ live: true })).toEqual(['cloud']) } finally { PLANS[1]!.approved = true }
   })
+  it('sells no more plans than there are places, and leaves those who have one alone', async () => {
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); const b = new Billing(stripe, { ...config, places: 1 }); await b.checkPrices(); expect(b.plans()).toHaveLength(2); await b.checkout('bob', 'bob@example.test', 'cloud')
+    await b.handle(event(subscription())); expect(b.plans()).toEqual([]); await expect(b.checkout('bob', 'bob@example.test', 'cloud')).rejects.toThrow(/places are taken/); expect(b.entitlement('ann').plan).toBe('cloud')
+    await b.handle(event(subscription({ status: 'canceled' }))); expect(b.plans()).toHaveLength(2); b.close()
+  })
   it('still knows the plan of people who pay an older price', () => {
     expect(planFor('audre_cloud_monthly_v1')?.id).toBe('cloud'); expect(planFor('audre_pro_monthly_v12')?.id).toBe('pro'); for (const key of ['audre_gold_monthly_v1', 'other_cloud_monthly_v1', null]) expect(planFor(key)).toBeUndefined()
     expect(lookupKeys(PLANS[0]!, 3)).toEqual(['audre_cloud_monthly_v1', 'audre_cloud_monthly_v2', 'audre_cloud_monthly_v3'])

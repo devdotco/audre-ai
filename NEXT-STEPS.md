@@ -49,14 +49,14 @@ In this order. Each is described as available only once it is tested.
 - [x] A page where assistants ask to be let in (OAuth). Still to try, by the owner: the Claude and ChatGPT websites
 - [x] Recent account activity, an email about new browsers, leaked passwords refused, and text from right to left
 - [x] Small MP3s while listening to the hosted service, and a capacity plan
-- [ ] A free library to search at audre.ai/books, asked for by the owner on 2026-12-30. The importer, the first 25 books, search, book pages and downloads are built, and switched off on the public site until the owner says so. Narration is next. The plan is in [docs/LIBRARY-PLAN.md](docs/LIBRARY-PLAN.md)
+- [ ] A free library to search at audre.ai/books, asked for by the owner on 2026-12-30. The importer, the first 25 books, search, book pages and downloads are built, and public since 2026-12-30. Narration is next. The plan is in [docs/LIBRARY-PLAN.md](docs/LIBRARY-PLAN.md)
 - [ ] More languages in our own voices, after a listener who speaks each one has judged them
 - [ ] Signed installers for Mac and Windows
 - [ ] Phone apps. First settle eSpeak NG, see `docs/LICENSE-AUDIT.md`
 
-## 5. Open the hosted service
+## 5. The hosted service, open since 2026-12-30
 
-1. Done: a server and app.audre.ai, by invitation only
+1. Done: a server, app.audre.ai, open sign-up and paid plans for 20 people. Add a worker before raising that
 2. Try a private R2 or S3 bucket for real
 3. Done: backups are kept 30 days, a restore is tested every week, and the server emails its admins about trouble. A second, encrypted copy goes to another machine every night
 4. A security review by someone else. Prepared on 2026-12-29: the reviewer starts with `docs/SECURITY-REVIEW.md`, our own findings are fixed, and `docs/INCIDENTS.md` says what to do in an emergency. The owner still has to choose and pay the reviewer
@@ -73,8 +73,7 @@ In this order. Each is described as available only once it is tested.
 | What | Why |
 |---|---|
 | Listen to a chapter in Heart and in Audre, and to a whole book | No person has judged the voice |
-| Buy a plan with a real card, then cancel and refund it | Checkout is open for this, but nobody has bought one |
-| An address someone reads | The contact page, terms and privacy policy all point to it |
+| Buy a plan with a real card, then cancel and refund it | Plans are on sale, but nobody has bought one |
 | Counsel's review | Privacy, terms, copyright, `docs/CATALOG.md` and the AGPL choice |
 | A private bucket | Files are on the server's own disk |
 | Apple and Windows signing certificates | Installers |
