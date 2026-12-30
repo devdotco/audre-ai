@@ -26,6 +26,10 @@ const CURRENCY: Record<string, [string, string, string, string]> = {
 /** Table cells are divided by lines on the page, and by pauses aloud. */
 export const readable = (text: string, kind: string): string => kind === 'table' ? text.replace(/\s*\|\s*/g, ', ') : text
 
+const HIGH = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+/** Digits as a power: "10" and "-6" make "10⁻⁶". */
+export const power = (n: string): string => n.replace(/\d/g, d => HIGH[+d]!).replace(/[-−–]/g, '⁻')
+
 /** Text as it should be spoken. English rules run only for English. */
 export function speechText(original: string, language = 'en', options: SpeechOptions = {}): string {
   let text = original.normalize('NFC').replace(/\u00AD/g, '').replace(/[\u200B\u2060\uFEFF]/g, '')
@@ -45,6 +49,10 @@ export function speechText(original: string, language = 'en', options: SpeechOpt
       const [one, many, centOne, centMany] = CURRENCY[sign]!
       const major = `${whole} ${whole === '1' ? one : many}`
       return part && +part ? `${major} and ${+part} ${+part === 1 ? centOne : centMany}` : major
+    })
+    text = text.replace(/(?<=[\p{L}\p{N})\]}|])(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/gu, (_, minus: string, digits: string) => {
+      const n = [...digits].map(d => HIGH.indexOf(d)).join('')
+      return !minus && n === '2' ? ' squared' : !minus && n === '3' ? ' cubed' : ` to the power of ${minus && 'minus '}${n}`
     })
     text = text.replace(/(\d)\s*%/g, '$1 percent').replace(/\s&\s/g, ' and ')
     text = text.replace(/\b(1[1-9]|20)(\d{2})\s?[–-]\s?(1[1-9]|20)(\d{2})\b/g, '$1$2 to $3$4')

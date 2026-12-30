@@ -3,7 +3,7 @@
 export const FORMAT_VERSION = 1
 
 /** A `note` is a footnote or endnote. */
-export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'quote' | 'code' | 'table' | 'image' | 'note'
+export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'quote' | 'code' | 'table' | 'image' | 'note' | 'formula'
 
 /** What an importer produces: exact source text, no speech changes. */
 export interface RawBlock {

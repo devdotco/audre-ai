@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { RawBlock, RawDocument, RawSection } from '@audre/document-format'
+import { power, type RawBlock, type RawDocument, type RawSection } from '@audre/document-format'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { ImportError } from './error.ts'
@@ -8,7 +8,7 @@ import type { Recognizer } from './ocr.ts'
 
 export interface Line { text: string; x: number; right: number; y: number; size: number }
 export interface Page { number: number; width: number; height: number; lines: Line[] }
-interface Paragraph { text: string; size: number; page: number; note?: boolean }
+interface Paragraph { text: string; size: number; page: number; kind?: 'note' | 'formula' }
 
 const MAX_PAGES = 5000
 /** Fewer letters than this may be only a stamp on a scanned page. */
@@ -85,29 +85,56 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?:
   return { title, ...(info?.Author?.trim() ? { author: info.Author.trim() } : {}), ...layoutToSections(pages, outline, title, !!onPage, read) }
 }
 
-/** Around a small raised number, until it is known whether a footnote has that number. */
+/** Around small raised numbers, until it is known whether a footnote has that number. */
 const RAISED = ['\uE000', '\uE001'] as const
-const settle = (text: string, notes: ReadonlySet<number>) => text.replace(/\uE000(\d+)\uE001/g, (_, n: string) => notes.has(+n) ? `[${n}]` : n)
+/** "m²" and "sin²" are powers. After any other word, a raised number names a note or a source. */
+const settle = (text: string, notes: ReadonlySet<number>) => text.replace(/(\p{L}*)\s?\uE000([^\uE001]*)\uE001/gu, (_, word: string, n: string) => word + (!notes.has(+n) && /^(?:[kcdmnµμ]?m|ft|in|mi|yd|sec|sin|cos|tan|sinh|cosh|tanh|log|ln|exp|dist)$/.test(word) && /^\d$/.test(n) ? power(n) : `[${n}]`))
+
+type Item = { text: string; x: number; y: number; width: number; size: number }
+/** Raised and lowered characters, each with the larger one it belongs to. They sit on a line of their own, a little above or below. */
+function scripts(items: Item[]): Map<Item, Item> {
+  const CELL = 6, cells = new Map<string, Item[]>(), key = (x: number, y: number) => `${Math.round(x / CELL)},${Math.round(y / CELL)}`
+  // Where each item ends. A few to a place are enough, and a page made to be slow stays quick.
+  for (const item of items) { const k = key(item.x + item.width, item.y), cell = cells.get(k); if (!cell) cells.set(k, [item]); else if (cell.length < 6) cell.push(item) }
+  const found = new Map<Item, Item>()
+  for (const item of [...items].sort((a, b) => a.x - b.x)) {
+    if (!item.text.trim() || item.text.length > 24) continue
+    let best: Item | undefined, least = Infinity
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -2; dy <= 2; dy++) for (const near of cells.get(key(item.x + dx * CELL, item.y + dy * CELL)) ?? []) {
+      if (near === item || near.x >= item.x + 0.5 || !near.text.trim()) continue
+      const base = found.get(near) ?? near, gap = item.x - near.x - near.width, away = Math.abs(item.y - base.y)
+      if (item.size > base.size * 0.8 || Math.abs(gap) > base.size * 0.3 || away > base.size * 0.65 || away < base.size * 0.05) continue
+      if (Math.abs(gap) + away < least) { least = Math.abs(gap) + away; best = base }
+    }
+    if (best) found.set(item, best)
+  }
+  return found
+}
 
 /** Joins items that share a baseline. A wide gap means a separate column. */
-export function toLines(items: { text: string; x: number; y: number; width: number; size: number }[]): Line[] {
-  const rows: (typeof items)[] = []
-  for (const item of [...items].sort((a, b) => b.y - a.y || a.x - b.x)) {
+export function toLines(items: Item[]): Line[] {
+  const rows: Item[][] = [], small = scripts(items), rowOf = new Map<Item, Item[]>()
+  for (const item of items.filter(i => !small.has(i)).sort((a, b) => b.y - a.y || a.x - b.x)) {
     const row = rows.findLast((r, i) => i >= rows.length - 3 && Math.abs(r[0]!.y - item.y) < Math.max(r[0]!.size, item.size) * 0.4)
     if (row) row.push(item); else rows.push([item])
+    rowOf.set(item, row ?? rows.at(-1)!)
   }
+  for (const [item, base] of small) rowOf.get(base)!.push(item)
   const lines: Line[] = []
   for (const row of rows) {
-    let line: Line | undefined
+    let line: Line | undefined, before: Item | undefined
     for (const item of row.sort((a, b) => a.x - b.x)) {
       const gap = line ? item.x - line.right : 0
       if (!line || gap > Math.max(line.size, item.size) * 1.4) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size })
       else {
         // The number of a footnote after a word. After a number or a single letter it is more likely a power.
-        const raised = item.size <= line.size * 0.8 && item.y - line.y > line.size * 0.15 && /^\d{1,3}$/.test(item.text.trim()) && /(?:\p{L}{2}|\p{P})\s?$/u.test(line.text)
-        line.text += raised ? RAISED[0] + item.text.trim() + RAISED[1] : (gap > item.size * 0.15 && !/\s$/.test(line.text) && !/^\s/.test(item.text) ? ' ' : '') + item.text
+        const own = item.text.trim(), up = item.size <= line.size * 0.8 && item.y - line.y > line.size * 0.15
+        // After a lowered letter it is a power too: the square of g with a small t.
+        const raised = up && !(before && small.has(before)) && /^\d{1,3}(?:\s?[,–-]\s?\d{1,3})*$/.test(own) && /(?:\p{L}{2}|[.,;:!?”"’])\s?$/u.test(line.text)
+        line.text += raised ? RAISED[0] + own + RAISED[1] : up && /^[-−–]?\d{1,3}$/.test(own) && /[\p{L}\p{N})\]}|‖]$/u.test(line.text) ? power(own) : small.has(item) ? own : (gap > item.size * 0.15 && !/\s$/.test(line.text) && !/^\s/.test(item.text) ? ' ' : '') + item.text
         line.right = Math.max(line.right, item.x + item.width); line.size = Math.max(line.size, item.size)
       }
+      before = item
     }
   }
   return lines.map(l => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter(l => l.text)
@@ -135,6 +162,40 @@ export function readingOrder(lines: Line[], width: number): Line[][] {
   }
   flush()
   return columns
+}
+
+/** Signs that text does not have. */
+const SIGNS = /[=≤≥≠≈≡∼∝<>+±×÷·√∑∏∫∂∇∞∈∉⊂⊆∪∩→←⇒↦∀∃|^\u{1D400}-\u{1D7FF}]/u
+const NAMES = /\b(?:sin|cos|tan|tanh|exp|log|max|min|lim|sup|inf|arg|argmax|argmin|softmax|det|dim|mod|var|cov)\b/gi
+/** Little words that sentences have, and formulas and charts do not. */
+const PROSE = /\b(?:the|an?|is|are|was|be|and|for|with|of|to|in|by|on|at|as|from|let|that|this|these|can|we|has|have|where|whenever|when|there|such|use|then|which|it|its|if|any|all|so|not)\b/g
+/** How much of a line is words, from 0 to 1. Scripts that join or stack letters count whole. */
+const wordy = (text: string) => (text.replace(NAMES, '').match(/\p{Lo}|\p{L}{3,}/gu)?.join('').length ?? 0) / Math.max(1, text.replace(/\s/g, '').length)
+/** A formula on a line of its own, or loose pieces of one, of a chart or of a table: true for each line that no one would read out. */
+export function loose(column: Line[], body: number): boolean[] {
+  const share = column.map(l => wordy(l.text)), big = (l: Line) => l.size >= body * 1.18 && /[\p{L}\p{N}]/u.test(l.text)
+  const edge = Math.min(...column.map(l => l.x)), width = Math.max(...column.map(l => l.right)) - edge
+  const odd = column.map((l, i) => {
+    if (share[i]! >= 0.5 || big(l)) return false
+    // A sentence with a good deal of mathematics in it is still a sentence.
+    const little = l.text.match(PROSE)?.length ?? 0
+    if (little > 1 || (little && share[i]! >= 0.35) || (share[i]! >= 0.25 && l.x - edge < body * 2.5 && l.right - edge > width * 0.9)) return false
+    const above = column.slice(Math.max(0, i - 3), i).findLast((o, k, all) => wordy(o.text) >= 0.5 && all.length - k <= 3)
+    // The end of a paragraph can be "k = 5." It follows closely, and starts where lines start.
+    if (above && above.right - above.x > width * 0.4 && above.y - l.y > 0 && above.y - l.y < body * 1.45 && l.size > above.size * 0.95 && l.x - above.x < body * 2.5 && !(SIGNS.test(l.text) && l.x - above.x > body * 1.2)) return false
+    // "Oh!" and "No." are what people say in stories. Stars divide them.
+    if (l.size > body * 0.9 && !SIGNS.test(l.text) && (/^[^\d]*\p{L}{2}[^\d]*[.!?…]["”’')]*$/u.test(l.text) || /^[*•\s–—-]+$/.test(l.text))) return false
+    // The number of a heading, printed apart from its words.
+    if (column.some((o, k) => k !== i && Math.abs(k - i) < 3 && Math.abs(o.y - l.y) < 1 && o.x > l.x && share[k]! >= 0.7 && !SIGNS.test(l.text))) return false
+    return share[i]! < 0.15 || SIGNS.test(l.text) || l.size < body * 0.9
+  })
+  // A page number, "No." or "* * *" by itself is not a formula. There is a sign, or there are several.
+  const cluster = (i: number) => { let n = 0; for (let k = Math.max(0, i - 6); k <= Math.min(column.length - 1, i + 6); k++) if (odd[k]) n++; return n }
+  const sure = odd.map((o, i) => o && ((/[=≤≥≈∑∫∏√]/.test(column[i]!.text) && column[i]!.text.length > 4) || cluster(i) >= 3))
+  // Words between such pieces are the labels of a chart, or "if" and "where" inside a formula.
+  // "Now we compute" between two formulas is still something to say.
+  const says = (l: Line) => l.size > body * 0.95 && (l.text.match(/\p{L}{2,}/gu)?.length ?? 0) >= 3 && l.text.toLowerCase().match(PROSE)
+  return sure.map((s, i) => s || (!says(column[i]!) && !!sure[i - 1] && !!sure[i + 1] && !big(column[i]!) && column[i]!.right - column[i]!.x < width * 0.4 && !/[.!?:,;]$/.test(column[i]!.text)))
 }
 
 const SYMBOL = '[*∗†‡§¶]', ALONE = new RegExp(`^(?:\\d{1,3}|${SYMBOL}{1,2})$`), MARKED = new RegExp(`^(?:(\\d{1,3})\\s?(?=[\\p{L}“"‘(])|${SYMBOL}{1,2}\\s?(?=\\S))`, 'u')
@@ -193,12 +254,17 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   for (const page of kept) {
     let firstOnPage = true; const from = paragraphs.length ? paragraphs.length - 1 : 0, numbers = new Set<number>()
     for (const all of readingOrder(page.lines, page.width)) {
-      const { text: column, notes, numbers: found, last: counted } = footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined); noted = counted; found.forEach(n => numbers.add(n))
+      const { text: kept, notes, numbers: found, last: counted } = footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined); noted = counted; found.forEach(n => numbers.add(n))
+      // A scan has specks and misread letters, which look much the same.
+      const aside = read ? [] : loose(kept, body), column = kept.filter((_, i) => !aside[i])
       const edge = Math.min(...column.map(l => l.x)), rightEdge = Math.max(...column.map(l => l.right))
       const gaps = column.slice(1).map((l, i) => column[i]!.y - l.y).filter(g => g > 0).sort((a, b) => a - b)
       const leading = gaps[Math.floor(gaps.length / 3)] ?? body * 1.2
-      column.forEach((line, i) => {
-        const previous = column[i - 1], last = paragraphs.at(-1)
+      let i = 0, piece: Paragraph | undefined
+      kept.forEach((line, k) => {
+        if (aside[k]) { if (piece && waiting.at(-1) === piece) piece.text += ` ${line.text}`; else waiting.push(piece = { text: line.text, size: body, page: page.number, kind: 'formula' }); return }
+        piece = undefined
+        const previous = column[i++ - 1], last = paragraphs.at(-1)
         const sameSize = last && Math.abs(last.size - line.size) < body * 0.12
         const ended = last && /[.!?:;…]["”’)\]]?$/.test(last.text)
         let join: boolean
@@ -215,7 +281,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
         else { paragraphs.push(...waiting.splice(0), { text: line.text, size: line.size, page: page.number }) }
         firstOnPage = false
       })
-      waiting.push(...notes.map(text => ({ text, size: body, page: page.number, note: true })))
+      waiting.push(...notes.map(text => ({ text, size: body, page: page.number, kind: 'note' as const })))
       if (notes.length) before = waiting.at(-1)
     }
     for (const p of paragraphs.slice(from)) p.text = settle(p.text, numbers)
@@ -223,9 +289,9 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
 
   paragraphs.push(...waiting); for (const p of paragraphs) p.text = settle(p.text, new Set())
 
-  const isHeading = (p: Paragraph) => p.size >= body * 1.18 && p.text.length < 200
+  const isHeading = (p: Paragraph) => !p.kind && p.size >= body * 1.18 && p.text.length < 200
   const headingSizes = [...new Set(paragraphs.filter(isHeading).map(p => Math.round(p.size)))].sort((a, b) => b - a)
-  const blocks: RawBlock[] = paragraphs.map(p => p.note ? { kind: 'note', text: p.text, page: p.page } : isHeading(p)
+  const blocks: RawBlock[] = paragraphs.map(p => p.kind ? { kind: p.kind, text: p.text, page: p.page } : isHeading(p)
     ? { kind: 'heading', text: p.text, level: Math.min(6, headingSizes.indexOf(Math.round(p.size)) + 1), page: p.page }
     : /^[•▪◦‣]\s*/.test(p.text) ? { kind: 'listItem', text: p.text.replace(/^[•▪◦‣]\s*/, ''), page: p.page } : { kind: 'paragraph', text: p.text, page: p.page })
 

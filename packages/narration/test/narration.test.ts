@@ -79,6 +79,10 @@ describe('narrator', () => {
     const { narrator, id, document, sentences, voice, library } = setup([['Hi.']], new Tone(), [{ kind: 'note', text: '1 By Ada.' }]), last = sentences.at(-1)!
     expect(await narrator.sentence(id, document, last, voice)).toBeNull(); library.saveSettings({ skipNotes: false }); expect(await narrator.sentence(id, document, last, voice)).toBeTruthy()
   })
+  test('formulas follow the settings', async () => {
+    const { narrator, id, document, sentences, voice, library } = setup([['Hi.']], new Tone(), [{ kind: 'formula', text: 'a = b²' }]), last = sentences.at(-1)!
+    expect(await narrator.sentence(id, document, last, voice)).toBeNull(); library.saveSettings({ skipFormulas: false }); expect(await narrator.sentence(id, document, last, voice)).toBeTruthy()
+  })
   test('lists of references follow the settings', async () => {
     const works = ['[1] A. Lamp. 1999.', '[2] B. Wick. 2004.', '[3] C. Flame. 2011.'].map(text => ({ kind: 'paragraph' as const, text })), { narrator, id, document, sentences, voice, library } = setup([['Hi.']], new Tone(), [{ kind: 'heading', text: 'References', level: 1 }, ...works])
     const read = () => Promise.all(sentences.filter(s => s.endsBlock).map(s => narrator.sentence(id, document, s, voice).then(Boolean)))

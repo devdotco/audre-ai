@@ -6,7 +6,7 @@ import type { RawDocument } from '@audre/document-format'
 import { fetchPublic, importFile, importUrl, postPublic } from '../src/index.ts'
 import { resolvePath } from '../src/epub.ts'
 import { isPublicAddress } from '../src/fetch.ts'
-import { layoutToSections, type Line } from '../src/pdf.ts'
+import { layoutToSections, toLines, type Line } from '../src/pdf.ts'
 import { epub, pdf, type Run } from './fixtures.ts'
 
 const texts = (d: RawDocument) => d.sections.map(s => [s.title, ...s.blocks.map(b => b.text)])
@@ -94,12 +94,27 @@ describe('pdf', () => {
       [...column(60, ['A new day.'], 700), small(300, 'Figure 1. Weights of lamps, in the units'), small(290, '4 kilograms, 5 kilograms')],
     ]), 'notes.pdf')
     expect(doc.sections.flatMap(s => s.blocks).map(b => [b.kind, b.text])).toEqual([
-      ['paragraph', 'Lamps are warm[1] and the evening is long, which is why the people of the house sat down together and read aloud until the oil ran out. Then they went to bed at x 2 and slept.'],
+      ['paragraph', 'Lamps are warm[1] and the evening is long, which is why the people of the house sat down together and read aloud until the oil ran out. Then they went to bed at x² and slept.'],
       ['note', '1 See the lamp book, which is long and has many pages.'], ['note', '2 Not about lamps at all, but it goes on over here.'], ['note', '3 A third.'],
       ['paragraph', 'A new day.'], ['paragraph', 'Figure 1. Weights of lamps, in the units 4 kilograms, 5 kilograms']])
   })
   test('a scan is reported, not imported as an empty book', async () => {
     await expect(load(pdf([[], []]), 'scan.pdf')).rejects.toThrow('probably a scan')
+  })
+  test('formulas and the pieces of a chart stand apart, powers are kept, and sentences with mathematics stay whole', () => {
+    const line = (text: string, y: number, x = 50, size = 10): Line => ({ text, x, right: x + text.length * 5, y, size }), full = 'Plain words that make up the body of the page, one line after another, in order.'
+    const read = (lines: Line[]) => layoutToSections([{ number: 1, width: 600, height: 800, lines }], [], 'T').sections.flatMap(s => s.blocks).map(b => [b.kind, b.text])
+    expect(read([line(full, 700), line('and so the rate is', 688), line('r = a + b (1)', 660, 200), line('where a = 1 and b is the rest, for all k ≤ n and x ∈ X. Let c = 2, d = 3', 632), line('k = 5.', 620),
+      line('0.1', 590, 200, 7), line('Now we compute', 585, 50), line('0.2', 580, 200, 7), line('Loss', 570, 200, 7), line('0.3', 560, 200, 7), line(full, 530)])).toEqual([
+      ['paragraph', `${full} and so the rate is`], ['formula', 'r = a + b (1)'], ['paragraph', 'where a = 1 and b is the rest, for all k ≤ n and x ∈ X. Let c = 2, d = 3 k = 5.'], ['formula', '0.1'], ['paragraph', 'Now we compute'], ['formula', '0.2 Loss 0.3'], ['paragraph', full]])
+    // A story has short lines, numbers and stars, and none of them is a formula.
+    expect(read([line('12', 740, 290), line('“No.”', 700, 65), line('* * *', 670, 280), line('He knew.', 640, 65), line('Oh!', 628, 65), line(full, 600)]).map(b => b[0])).not.toContain('formula')
+    const item = (text: string, x: number, y = 500, size = 10) => ({ text, x, y, width: text.length * size / 2, size })
+    expect(toLines([item('It took 10', 50), item('6', 100, 504, 7), item(' steps of R', 104), item('ij', 159, 498, 7), item(' and x', 166), item('−1', 196, 504, 7), item('.', 203)]).map(l => l.text)).toEqual(['It took 10⁶ steps of Rij and x⁻¹.'])
+    expect(toLines([item('the square g', 50), item('t', 110, 498, 7), item('2', 114, 504, 7), item(' is', 118)]).map(l => l.text)).toEqual(['the square gt² is'])
+  })
+  test('a page of a million scripts is laid out quickly', () => {
+    const started = Date.now(); toLines(Array.from({ length: 60_000 }, (_, i) => ({ text: 'i', x: i % 500, y: 500 - (i % 3), width: 3, size: i % 2 ? 6 : 10 }))); expect(Date.now() - started).toBeLessThan(5000)
   })
   test('a chapter begins at its own title, even when that is printed on two lines', () => {
     const line = (text: string, y: number, size = 10): Line => ({ text, x: 50, right: 50 + text.length * 5, y, size }), body = (y: number) => line('Plain words that make up the body of the page, line after line.', y)
@@ -110,6 +125,11 @@ describe('pdf', () => {
 
 test.each([['x.epub', [1, 2, 3], 'not a readable EPUB'], ['x.pdf', [72, 105], 'not a readable PDF'], ['x.docx', [72, 105], 'not a readable Word'], ['x.txt', [72, 1, 2], 'Audre can open']] as const)('%s that is not one inside is refused', async (name, data, message) => { await expect(importFile({ data: new Uint8Array(data), name })).rejects.toThrow(message) })
 
+test('mathematics in a web page or book is kept', async () => {
+  const math = (inner: string, more = '') => `<math${more}><semantics><mrow>${inner}</mrow><annotation encoding="application/x-tex">\\frac{a}{b}</annotation></semantics></math>`, square = '<msup><mi>x</mi><mn>2</mn></msup>'
+  const blocks = (await load(`<h1>M</h1><p>Let ${math(square)} be 10<sup>6</sup> m<sup>2</sup>.</p>${math(`${square}<mo>=</mo><mfrac><mi>a</mi><mi>b</mi></mfrac>`, ' display="block"')}<p>Done.</p>`, 'm.html')).sections.flatMap(s => s.blocks)
+  expect(blocks.map(b => [b.kind, b.text])).toEqual([['heading', 'M'], ['paragraph', 'Let x² be 10⁶ m².'], ['formula', 'x² = a/b'], ['paragraph', 'Done.']])
+})
 test('markdown, html and text', async () => {
   expect(texts(await load('---\ntitle: x\n---\n# Book\n\n## A\n\nHi *you*.\n\n- one\n- two\n\n## B\n\n| a | b |\n|-|-|\n| 1 | 2 |\n\n<script>x</script>', 'n.md'))).toEqual([['A', 'Book', 'A', 'Hi you.', 'one', 'two'], ['B', 'B', 'a | b\n1 | 2']])
   const text = await load('Chapter 1\n\nIt was\nlate.\n\nPart of me knew.\n\nChapter 2\n\nEnd.', 't.txt')
