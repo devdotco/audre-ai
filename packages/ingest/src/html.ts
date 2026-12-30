@@ -5,6 +5,11 @@ import type { BlockKind, RawBlock, RawSection } from '@audre/document-format'
 const BLOCKS = new Set('address article aside blockquote body center dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html li main nav ol p pre section summary table ul'.split(' '))
 const SKIP = new Set('head script style noscript template iframe object embed svg math button input select textarea audio video canvas'.split(' '))
 
+/** How EPUBs and web pages mark footnotes and endnotes, one or a list of them. */
+const NOTE = /(?:^|[\s-])(?:footnotes?|endnotes?|rearnotes?)(?:\s|$)/
+/** How Word files name them, once turned into HTML. */
+const WORD_NOTE = /^(?:foot|end)note-\d+$/
+
 export interface HtmlContent { blocks: RawBlock[]; anchors: Map<string, number>; title?: string }
 type Node = T.ChildNode | T.Document
 const attr = (el: T.Element, name: string) => el.attrs.find(a => a.name === name)?.value
@@ -42,6 +47,9 @@ export function htmlToBlocks(html: string, asset: (src: string) => string | unde
       return
     }
     if (/^h[1-6]$/.test(tag)) return inside({ kind: 'heading', level: +tag[1]! }, node)
+    if (NOTE.test(attr(node, 'epub:type') ?? '') || NOTE.test(attr(node, 'role') ?? '') || (tag === 'li' && WORD_NOTE.test(id ?? ''))) return inside({ kind: 'note' }, node)
+    // Paragraphs and lists inside a note are still the note.
+    if (context.kind === 'note' && (tag === 'li' || tag === 'blockquote')) return inside(context, node)
     if (tag === 'li') return inside({ kind: 'listItem' }, node)
     if (tag === 'blockquote') return inside({ kind: 'quote' }, node)
     if (tag === 'pre') return inside({ kind: 'code' }, node)

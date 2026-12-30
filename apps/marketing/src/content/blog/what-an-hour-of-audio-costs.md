@@ -38,7 +38,7 @@ That is cheap, but it is not nothing. Someone who listens for four hours a day w
 ## What follows from this
 
 - **The app on your computer has no limit.** There is nothing to pay for.
-- **A cloud service has to have one.** If we [open one](/cloud), it will come with a number of hours, shown to you. We would not call it unlimited and hope that you never test it.
+- **A cloud service has to have one.** [Audre Cloud](/cloud) comes with a number of hours, shown to you. We do not call it unlimited and hope that you never test it.
 
 ## Try it on your own machine
 

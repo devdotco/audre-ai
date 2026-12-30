@@ -2,7 +2,8 @@
 /** Bump when the meaning of stored documents changes; importers must migrate. */
 export const FORMAT_VERSION = 1
 
-export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'quote' | 'code' | 'table' | 'image'
+/** A `note` is a footnote or endnote. */
+export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'quote' | 'code' | 'table' | 'image' | 'note'
 
 /** What an importer produces: exact source text, no speech changes. */
 export interface RawBlock {

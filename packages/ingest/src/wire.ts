@@ -36,7 +36,7 @@ export function frames(got: (value: unknown) => void, bad: () => void): (part: B
 
 const text = (v: unknown, most = Infinity): v is string => typeof v === 'string' && v.length <= most, maybe = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v), record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v), list = (v: unknown, ok: (v: unknown) => boolean) => Array.isArray(v) && v.every(x => ok(x)), count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
 const text1 = (v: unknown) => text(v)
-const KINDS = new Set<unknown>(['heading', 'paragraph', 'listItem', 'quote', 'code', 'table', 'image'] satisfies BlockKind[])
+const KINDS = new Set<unknown>(['heading', 'paragraph', 'listItem', 'quote', 'code', 'table', 'image', 'note'] satisfies BlockKind[])
 const picture = (v: unknown) => record(v) && text(v['name'], 300) && /^[\w.-]+$/.test(v['name']) && ['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(v['mime'] as string) && v['data'] instanceof Uint8Array
 /** The shape of a book or feed, so a reader that was taken over cannot hand anything else to the rest. */
 export function isAnswer(v: unknown, gives: Kind): boolean {

@@ -34,7 +34,7 @@ Tables, figures and formulas are sometimes easier to look at. Choose **More**, t
 
 ## Papers and reports
 
-Academic writing is full of marks made for the eye. By default Audre leaves out citation numbers such as [3, 7], web addresses and the list of references at the end, and reads "Fig. 2" as "figure 2" and "pp. 40–44" as "pages 40 to 44". Try it:
+Academic writing is full of marks made for the eye. By default Audre leaves out citation numbers such as [3, 7], web addresses, footnotes and the list of references at the end, and reads "Fig. 2" as "figure 2" and "pp. 40–44" as "pages 40 to 44". Try it:
 
 [[speech]]
 

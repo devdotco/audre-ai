@@ -29,6 +29,17 @@ describe('epub', () => {
     await expect(load(epub(chapter, { extra: enc('http://www.w3.org/2001/04/xmlenc#aes128-cbc') }), 'x.epub')).rejects.toThrow('DRM')
     expect((await load(epub(chapter, { extra: enc('http://www.idpf.org/2008/embedding') }), 'x.epub')).sections).toHaveLength(1)
   })
+  test('footnotes and endnotes are known as notes, whatever is inside them', async () => {
+    const doc = await load(epub({ 'one.xhtml': '<html xmlns:epub="http://www.idpf.org/2007/ops"><body><h1>One</h1><p>Text.<a epub:type="noteref" href="#n">1</a></p><aside epub:type="footnote" id="n"><p>1. Aside.</p><blockquote>Quoted.</blockquote></aside><p>More.</p><section role="doc-endnotes"><h2>Notes</h2><ol><li>End.</li></ol></section><ul><li>Item</li></ul></body></html>' }), 'x.epub')
+    expect(doc.sections.flatMap(s => s.blocks).map(b => [b.kind, b.text])).toEqual([['heading', 'One'], ['paragraph', 'Text.[1]'], ['note', '1. Aside.'], ['note', 'Quoted.'], ['paragraph', 'More.'], ['heading', 'Notes'], ['note', 'End.'], ['listItem', 'Item']])
+  })
+  test('the footnotes of a Word file', async () => {
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/relationships'
+    const file = zipSync({ '[Content_Types].xml': strToU8('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>'),
+      '_rels/.rels': strToU8(`<Relationships xmlns="${P}"><Relationship Id="r1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`), 'word/_rels/document.xml.rels': strToU8(`<Relationships xmlns="${P}"><Relationship Id="r2" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`),
+      'word/document.xml': strToU8(`<w:document ${W}><w:body><w:p><w:r><w:t>The lamp was lit.</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p></w:body></w:document>`), 'word/footnotes.xml': strToU8(`<w:footnotes ${W}><w:footnote w:id="2"><w:p><w:r><w:t>By Ada.</w:t></w:r></w:p></w:footnote></w:footnotes>`) })
+    const blocks = (await load(file, 'x.docx')).sections.flatMap(s => s.blocks); expect(blocks.map(b => b.kind)).toEqual(['paragraph', 'note']); expect(blocks[0]!.text).toBe('The lamp was lit.[1]'); expect(blocks[1]!.text).toContain('By Ada.')
+  })
   test('paths cannot climb out of the archive', () => {
     expect(resolvePath('OEBPS/b.opf', '../../../etc/passwd')).toBe('etc/passwd')
     expect(resolvePath('OEBPS/t/b.opf', '../c%20d.xhtml#x')).toBe('OEBPS/c d.xhtml')
@@ -74,6 +85,18 @@ describe('pdf', () => {
       'A new paragraph.'])
     expect(blocks.map(b => b.page)).toEqual([1, 1, 3])
     expect(doc.warnings).toEqual([expect.stringContaining('Skipped 6'), expect.stringContaining('page 4')])
+  })
+  test('footnotes wait for the end of the paragraph around them, and numbers in the text lead to them', async () => {
+    const small = (y: number, text: string, x = 60): Run => ({ x, y, size: 8, text }), mark = (x: number, y: number, n: string): Run => ({ x, y, size: 6, text: n })
+    const doc = await load(pdf([
+      [...column(60, ['Lamps are warm', 'and the evening is long, which is why the', 'people of the house sat down together and'], 700), mark(140, 704, '1'), small(100, '1 See the lamp book, which is long and'), small(90, 'has many pages.'), mark(60, 74, '2'), small(70, 'Not about lamps at all, but it goes', 66)],
+      [...column(60, ['read aloud until the oil ran out. Then', 'they went to bed at x', 'and slept.'], 700), mark(172, 690, '2'), small(100, 'on over here.'), small(90, '3 A third.')],
+      [...column(60, ['A new day.'], 700), small(300, 'Figure 1. Weights of lamps, in the units'), small(290, '4 kilograms, 5 kilograms')],
+    ]), 'notes.pdf')
+    expect(doc.sections.flatMap(s => s.blocks).map(b => [b.kind, b.text])).toEqual([
+      ['paragraph', 'Lamps are warm[1] and the evening is long, which is why the people of the house sat down together and read aloud until the oil ran out. Then they went to bed at x 2 and slept.'],
+      ['note', '1 See the lamp book, which is long and has many pages.'], ['note', '2 Not about lamps at all, but it goes on over here.'], ['note', '3 A third.'],
+      ['paragraph', 'A new day.'], ['paragraph', 'Figure 1. Weights of lamps, in the units 4 kilograms, 5 kilograms']])
   })
   test('a scan is reported, not imported as an empty book', async () => {
     await expect(load(pdf([[], []]), 'scan.pdf')).rejects.toThrow('probably a scan')
