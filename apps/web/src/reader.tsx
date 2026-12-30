@@ -146,7 +146,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     {original && <main className="original" aria-label="Pages"><Suspense fallback={<p className="muted">Opening the pages…</p>}><Pages id={summary.id} title={summary.title} page={pageAt(state.sentence)} onListen={p => { const n = flat.findIndex(f => (f.block.page ?? 0) >= p); if (n >= 0) void player.play(n) }} /></Suspense></main>}
     {!original && <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
       {viewing === 0 && doc.warnings.map(w => <p key={w} className="warning">{w}</p>)}
-      {page?.blocks.map((b, i) => <Fragment key={b.id}>{settings.skipReferences && references.has(b.id) && !references.has(page.blocks[i - 1]?.id ?? -1) && <p className="warning">This list of references is not read aloud. You can change that in <a href="#/settings">Settings</a>.</p>}<BlockView block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} /></Fragment>)}
+      {page?.blocks.map((b, i) => <Fragment key={b.id}>{settings.skipReferences && references.has(b.id) && !references.has(page.blocks[i - 1]?.id ?? -1) && <p className="warning">This list of references is not read aloud. You can change that in <a href="#/settings">Settings</a>.</p>}<BlockView block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} quiet={settings.skipNotes} /></Fragment>)}
       <nav className="turn" aria-label="Chapters">{viewing > 0 && <button onClick={() => setViewing(viewing - 1)}><Icon name="back" size={16} />{doc.sections[viewing - 1]!.title}</button>}<div className="spacer" />{viewing < doc.sections.length - 1 && <button onClick={() => setViewing(viewing + 1)}>{doc.sections[viewing + 1]!.title}<Icon name="next" size={16} /></button>}</nav>
     </main>}
     <footer className="player" aria-label="Player">
@@ -179,7 +179,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
 }
 
 /** Each paragraph finds its own direction, so an Arabic quotation in an English book reads from the right, and the other way round. */
-function BlockView({ block, id, current, lit, peek }: { block: Block; id: string; current: number; lit: Set<number>; peek: Peek | undefined }) {
+function BlockView({ block, id, current, lit, peek, quiet }: { /** Footnotes are not read aloud. */ quiet: boolean; block: Block; id: string; current: number; lit: Set<number>; peek: Peek | undefined }) {
   if (block.kind === 'image') return <figure><img src={`/api/v1/documents/${id}/assets/${encodeURIComponent(block.asset!)}`} alt={block.text} loading="lazy" /></figure>
   const parts: React.ReactNode[] = []
   let at = 0
@@ -193,6 +193,7 @@ function BlockView({ block, id, current, lit, peek }: { block: Block; id: string
     case 'quote': return <blockquote dir="auto">{parts}</blockquote>
     case 'listItem': return <p dir="auto" className="item">{parts}</p>
     case 'code': case 'table': return <pre dir="auto">{parts}</pre>
+    case 'note': return <div className="footnote"><small>{quiet ? 'Footnote, not read aloud' : 'Footnote'}</small><p dir="auto">{parts}</p></div>
     default: return <p dir="auto">{parts}</p>
   }
 }

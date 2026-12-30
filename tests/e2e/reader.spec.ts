@@ -64,6 +64,21 @@ test('a list of references is passed over in both directions, and can be turned 
     await expect(page.getByText('This list of references is not read aloud.')).toHaveCount(0)
   } finally { await request.patch('/api/v1/settings', { data: { skipReferences: true } }); await request.delete(`/api/v1/documents/${document.id}`) }
 })
+test('a footnote is passed over while listening, and can be turned on', async ({ page, request }) => {
+  const html = '<h1>Lamps</h1><p>Lamps are warm.<sup><a href="#n">1</a></sup></p><aside role="doc-footnote" id="n">Mostly, that is.</aside><p>Good night.</p>'
+  const { document } = await (await request.post('/api/v1/documents?name=note.html', { data: Buffer.from(html) })).json() as { document: { id: string } }, asked: number[] = []
+  page.on('request', r => { const n = /sentences\/(\d+)\/audio/.exec(r.url())?.[1]; if (n) asked.push(+n) })
+  try {
+    await page.goto(`/#/book/${document.id}`); await expect(page.getByText('Footnote, not read aloud')).toBeVisible()
+    const note = +(await page.getByText('Mostly, that is.').getAttribute('data-s'))!; expect(note).toBeGreaterThan(0)
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect(page.locator('.current')).toContainText('Good night.', { timeout: 30_000 }); await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15_000 })
+    expect(asked, `asked for ${asked.join()}`).not.toContain(note)
+    await page.keyboard.press('ArrowLeft'); await expect(page.locator('.current')).toContainText('Lamps are warm.')
+    await page.goto('/#/settings'); const box = page.getByLabel('Skip footnotes'); await expect(box).toBeChecked(); await box.click(); await expect(page.getByText('Saved.')).toBeVisible()
+    await page.goto(`/#/book/${document.id}`); await page.getByText('Lamps are warm.').click(); await expect.poll(() => asked.includes(note), { timeout: 30_000 }).toBe(true); await expect(page.getByText('Footnote, not read aloud')).toHaveCount(0)
+  } finally { await request.patch('/api/v1/settings', { data: { skipNotes: true } }); await request.delete(`/api/v1/documents/${document.id}`) }
+})
 test('search, contents, voice change and seeking', async ({ page }) => {
   await page.goto('/'); await page.getByRole('link', { name: /Down|alice/i }).first().click(); await page.getByRole('button', { name: 'Contents' }).click(); await page.locator('.contents button').first().click()
   await expect.poll(() => at(page)).toBe(0); await page.keyboard.press('ArrowRight'); await expect.poll(() => at(page)).toBe(1); await page.keyboard.press('l'); await expect.poll(() => at(page)).toBeGreaterThan(3)

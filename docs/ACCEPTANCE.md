@@ -30,7 +30,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Clean install | On 2026-12-30, from an empty home folder on this Mac with Node 26, following the instructions word for word. They failed at `corepack enable`, which newer Node versions leave out, and were rewritten. The new ones worked: 18 s to install, 1 s to build, and the first sentence was heard 63 s after starting, 62 of them for the voice to arrive. CI repeats this on Linux and Windows, without the voice. **Nobody else has tried it on their own computer** |
 | Voice quality | **No person has listened.** All checks so far were by machine |
 
-## Website: built, not published
+## Website
 
 | Gate | State |
 |---|---|
@@ -53,6 +53,8 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Folders | App, hosted service, sync, backups, and libraries from before folders |
 | Word marking | Real voice in a real browser. Compared with Whisper on 43 words: median 0.025 s apart, 0.2 s at most. The sound is identical with and without it. Tried with both model sizes, on one voice |
 | Voices of the device | A stand-in for the browser's speech in tests. By hand on this Mac: a real Spanish voice read four sentences to the end with every word marked. **No phone has been tried,** and nobody who speaks another language has judged one |
+| Footnotes | EPUB and Word files say what is a footnote. In a PDF it is worked out from the type size, the place on the page and the numbering. In 11 papers from arXiv, 89 were found, checked by reading them, and nothing else was taken for one. At least one footnote was missed, and is read as before. **Only on papers, and not on scans** |
+| Source numbers after a full stop | "It works.[1] Then" was cut inside the brackets, so the number was read aloud even with citations off. Found on 2026-12-30 by the footnote test and fixed. Books added before keep the old cut until their file is read again |
 | Lists of references | Found whole in five real papers from arXiv, 11 to 18% of each, and what follows was still read. Only in English, and only under headings such as References, Bibliography or Works cited. **Not tried on a real book** |
 | Scanned pages | Made-up scans word for word, one page each of four real books from the Internet Archive, and one 29-page book in 62 s on an M4. **No error rate has been measured** |
 | API description | A test fails if an address is missing from it, or listed but not served |

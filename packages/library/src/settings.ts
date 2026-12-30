@@ -37,6 +37,8 @@ export const Settings = z.object({
   skipUrls: z.boolean().default(true),
   /** The list of works at the end of a paper or chapter. */
   skipReferences: z.boolean().default(true),
+  /** Footnotes and endnotes. */
+  skipNotes: z.boolean().default(true),
   readTables: z.boolean().default(false),
   readCode: z.boolean().default(false),
   pronunciations: z.array(z.object({ from: z.string().trim().min(1).max(80), to: z.string().trim().min(1).max(160) })).max(500).default([]),

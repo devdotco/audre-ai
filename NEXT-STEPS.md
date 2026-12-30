@@ -7,7 +7,7 @@ Set by the owner on 2026-12-28: articles from the content system, full legal pag
 - [x] The site reads articles from Payload (payload.dev.co) and shows new ones within 5 minutes, without a rebuild
 - [x] Audre is a tenant in Payload, with authors
 - [x] The sheet's ON-SITE tab knows audre.ai: facts, rules, bylines and colors
-- [ ] Add the first audre.ai rows to the ON-SITE tab, with the status "Claude Code Queue". There are none yet. A row with an empty status publishes by itself
+- [x] The first six audre.ai rows are in the ON-SITE tab. Read every article against its sources and the product before calling it done. A row with an empty status publishes by itself
 
 ## 2. Legal pages
 

@@ -8,7 +8,7 @@ import type { Recognizer } from './ocr.ts'
 
 export interface Line { text: string; x: number; right: number; y: number; size: number }
 export interface Page { number: number; width: number; height: number; lines: Line[] }
-interface Paragraph { text: string; size: number; page: number }
+interface Paragraph { text: string; size: number; page: number; note?: boolean }
 
 const MAX_PAGES = 5000
 /** Fewer letters than this may be only a stamp on a scanned page. */
@@ -85,6 +85,10 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?:
   return { title, ...(info?.Author?.trim() ? { author: info.Author.trim() } : {}), ...layoutToSections(pages, outline, title, !!onPage, read) }
 }
 
+/** Around a small raised number, until it is known whether a footnote has that number. */
+const RAISED = ['\uE000', '\uE001'] as const
+const settle = (text: string, notes: ReadonlySet<number>) => text.replace(/\uE000(\d+)\uE001/g, (_, n: string) => notes.has(+n) ? `[${n}]` : n)
+
 /** Joins items that share a baseline. A wide gap means a separate column. */
 export function toLines(items: { text: string; x: number; y: number; width: number; size: number }[]): Line[] {
   const rows: (typeof items)[] = []
@@ -99,7 +103,9 @@ export function toLines(items: { text: string; x: number; y: number; width: numb
       const gap = line ? item.x - line.right : 0
       if (!line || gap > Math.max(line.size, item.size) * 1.4) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size })
       else {
-        line.text += (gap > item.size * 0.15 && !/\s$/.test(line.text) && !/^\s/.test(item.text) ? ' ' : '') + item.text
+        // The number of a footnote after a word. After a number or a single letter it is more likely a power.
+        const raised = item.size <= line.size * 0.8 && item.y - line.y > line.size * 0.15 && /^\d{1,3}$/.test(item.text.trim()) && /(?:\p{L}{2}|\p{P})\s?$/u.test(line.text)
+        line.text += raised ? RAISED[0] + item.text.trim() + RAISED[1] : (gap > item.size * 0.15 && !/\s$/.test(line.text) && !/^\s/.test(item.text) ? ' ' : '') + item.text
         line.right = Math.max(line.right, item.x + item.width); line.size = Math.max(line.size, item.size)
       }
     }
@@ -131,6 +137,30 @@ export function readingOrder(lines: Line[], width: number): Line[][] {
   return columns
 }
 
+const SYMBOL = '[*∗†‡§¶]', ALONE = new RegExp(`^(?:\\d{1,3}|${SYMBOL}{1,2})$`), MARKED = new RegExp(`^(?:(\\d{1,3})\\s?(?=[\\p{L}“"‘(])|${SYMBOL}{1,2}\\s?(?=\\S))`, 'u')
+/**
+ * Footnotes are the last lines of a column, in smaller type, and begin with a number or a symbol.
+ * `last` is the number of the note before, because a table can look the same but does not count on.
+ * `open` is a note that was broken off, which goes on at the bottom of this column.
+ */
+export function footnotes(column: Line[], body: number, height: number, last: number, open?: Paragraph): { text: Line[]; notes: string[]; numbers: number[]; last: number } {
+  let from = column.length
+  while (from > 0 && column[from - 1]!.size <= body * 0.95 && column[from - 1]!.y < height * 0.6) from--
+  // Below a caption is still the picture's text, and its labels can begin with numbers too.
+  from = Math.max(from, column.findLastIndex(l => /^(?:fig(?:ure|\.)|table|algorithm)\s?\d/i.test(l.text)) + 1)
+  const notes: string[] = [], numbers: number[] = []; let first = -1
+  const add = (to: string, text: string) => /\p{L}-$/u.test(to) && /^\p{Ll}/u.test(text) ? to.slice(0, -1) + text : `${to} ${text}`
+  // Small lines close together are one text, such as a caption that goes on. The first note stands apart.
+  const apart = (i: number) => { const l = column[i]!, over = column.slice(0, i).findLast(o => o.x < l.right && o.right > l.x); return !over || over.size > body * 0.95 || over.y - l.y > l.size * 1.6 }
+  for (let i = from; i < column.length; i++) {
+    const text = column[i]!.text, alone = ALONE.test(text) && /\p{L}{3}/u.test(column[i + 1]?.text ?? ''), digits = alone ? /^\d+/.exec(text)?.[0] : MARKED.exec(text)?.[1], number = +(digits ?? 0)
+    // Numbers go up by one, start again on each page, or miss a few that were not found.
+    const starts = (first >= 0 || apart(i)) && (alone || MARKED.test(text)) && (digits === undefined || number === 1 || (number > last && number <= last + 4))
+    if (starts) { if (first < 0) first = i; if (number) numbers.push(last = number); notes.push(digits && !alone ? `${digits} ${text.slice(digits.length).trim()}` : text) } else if (first >= 0 || (open && /^\p{Ll}/u.test(text))) { if (first < 0) first = i; if (notes.length) notes.push(add(notes.pop()!, text)); else open!.text = add(open!.text, text) }
+  }
+  return first < 0 ? { text: column, notes, numbers, last } : { text: column.slice(0, first), notes, numbers, last }
+}
+
 export function layoutToSections(pages: Page[], outline: { title: string; page: number }[], title: string, tried = false, read = 0): { sections: RawSection[]; warnings: string[]; unread?: number } {
   const warnings: string[] = []
   // Running headers and footers: same words, ignoring digits, in the margins of several pages.
@@ -139,8 +169,10 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   const seen = new Map<string, number>()
   for (const page of pages) for (const s of new Set(page.lines.filter(l => margin(l, page)).map(shape))) seen.set(s, (seen.get(s) ?? 0) + 1)
   let skipped = 0
+  // A footnote's own number, tiny and just before its first line, is not a page number.
+  const marks = (l: Line, p: Page) => p.lines.some(m => m.size > l.size * 1.2 && m.x >= l.right - 1 && m.x - l.right < l.size * 1.5 && Math.abs(m.y - l.y) < m.size)
   const kept = pages.map(page => ({ ...page, lines: page.lines.filter(l => {
-    const drop = margin(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text))
+    const drop = margin(l, page) && !marks(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text))
     if (drop) skipped++
     return !drop
   }) }))
@@ -156,9 +188,12 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   const body = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10
 
   const paragraphs: Paragraph[] = []
+  // A note waits for the end of the paragraph that runs around it, often on the next page.
+  const waiting: Paragraph[] = []; let noted = 0, before: Paragraph | undefined
   for (const page of kept) {
-    let firstOnPage = true
-    for (const column of readingOrder(page.lines, page.width)) {
+    let firstOnPage = true; const from = paragraphs.length ? paragraphs.length - 1 : 0, numbers = new Set<number>()
+    for (const all of readingOrder(page.lines, page.width)) {
+      const { text: column, notes, numbers: found, last: counted } = footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined); noted = counted; found.forEach(n => numbers.add(n))
       const edge = Math.min(...column.map(l => l.x)), rightEdge = Math.max(...column.map(l => l.right))
       const gaps = column.slice(1).map((l, i) => column[i]!.y - l.y).filter(g => g > 0).sort((a, b) => a - b)
       const leading = gaps[Math.floor(gaps.length / 3)] ?? body * 1.2
@@ -177,15 +212,20 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
           if (firstOnPage && last && page.number - last.page > 40) join = false
         }
         if (join && last) last.text = /\p{L}-$/u.test(last.text) && /^\p{Ll}/u.test(line.text) ? last.text.slice(0, -1) + line.text : `${last.text} ${line.text}`
-        else paragraphs.push({ text: line.text, size: line.size, page: page.number })
+        else { paragraphs.push(...waiting.splice(0), { text: line.text, size: line.size, page: page.number }) }
         firstOnPage = false
       })
+      waiting.push(...notes.map(text => ({ text, size: body, page: page.number, note: true })))
+      if (notes.length) before = waiting.at(-1)
     }
+    for (const p of paragraphs.slice(from)) p.text = settle(p.text, numbers)
   }
+
+  paragraphs.push(...waiting); for (const p of paragraphs) p.text = settle(p.text, new Set())
 
   const isHeading = (p: Paragraph) => p.size >= body * 1.18 && p.text.length < 200
   const headingSizes = [...new Set(paragraphs.filter(isHeading).map(p => Math.round(p.size)))].sort((a, b) => b - a)
-  const blocks: RawBlock[] = paragraphs.map(p => isHeading(p)
+  const blocks: RawBlock[] = paragraphs.map(p => p.note ? { kind: 'note', text: p.text, page: p.page } : isHeading(p)
     ? { kind: 'heading', text: p.text, level: Math.min(6, headingSizes.indexOf(Math.round(p.size)) + 1), page: p.page }
     : /^[•▪◦‣]\s*/.test(p.text) ? { kind: 'listItem', text: p.text.replace(/^[•▪◦‣]\s*/, ''), page: p.page } : { kind: 'paragraph', text: p.text, page: p.page })
 
