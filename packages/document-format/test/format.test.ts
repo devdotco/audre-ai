@@ -7,6 +7,9 @@ const cut = (t: string, l?: string) => splitSentences(t, l).map(r => t.slice(r.s
 describe('sentences', () => {
   test.each([
     ['Dr. Smith met Mr. Jones. They spoke.', ['Dr. Smith met Mr. Jones.', 'They spoke.']],
+    ['Lamps are warm.[1]', ['Lamps are warm.[1]']],
+    ['He left.[12, 13] Then “it ended.”[4] Later, Dr. Lee [5] came. So.[6][7] And on.[8–10]', ['He left.[12, 13]', 'Then “it ended.”[4]', 'Later, Dr. Lee [5] came.', 'So.[6][7]', 'And on.[8–10]']],
+    ['As shown by Lee et al.[3] in part. See the list. [1] A lamp.', ['As shown by Lee et al.[3] in part.', 'See the list.', '[1] A lamp.']],
     ['It cost $3.50 in total. Cheap!', ['It cost $3.50 in total.', 'Cheap!']],
     ['See e.g. Fig. 4 for more. Next.', ['See e.g. Fig. 4 for more.', 'Next.']],
     ['J. R. Miller wrote it. So do I. Then we left.', ['J. R. Miller wrote it.', 'So do I.', 'Then we left.']],

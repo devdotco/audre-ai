@@ -14,13 +14,26 @@ const MAY_END = /(?:etc|inc|ltd|co|corp|jr|sr|al)\.\s*$/i
 /** "I" as a pronoun ends sentences: "So do I. Then…" */
 const PRONOUN_I = /[a-z,]\s+I\.\s*$/
 
+/** The number of a source or footnote straight after a full stop belongs to the sentence it follows: "It works.[1] Then…" */
+const NUMBERS = String.raw`(?:\[\d+(?:\s*[,–-]\s*\d+)*\])+`
+const MARK = new RegExp(`([.!?…。！？]["”’'»)]*)${NUMBERS}`, 'g'), MARK_END = new RegExp(`${NUMBERS}\\s*$`)
+
 export function splitSentences(text: string, language = 'en'): { start: number; end: number }[] {
   let segmenter: Intl.Segmenter
   try { segmenter = new Intl.Segmenter(language, { granularity: 'sentence' }) }
   catch { segmenter = new Intl.Segmenter('en', { granularity: 'sentence' }) }
 
+  // Left alone, a sentence would end inside the brackets, and the number would be read out.
+  const marks = [...text.matchAll(MARK)].map(m => ({ from: m.index + m[1]!.length, to: m.index + m[0].length })); let m = 0
+  const cuts: number[] = []
+  for (const { index } of segmenter.segment(text)) {
+    while (m < marks.length && marks[m]!.to < index) m++
+    const mark = marks[m], cut = mark && index >= mark.from ? mark.to : index
+    if (cut < text.length && cut !== cuts.at(-1)) cuts.push(cut)
+  }
   const out: { start: number; end: number }[] = []
-  for (const { index, segment } of segmenter.segment(text)) {
+  for (const [i, index] of cuts.entries()) {
+    const segment = text.slice(index, cuts[i + 1])
     const previous = out.at(-1)
     // Only the end is looked at, and a sentence stops growing, or a text made of "Mr. Mr. Mr." would keep Audre busy for minutes.
     if (previous && previous.end - previous.start < LONGEST && !endsSentence(ending(text, previous), segment)) {
@@ -70,6 +83,7 @@ function breathe(text: string): string[] {
 function after(pauses: { at: number }[], place: number): number { let low = 0, high = pauses.length; while (low < high) { const middle = (low + high) >> 1; if (pauses[middle]!.at > place) high = middle; else low = middle + 1 } return low }
 
 function endsSentence(before: string, after: string): boolean {
+  before = before.replace(MARK_END, '')
   // A single newline inside a block is a wrapped line, not a boundary.
   if (/[^.!?…。！？:;"'”’)\]]\s*$/.test(before) && /\n\s*$/.test(before)) return false
   // A lowercase start continues the sentence: “Stop!” she said.
