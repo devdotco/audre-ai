@@ -43,3 +43,4 @@ corepack pnpm audre bench
 - 2026-12-29: Assistants can ask to be let in on `/oauth/authorize` (`apps/cloud/src/connections.ts`). Live. Not tried on the Claude or ChatGPT websites.
 - 2026-12-29: Account activity and new-browser emails (`apps/cloud/src/safety.ts`), leaked-password check, right-to-left text, small MP3 while playing, capacity plan in `docs/COST-MODEL.md`. CI also lints, scans the history for keys, and runs Docker on ARM.
 - 2026-12-29: Restored backups open in the `reader` too, old speech goes sooner on a full disk, the desktop uses Electron's asynchronous key store, and `docs/RUNBOOK.md` lists every setting. A test fails when one is missing.
+- 2026-12-29: `block` and `unblock` for one book after a copyright complaint. The database's own rules hide a blocked book. Its files do not know, so call `store.get` before reading any. Migration 15.

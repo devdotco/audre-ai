@@ -58,6 +58,7 @@ Run each with `docker compose exec web node apps/cloud/src/main.ts …`
 | `disable <email>`, `enable <email>` | Lock or unlock an account, and sign it out |
 | `two-step-off <email>` | For someone who lost their phone and recovery codes. Check who is asking first |
 | `admin <email>`, `admin-off <email>` | Let someone use the admin page, or stop that. Needs `AUDRE_SECRET` |
+| `block <email> <book>`, `unblock <email> <book>` | Close one book after a complaint, or open it again, and email its owner. See [INCIDENTS.md](INCIDENTS.md#a-copyright-complaint). `blocked` lists them |
 | `stats` | Totals for current accounts. Never names, titles or content |
 
 ## Watching it

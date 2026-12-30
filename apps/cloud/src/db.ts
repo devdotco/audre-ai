@@ -114,6 +114,11 @@ const MIGRATIONS = [`
       EXECUTE format('CREATE POLICY system ON %I USING (current_setting(''audre.system'', true) = ''on'')', t);
     END LOOP;
   END $$;
+`, `
+  -- Set by the operator after a complaint. The book stays, in case it is allowed again, but nothing can see it unless it asks for blocked ones.
+  ALTER TABLE documents ADD blocked_at timestamptz;
+  DROP POLICY own ON documents;
+  CREATE POLICY own ON documents USING (account_id = nullif(current_setting('audre.account', true), '')::uuid AND (blocked_at IS NULL OR current_setting('audre.blocked', true) = 'on'));
 `]
 
 export type Query = pg.PoolClient
