@@ -27,7 +27,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Very long books | A book of 3.2 million characters, 56,190 sentences: added in 0.6 s, opened in 0.14 s, searched in 0.05 s on an M4. One chapter of 1.5 million characters opened in 0.3 s |
 | Right to left | Arabic and Hebrew paragraphs run their own way in a browser, also inside an English book. **Nobody who reads them has looked** |
 | Windows and Linux | Unit tests pass in CI, and browser tests pass on Linux. CI builds the x64 desktop app on both and uses it: open, play, resume, quit while speaking. **No person has used either** |
-| Clean install on another computer | **Not done** |
+| Clean install | On 2026-12-30, from an empty home folder on this Mac with Node 26, following the instructions word for word. They failed at `corepack enable`, which newer Node versions leave out, and were rewritten. The new ones worked: 18 s to install, 1 s to build, and the first sentence was heard 63 s after starting, 62 of them for the voice to arrive. CI repeats this on Linux and Windows, without the voice. **Nobody else has tried it on their own computer** |
 | Voice quality | **No person has listened.** All checks so far were by machine |
 
 ## Website: built, not published

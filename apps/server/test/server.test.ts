@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -218,3 +219,9 @@ test('questions go to the connected service only, within its limit, and its key 
   let over = r; for (let i = 0; i < 5 && over.status === 200; i++) over = await call('POST', `/documents/${id}/questions`, { question: 'And again?' }); expect(over.status).toBe(402); expect(over.json.error.message).toContain('monthly limit you set (3,000 characters)')
   expect((await call('DELETE', '/assistant')).status).toBe(204); expect(readFileSync(join(dataDir, 'secrets.json'), 'utf8')).not.toContain('sk-secret')
 })
+test('a port that is taken is said in plain words', async () => {
+  const other = createServer().listen(0, '127.0.0.1'); await once(other, 'listening'); const dir = mkdtempSync(join(tmpdir(), 'audre-port-')), { port } = other.address() as AddressInfo
+  const run = spawn(process.execPath, [join(import.meta.dirname, '../src/main.ts')], { env: { ...process.env, AUDRE_DATA_DIR: dir, AUDRE_PORT: String(port) } }); let said = ''; run.stderr.on('data', d => { said += d })
+  const [code] = await once(run, 'close'); other.close(); rmSync(dir, { recursive: true, force: true })
+  expect(code).toBe(1); expect(said).toContain(`Port ${port} is in use. Audre may be running already`); expect(said).not.toContain('at Server')
+}, 20_000)

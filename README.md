@@ -21,13 +21,14 @@ Voices are synthetic. Audre's own speak English. In a browser it can also use th
 
 ## Run it
 
-You need [Node.js 24](https://nodejs.org) or later.
+You need [Git](https://git-scm.com) and [Node.js 24](https://nodejs.org) or later.
 
 ```sh
-corepack enable
-pnpm install
-pnpm build
-pnpm start        # then open http://localhost:4747
+git clone https://github.com/devdotco/audre-ai
+cd audre-ai
+npx pnpm install
+npx pnpm build
+npx pnpm start    # then open http://localhost:4747
 ```
 
 For M4B and MP3 export, install FFmpeg (`brew install ffmpeg` or `apt install ffmpeg`).
@@ -42,6 +43,8 @@ docker compose up -d
 Audre listens on this computer only. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before opening it to a network.
 
 ### Command line
+
+Put `npx` in front of `pnpm` if your computer does not know the word.
 
 ```sh
 pnpm audre model install

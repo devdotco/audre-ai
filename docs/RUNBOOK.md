@@ -20,10 +20,11 @@ Diagrams are in [ARCHITECTURE.md](ARCHITECTURE.md). The app describes its own AP
 
 ## On your own computer
 
-Needs Node 24. FFmpeg is needed only for audiobook files.
+Needs Node 24 or later. FFmpeg is needed only for audiobook files.
 
 ```sh
-corepack enable && pnpm install
+npm install --global pnpm      # Node 25 and later no longer bring corepack
+pnpm install
 pnpm build                    # the interface
 pnpm audre model install      # the voice, about 107 MB, checked by checksum
 pnpm start                    # http://localhost:4747

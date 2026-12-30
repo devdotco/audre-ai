@@ -41,7 +41,7 @@ Open each link in its own browser profile. For the admin page, turn on two-step 
 
 `GET /api/v1/openapi.json` describes the main addresses. The route list in `apps/cloud/src/index.ts` is complete.
 
-To run our own tests: `corepack enable && pnpm install --frozen-lockfile && pnpm check`. The hosted tests need PostgreSQL 16 or newer installed, and start a database of their own.
+To run our own tests: `npx pnpm install --frozen-lockfile && npx pnpm check`. The hosted tests need PostgreSQL 16 or newer installed, and start a database of their own.
 
 Billing needs a Stripe key, so use a sandbox of your own, or the stand-in for Stripe in the tests of `apps/billing`.
 

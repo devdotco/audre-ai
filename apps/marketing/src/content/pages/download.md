@@ -14,7 +14,7 @@ group: product
 | Windows app | Builds and passes an automatic test. No download yet |
 | Linux app | Builds and passes an automatic test. No download yet |
 | Docker | Works on x64 and ARM servers. Not tried on a Raspberry Pi |
-| From source | Works on Mac, Windows and Linux with Node.js 24 |
+| From source | Works on Mac, Windows and Linux with Node.js 24 or later |
 | iPhone and Android | [Not started](/mobile) |
 
 When there is a download, it will be here, with a checksum so you can verify it. If you find an "Audre installer" anywhere else, it is not ours.
@@ -26,13 +26,12 @@ You need [Git](https://git-scm.com) and [Node.js 24](https://nodejs.org) or late
 ```
 git clone https://github.com/devdotco/audre-ai
 cd audre-ai
-corepack enable
-pnpm install
-pnpm build
-pnpm start
+npx pnpm install
+npx pnpm build
+npx pnpm start
 ```
 
-Then open `http://localhost:4747`. Audre offers to download the voice the first time, about 107 MB.
+The first command may ask to install pnpm. Say yes. Then open `http://localhost:4747`. Audre offers to download the voice the first time, about 107 MB.
 
 To export M4B or MP3 audiobooks, also install [FFmpeg](https://ffmpeg.org). Without it you can still export WAV.
 

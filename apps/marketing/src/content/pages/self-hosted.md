@@ -17,15 +17,14 @@ docker compose up -d
 
 Audre is then at `http://localhost:4747` on that machine. Your library lives in a Docker volume named `audre-data`. The container runs with a read-only file system and without special privileges, and is allowed 3 GB of memory.
 
-We build and start this setup automatically on ordinary servers (x64) whenever the code changes. It has not been tested on ARM machines such as a Raspberry Pi, and nobody has yet run it day to day for months.
+We build and start this setup automatically on x64 and ARM servers whenever the code changes. It has not been tried on a Raspberry Pi, and nobody has yet run it day to day for months.
 
 ## With Node.js
 
 ```
-corepack enable
-pnpm install
-pnpm build
-pnpm start
+npx pnpm install
+npx pnpm build
+npx pnpm start
 ```
 
 You need Node.js 24 or later. Install FFmpeg as well for M4B and MP3 files.

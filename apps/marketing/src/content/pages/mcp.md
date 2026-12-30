@@ -14,7 +14,7 @@ Nothing runs unless you add it to an assistant yourself.
 
 ## Connect the library on your computer
 
-You need a copy of the source code, after `pnpm install`. Most assistants ask for a command, or for a block of JSON like this one:
+You need a copy of the source code, [installed](/download). Most assistants ask for a command, or for a block of JSON like this one:
 
 ```
 {
