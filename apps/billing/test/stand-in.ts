@@ -28,7 +28,7 @@ export async function startStripe(now: () => number) {
     if (state.failing) return send(400, { error: { type: 'invalid_request_error', message: 'down' } })
     if (path === 'account') return send(200, { id: 'acct_ours', object: 'account' })
     const name = Object.keys(tables).find(t => path === t || path.startsWith(`${t}/`))!, id = path.slice(name.length + 1), rows = tables[name]!
-    if (id) { const row = rows.find(r => r.id === id.split('/')[0])!; if (id.endsWith('/expire')) row.status = 'expired'; if (req.method === 'DELETE') row.status = 'canceled'; return send(200, row) }
+    if (id) { const row = rows.find(r => r.id === id.split('/')[0]); if (!row) return send(404, { error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such thing' } }); if (name === 'customers' && req.method === 'POST') Object.assign(row, nest(body)); if (id.endsWith('/expire')) row.status = 'expired'; if (req.method === 'DELETE') row.status = 'canceled'; return send(200, row) }
     if (req.method === 'POST') { const o = nest(body), key = `${name.replace('/', '_')}_${rows.length + 1}`, row: Row = { id: key, metadata: {}, active: true, url: `http://${req.headers.host}/page/${name}/${key}`, status: 'open', ...o, ...(o.unit_amount ? { unit_amount: Number(o.unit_amount) } : {}) }; rows.push(row); return send(200, row) }
     const keys = [...q].filter(([k]) => k.startsWith('lookup_keys')).map(([, v]) => v)
     const data = rows.filter(r => (!keys.length || keys.includes(r.lookup_key)) && (q.get('active') !== 'true' || r.active !== false) && (!q.get('customer') || r.customer === q.get('customer')) && (!q.get('price') || r.items.data[0].price.id === q.get('price')) && (!q.get('created[gte]') || r.created >= Number(q.get('created[gte]'))) && (name !== 'checkout/sessions' || r.status === q.get('status')))
@@ -41,7 +41,7 @@ export async function startStripe(now: () => number) {
 
 /** The whole billing service in front of the stand-in, for the hosted browser tests. */
 export async function startBilling(port: number, token: string, returnUrl: string) {
-  const fake = await startStripe(() => Math.floor(Date.now() / 1000)), config: Config = { secretKey: 'sk_test_local', accountId: 'acct_ours', token, dataDir: ':memory:', returnUrl, live: false, open: true }
+  const fake = await startStripe(() => Math.floor(Date.now() / 1000)), config: Config = { secretKey: 'sk_test_local', accountId: 'acct_ours', token, dataDir: ':memory:', returnUrl, live: false, open: true, seller: 'Our Company' }
   await setup(fake.stripe, { apply: true, live: false, returnUrl }); const billing = new Billing(fake.stripe, config), server = serve({ fetch: createBillingApp(billing, token).fetch, hostname: '127.0.0.1', port }), polling = setInterval(() => void billing.poll().catch(() => {}), 500)
   return async () => { clearInterval(polling); await new Promise(r => { server.close(r); if ('closeAllConnections' in server) server.closeAllConnections() }); await fake.stop(); billing.close() }
 }

@@ -64,7 +64,7 @@ export function AccountSection() {
   if (!account) return <section aria-busy={!note}><h2>Account</h2>{note && <p className="error" role="alert">{note.text}</p>}</section>
   const { usage, limits, sessions } = account, amount = (hours: number) => hours < 1 ? `${Math.round(hours * 60)} min` : `${Math.round(hours * 10) / 10} h`, inUse = <p role="status" className={note?.bad ? 'error' : 'muted note'}>{note?.text}</p>
   return <section><h2>Account</h2><p>Signed in as <strong>{account.email}</strong></p>{!panel && inUse}
-    <PlanPart onChange={load} />
+    <PlanPart onChange={load} free={limits.hours} />
     {(limits.hours > 0 || usage.bytes > 0) && <><label>New speech this month: {amount(usage.hours)} of {amount(limits.hours)}<progress value={usage.hours} max={limits.hours || 1} /></label><small className="muted">Listening again to speech already made does not count. At the limit, new speech stops until next month. Nothing extra is charged.</small>
     <label>Storage: {megabytes(usage.bytes)} of {megabytes(limits.storageGigabytes * 1e9)}<progress value={usage.bytes} max={limits.storageGigabytes * 1e9 || 1} /></label></>}
     {account.blocked.length > 0 && <><h3>Blocked books</h3><p>We received complaints about these, so they cannot be opened for now. The message we sent you says what you can do.</p><ul className="jobs">{account.blocked.map(b => <li key={b.id}><div><strong>{b.title}</strong> <span className="muted">Blocked on {day(b.at)}</span></div></li>)}</ul></>}
@@ -102,29 +102,31 @@ function Activity() {
 }
 
 interface Plan { id: string; name: string; cents: number; hours: number; storageGigabytes: number }
-interface PlanInfo { plans: Plan[]; current: { plan: string | null; status: string; endsAt: string | null; renews: boolean } }
+interface PlanInfo { plans: Plan[]; current: { plan: string | null; name?: string | null; cents?: number | null; seller?: string | null; status: string; endsAt: string | null; renews: boolean } }
 /** Buying happens on Stripe's page. Audre never sees a card. */
-function PlanPart({ onChange }: { onChange: () => Promise<unknown> }) {
-  const [info, setInfo] = useState<PlanInfo | null>(), [error, setError] = useState(''), [busy, setBusy] = useState(false), [paid, setPaid] = useState(new URLSearchParams(location.search).has('checkout'))
+function PlanPart({ onChange, free }: { onChange: () => Promise<unknown>; /** Hours this account has. Without a plan, they are a gift. */ free: number }) {
+  const [info, setInfo] = useState<PlanInfo | null>(), [error, setError] = useState(''), [busy, setBusy] = useState(false), [paid, setPaid] = useState(new URLSearchParams(location.search).has('checkout')), [unheard, setUnheard] = useState(false)
   const load = useCallback(() => api.get<PlanInfo | null>('/account/plan').then(setInfo, e => setError(message(e))), [])
   useEffect(() => {
     if (!paid) { void load(); return }
     // Back from paying. Stripe can need a moment before it says so.
     let tries = 0, stopped = false
-    const look = async (): Promise<void> => { const s = await api.post<PlanInfo['current']>('/account/plan/refresh').catch(() => undefined); if (stopped) return; if (!s?.plan && ++tries < 10) { setTimeout(() => void look(), 2000); return } history.replaceState(null, '', location.pathname + location.hash); await load(); await onChange(); setPaid(false) }
+    const look = async (): Promise<void> => { const s = await api.post<PlanInfo['current']>('/account/plan/refresh').catch(() => undefined); if (stopped) return; if (!s?.plan && ++tries < 10) { setTimeout(() => void look(), 2000); return } history.replaceState(null, '', location.pathname + location.hash); setUnheard(!s?.plan); await load(); await onChange(); setPaid(false) }
     void look(); return () => { stopped = true }
   }, [])
+  // Going back from Stripe's page can bring this one back as it was left, with its buttons off.
+  useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted) { setBusy(false); void load() } }; addEventListener('pageshow', back); return () => removeEventListener('pageshow', back) }, [load])
   const go = (path: string, body?: object) => { setBusy(true); setError(''); api.post<{ url: string }>(path, body).then(r => location.assign(r.url), e => { setError(message(e)); setBusy(false) }) }
   const problem = error && <p className="error" role="alert">{error}</p>
   if (!info) return paid ? <p role="status">Checking your payment…</p> : problem || null
-  const { plans, current } = info, mine = plans.find(p => p.id === current.plan), price = (p: Plan) => `$${(p.cents / 100).toFixed(2)} a month`
+  const { plans, current } = info, onStripe = `on Stripe’s page${current.seller ? `. It may show the name ${current.seller}, which belongs to the same company` : ''}.`, price = (p: { cents: number }) => `$${(p.cents / 100).toFixed(2)} a month`
   // The plan is off, but Stripe still tries the card. They must be able to pay or cancel.
   const owing = !current.plan && ['past_due', 'unpaid', 'paused'].includes(current.status)
   if (!plans.length && !current.plan && !owing) return null
   return <div className="plan"><h3>Plan</h3>{problem}
-    {current.plan ? <><p role="status"><strong>{mine?.name ?? 'Your plan'}</strong>{mine && `, ${price(mine)}`}. {current.status === 'past_due' ? 'Your last payment did not go through. Update your card to keep the plan.' : current.endsAt && `${current.renews ? 'Renews' : 'Canceled. Ends'} on ${day(current.endsAt)}.`}</p><p><button disabled={busy} onClick={() => go('/account/plan/portal')}>Manage plan</button></p><small className="muted">Change, cancel, update your card or see invoices, on Stripe’s page.</small></>
+    {current.plan ? <><p role="status"><strong>{current.name ?? 'Your plan'}</strong>{current.cents != null && `, ${price({ cents: current.cents })}`}. {current.status === 'past_due' ? 'Your last payment did not go through. Update your card to keep the plan.' : current.endsAt && `${current.renews ? 'Renews' : 'Canceled. Ends'} on ${day(current.endsAt)}.`}</p><p><button disabled={busy} onClick={() => go('/account/plan/portal')}>Manage plan</button></p><small className="muted">Change, cancel, update your card or see invoices, {onStripe}</small></>
       : owing ? <><p role="status">Your plan is on hold because a payment did not go through. Update your card to go on, or cancel.</p><p><button disabled={busy} onClick={() => go('/account/plan/portal')}>Manage plan</button></p></>
-      : <><p className="muted">Choose a plan to add books and make speech here. The Audre app on your own computer stays free.</p><ul className="jobs">{plans.map(p => <li key={p.id}><div><strong>{p.name}</strong>, {price(p)} <span className="muted">{p.hours} hours of new speech a month · {p.storageGigabytes} GB</span></div><button className="primary" disabled={busy} aria-label={`Choose ${p.name}`} onClick={() => go('/account/plan/checkout', { plan: p.id })}>Choose</button></li>)}</ul><small className="muted">Renews every month until you cancel, plus any tax. You pay on Stripe’s page.</small></>}</div>
+      : <>{unheard && <p role="status">We have not heard of a payment yet. If you paid, please do not pay again: your plan appears here within a few minutes.</p>}<p className="muted">{free > 0 ? `This account already has ${free} hours of new speech a month, free of charge. With a plan, the larger amount counts. They are not added together.` : 'Choose a plan to add books and make speech here. The Audre app on your own computer stays free.'}</p><ul className="jobs">{plans.map(p => <li key={p.id}><div><strong>{p.name}</strong>, {price(p)} <span className="muted">{p.hours} hours of new speech a month · {p.storageGigabytes} GB</span></div><button className="primary" disabled={busy} aria-label={`Choose ${p.name}`} onClick={() => go('/account/plan/checkout', { plan: p.id })}>Choose</button></li>)}</ul><small className="muted">Renews every month until you cancel, plus any tax. You pay {onStripe}</small></>}</div>
 }
 
 function TwoStep({ on, onClose }: { on: boolean; onClose: () => void }) {

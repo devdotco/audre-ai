@@ -17,13 +17,15 @@
 | A lost or wrong copy | `reconcile` compares every Audre subscription |
 | A price on the website that differs from Stripe | The site, the account page, checkout and `setup` share one list, `src/plans.ts`. Every minute the service compares it with Stripe. A plan whose price there is missing, off or different is withdrawn everywhere |
 | Buying twice | One open checkout per account, and none if a plan exists |
-| Customers seeing another brand | Audre has its own checkout name, card statement text and customer portal |
+| Customers seeing another brand | Audre has its own checkout name and icon, card statement text and portal settings. Stripe's portal still shows the account's name, DEV.co, so Settings and the first message say so |
+| A page for paying that outlives the shop | Closing checkout also closes every open page for paying |
+| Paying twice, because the first payment is slow to show | Settings says that no payment has been heard of yet, and not to pay again |
 
 After a failed payment, a plan lasts 7 more days.
 
 ## Settings
 
-`STRIPE_SECRET_KEY`, `STRIPE_ACCOUNT_ID`, `AUDRE_BILLING_TOKEN` (32 characters or more, shared with the hosted service), `AUDRE_BILLING_DATA_DIR`, `AUDRE_BILLING_RETURN_URL`. Optional: `STRIPE_WEBHOOK_SECRET`, `AUDRE_BILLING_HOST`, `AUDRE_BILLING_PORT`, `AUDRE_BILLING_LIVE`, `AUDRE_BILLING_OPEN`, `AUDRE_BILLING_TAX`.
+`STRIPE_SECRET_KEY`, `STRIPE_ACCOUNT_ID`, `AUDRE_BILLING_TOKEN` (32 characters or more, shared with the hosted service), `AUDRE_BILLING_DATA_DIR`, `AUDRE_BILLING_RETURN_URL`. Optional: `STRIPE_WEBHOOK_SECRET`, `AUDRE_BILLING_HOST`, `AUDRE_BILLING_PORT`, `AUDRE_BILLING_LIVE`, `AUDRE_BILLING_OPEN`, `AUDRE_BILLING_TAX`, `AUDRE_BILLING_SELLER`.
 
 Use a restricted key with only these permissions: write for Customers, Subscriptions, Products, Prices, Checkout Sessions and Customer portal, and read for Events and Accounts (`connected_account_read`, which may be listed under Connect). Prices may be listed as Plans.
 
@@ -41,6 +43,12 @@ To change a price: edit `src/plans.ts`, raise `VERSION` there, run `setup --appl
 2. `node apps/billing/src/main.ts setup` lists what is missing. Add `--apply` to create it
 3. `node apps/billing/src/main.ts` starts the service. In `infra/cloud`, use `docker compose --profile billing up -d` and set `AUDRE_BILLING_URL=http://billing:4760`
 4. Buy, change, fail and cancel a plan before opening it to anyone
+
+## Walking through the live checkout
+
+On 2026-12-30 a temporary account went through both plans on app.audre.ai, on a computer and at phone size, up to the last button. **Nothing was paid.** The price and renewal were shown, going back worked, a second page closed the first, three requests at once were answered, and the account was deleted. The problems found were fixed the same day.
+
+To test with a real card, use an account without free hours. With them, a smaller plan changes nothing. **A refund in Stripe does not end the plan:** cancel the subscription there as well.
 
 ## Not done
 

@@ -5,7 +5,7 @@ import { messages, type Send } from './mail.ts'
 import type { Limits } from './worker.ts'
 
 export interface Plan { id: string; name: string; cents: number; hours: number; storageGigabytes: number }
-export interface Subscription { plan: string | null; hours: number; storageGigabytes: number; status: string; endsAt: string | null; renews: boolean }
+export interface Subscription { plan: string | null; name?: string | null; cents?: number | null; seller?: string | null; hours: number; storageGigabytes: number; status: string; endsAt: string | null; renews: boolean }
 const NOTHING: Subscription = { plan: null, hours: 0, storageGigabytes: 0, status: 'none', endsAt: null, renews: false }
 export interface PlanTotals { plans: { name: string; people: number }[]; unpaid: number }
 interface Notice { id: number; account: string; kind: 'started' | 'failed' | 'canceled' | 'ended' }
@@ -67,12 +67,11 @@ export class Allowances {
       if (!(await c.query('SELECT pg_try_advisory_lock(7283002) AS mine')).rows[0].mine) return 0
       try {
         const notices = await this.#ask<Notice[]>('GET', '/notices'); if (!notices.length) return 0
-        const plans = await this.plans()
         for (const n of notices) {
           const { rows: [a] } = await c.query('SELECT email FROM accounts WHERE id = $1', [n.account])
           if (a) {
-            const s = await this.#ask<Subscription>('GET', `/entitlements/${n.account}`), plan = plans.find(p => p.id === s.plan), until = s.endsAt && new Date(s.endsAt).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
-            const m = n.kind === 'started' ? plan && messages.started(plan.name, `$${(plan.cents / 100).toFixed(2)}`, origin) : n.kind === 'failed' ? messages.failed(origin) : n.kind === 'canceled' ? messages.canceled(until, origin) : s.plan ? undefined : messages.ended(origin)
+            const s = await this.#ask<Subscription>('GET', `/entitlements/${n.account}`), until = s.endsAt && new Date(s.endsAt).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
+            const m = n.kind === 'started' ? s.name && s.cents != null && messages.started(s.name, `$${(s.cents / 100).toFixed(2)}`, origin, s.seller) : n.kind === 'failed' ? messages.failed(origin) : n.kind === 'canceled' ? messages.canceled(until, origin) : s.plan ? undefined : messages.ended(origin)
             if (m) { await send({ to: a.email, ...m }); sent++ }
           }
           await this.#ask('DELETE', `/notices/${n.id}`)

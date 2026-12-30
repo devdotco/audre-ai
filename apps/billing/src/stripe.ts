@@ -10,11 +10,11 @@ export class BillingError extends Error {
   constructor(status: BillingError['status'], message: string) { super(message); this.status = status }
 }
 
-export interface Config { secretKey: string; accountId: string; token: string; dataDir: string; returnUrl: string; webhookSecret?: string; live: boolean; open: boolean; /** Stripe Tax. Turn on only after registering where tax is owed. */ tax?: boolean }
+export interface Config { secretKey: string; accountId: string; token: string; dataDir: string; returnUrl: string; webhookSecret?: string; live: boolean; open: boolean; /** Stripe Tax. Turn on only after registering where tax is owed. */ tax?: boolean; /** The name of the Stripe account, which its portal and receipts show. */ seller?: string }
 export function readConfig(env: NodeJS.ProcessEnv): Config {
   const need = (name: string) => { const v = env[name]; if (!v) throw new Error(`Set ${name}.`); return v }
   const c: Config = { secretKey: need('STRIPE_SECRET_KEY'), accountId: need('STRIPE_ACCOUNT_ID'), token: need('AUDRE_BILLING_TOKEN'), dataDir: need('AUDRE_BILLING_DATA_DIR'), returnUrl: need('AUDRE_BILLING_RETURN_URL'),
-    ...(env.STRIPE_WEBHOOK_SECRET ? { webhookSecret: env.STRIPE_WEBHOOK_SECRET } : {}), live: env.AUDRE_BILLING_LIVE === '1', open: env.AUDRE_BILLING_OPEN === '1', tax: env.AUDRE_BILLING_TAX === '1' }
+    ...(env.AUDRE_BILLING_SELLER ? { seller: env.AUDRE_BILLING_SELLER } : {}), ...(env.STRIPE_WEBHOOK_SECRET ? { webhookSecret: env.STRIPE_WEBHOOK_SECRET } : {}), live: env.AUDRE_BILLING_LIVE === '1', open: env.AUDRE_BILLING_OPEN === '1', tax: env.AUDRE_BILLING_TAX === '1' }
   if (c.token.length < 32) throw new Error('AUDRE_BILLING_TOKEN needs 32 characters or more.')
   checkKey(c); return c
 }
