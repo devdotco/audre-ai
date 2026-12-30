@@ -62,7 +62,7 @@ Protects: private books and notes, API keys, the person's money, the computer, a
 
 ## Known gaps
 
-- Hosted: no outside review. Get one before opening it to the public.
+- Hosted: no outside review. The owner opened it on 2026-12-30, for 20 paying people at most, before one was done. Get one before raising that number.
 - Hosted: operators can reach what is stored. It is not end-to-end encrypted.
 - Hosted: without a mail service, the operator gives reset links by hand, so checking who asks is up to the operator.
 

@@ -19,6 +19,7 @@ createServer((q, r) => {
   if (/^\/api\/media\/file\/desk(-400x210)?\.png$/.test(u.pathname)) { r.writeHead(200, { 'content-type': 'image/png', 'content-length': picture.length }).end(picture); return }
   if (u.pathname === '/api/media') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ docs: u.searchParams.get('where[tenant][equals]') === '7' && u.searchParams.get('where[filename][in]') === 'desk.png' ? [{ filename: 'desk.png', width: 1200, height: 630, sizes }] : [] })); return }
   if (u.pathname === '/api/media/file/page.png') { r.writeHead(200, { 'content-type': 'text/html' }).end('<script>1</script>'); return }
+  if (u.pathname === '/api/v1/ready') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, waiting: [] })); return }
   // The hosted service, with one plan on sale and the other withdrawn.
   if (u.pathname === '/api/v1/plans') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ plans: [{ id: 'cloud', name: 'Audre Cloud', cents: 799, hours: 50, storageGigabytes: 5 }] })); return }
   if (u.pathname !== '/api/posts' || u.searchParams.get('where[tenant][equals]') !== '7' || u.searchParams.get('where[_status][equals]') !== 'published') { r.writeHead(404).end(); return }

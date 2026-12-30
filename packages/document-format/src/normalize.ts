@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { headingNumeral, spokenEnglish } from './english.ts'
+
 /**
  * Speech text is derived, never stored over the original. Bump the version
  * whenever output can change: it is part of the audio cache key.
@@ -23,8 +25,8 @@ const CURRENCY: Record<string, [string, string, string, string]> = {
   $: ['dollar', 'dollars', 'cent', 'cents'], '£': ['pound', 'pounds', 'penny', 'pence'], '€': ['euro', 'euros', 'cent', 'cents'],
 }
 
-/** Table cells are divided by lines on the page, and by pauses aloud. */
-export const readable = (text: string, kind: string): string => kind === 'table' ? text.replace(/\s*\|\s*/g, ', ') : text
+/** Table cells are divided by lines on the page, and by pauses aloud. The number of a chapter can stand alone in a heading. */
+export const readable = (text: string, kind: string): string => kind === 'table' ? text.replace(/\s*\|\s*/g, ', ') : kind === 'heading' ? headingNumeral(text) : text
 
 const HIGH = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 /** Digits as a power: "10" and "-6" make "10⁻⁶". */
@@ -42,6 +44,7 @@ export function speechText(original: string, language = 'en', options: SpeechOpt
   }
   if (language.toLowerCase().startsWith('en')) {
     for (const [pattern, spoken] of TITLES) text = text.replace(pattern, spoken)
+    text = spokenEnglish(text)
     // "$1.2 million" keeps its scale word ahead of the currency.
     text = text.replace(/([$£€])(\d[\d,]*(?:\.\d+)?)\s+(hundred|thousand|million|billion|trillion)\b/gi,
       (_, sign: string, amount: string, scale: string) => `${amount} ${scale} ${CURRENCY[sign]![1]}`)

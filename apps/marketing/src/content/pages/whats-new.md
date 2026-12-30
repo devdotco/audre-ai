@@ -12,11 +12,15 @@ Audre Cloud always has the newest version. For the free app, get the [latest sou
 
 **Powers are said as powers.** "10⁶" in a PDF used to be read as "one hundred and six". The number of a source after a full stop is no longer read out either.
 
+**Numbers and short forms sound right.** "Chapter IV" was read as "chapter Roman four", "7:00 p.m." as "seven zero zero", "$3M" as "three dollars M" and "Col." as "Cal". Audre now says chapter four, seven p.m., three million dollars and Colonel. It also says "less than" and "greater than", which it used to leave out. This is for English. Sentences that change are read again the next time you play them, which counts toward your hours on Audre Cloud.
+
 **Your older books can catch up.** When Audre learns to read files better, the library offers to read your older books again. Your places and notes stay.
 
 **Fixed: one setting reset the others.** From December 28, changing any setting put the rest back to how they started: the voice, pronunciations, followed feeds and Up next. That was our mistake. Settings that were lost have to be made again.
 
 **A free library.** [Search classics](/books), read them on the site, download them or add them to Audre Cloud. Each one has a record of why it is free to share.
+
+**See whether Audre Cloud is working,** on the [status page](/status).
 
 **Audre Cloud is open to everyone,** with a small number of places to start. [Plans and limits](/pricing)
 

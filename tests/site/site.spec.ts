@@ -7,12 +7,15 @@ import { parseFeed } from '../../packages/ingest/src/feed.ts'
 import { SITE } from '../../apps/marketing/src/site.ts'
 
 const site = join(import.meta.dirname, '../../apps/marketing'), out = join(site, '.next/server/app')
-const paths = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.html') && !/^_/.test(f)).map(f => f === 'index.html' ? '/' : `/${f.slice(0, -5).replaceAll('\\', '/')}`).sort()
+/** Made for each visitor, so there is no file. It is fetched, and checked like the others. */
+const LIVE = '/status'; let live = ''
+test.beforeAll(async ({ request }) => { live = await (await request.get(LIVE)).text() })
+const paths = [LIVE, ...readdirSync(out, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.html') && !/^_/.test(f)).map(f => f === 'index.html' ? '/' : `/${f.slice(0, -5).replaceAll('\\', '/')}`)].sort()
 /** Chapters of the free library, which are many and alike. The library is there when the site was built with AUDRE_LIBRARY=1. */
 const chapter = (p: string) => /^\/books\/[^/]+\/./.test(p), books = paths.filter(p => /^\/books\/[^/]+$/.test(p))
 /** Every page but the chapters, and the first chapters of five books. */
 const looked = paths.filter(p => !chapter(p) || /^\/books\/(lewis-carroll|henry-david|marcus|robert-louis-stevenson-treasure|frederick)[^/]*\/(chapter-(1|2|1-1)|economy|book-1)$/.test(p))
-const html = (path: string) => readFileSync(join(out, path === '/' ? 'index.html' : `${path}.html`), 'utf8')
+const html = (path: string) => path === LIVE ? live : readFileSync(join(out, path === '/' ? 'index.html' : `${path}.html`), 'utf8')
 
 test('every page has its own title, description, address and one main heading', () => {
   expect(paths.length).toBeGreaterThan(38)
