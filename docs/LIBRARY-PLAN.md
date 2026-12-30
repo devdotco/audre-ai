@@ -88,7 +88,7 @@ Thirty well-known books were tried, and three more that had to be refused. All t
 - *Pride and Prejudice*: this edition includes the work of R. W. Chapman, who died in 1960. Another edition may do.
 - *Jane Eyre*: it has notes by someone whose year of death nobody could say.
 
-Five books pass without their cover, because its painter died too recently or is unknown, such as *The Great Gatsby*. The painting is then left out of the file as well. Three books that passed were set aside to make 25.
+Four books pass without their cover, because its painter died too recently or is unknown, such as *The Great Gatsby*. The painting is then left out of the file as well. Three books that passed were set aside to make 25.
 
 The years of death come from Wikidata alone. The Library of Congress refuses automated questions, and Audre does not work around that.
 
