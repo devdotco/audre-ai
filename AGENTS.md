@@ -20,6 +20,7 @@ corepack pnpm audre bench
 
 - Keep the promises in `docs/PRODUCT.md`.
 - Raise `PIPELINE` when the same words would sound different. Otherwise old audio is reused. The spoken text is part of the cache key, so a new rule in `normalize.ts` only remakes the sentences it changes. Raising `NORMALIZER_VERSION` throws away everyone's audio
+- Raise `READER_VERSION` when files are read better than before. People are then offered to have their older books read again
 - Add database changes to the end of `MIGRATIONS`. Never edit an earlier one.
 - In `apps/cloud`, reach private tables only through `db.as(account, …)`. New private tables need the same row level security.
 - Keep `ORT_DISABLE_TELEMETRY` set in `packages/kokoro/src/index.ts`. The voice engine reports to Microsoft without it.

@@ -119,6 +119,8 @@ const MIGRATIONS = [`
   ALTER TABLE documents ADD blocked_at timestamptz;
   DROP POLICY own ON documents;
   CREATE POLICY own ON documents USING (account_id = nullif(current_setting('audre.account', true), '')::uuid AND (blocked_at IS NULL OR current_setting('audre.blocked', true) = 'on'));
+`, `
+  ALTER TABLE documents ADD reading smallint NOT NULL DEFAULT 1;
 `]
 
 export type Query = pg.PoolClient

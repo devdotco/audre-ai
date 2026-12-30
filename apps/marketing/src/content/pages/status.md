@@ -9,6 +9,7 @@ group: resources
 | | How it was checked |
 |---|---|
 | Opening EPUB, PDF, Word, HTML, Markdown and text | Automatic tests on Mac, Windows and Linux |
+| Passing over footnotes, formulas and lists of references in papers | Eleven real papers, looked through by hand. At least one footnote was missed, and some scraps of formulas are still read |
 | Listening, resuming, notes, folders, tags and search | Browser tests with the real voice, on Mac and Linux |
 | Reading with no internet | Tests on a Mac with outgoing traffic blocked |
 | Marking each word as it is spoken | Tests with the real voice in a browser. A separate speech recognizer agreed within 0.03 seconds for a typical word, and 0.2 at worst, on a 43-word passage. Needs Safari 17.2, Chrome 105, Firefox 140 or newer |

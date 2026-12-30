@@ -3,7 +3,7 @@
 1. `pnpm check` and `pnpm test:e2e`
 2. `pnpm build:desktop`, then `node tests/desktop.mjs <executable> <model folder>`
 3. Attach the `sbom` file that CI makes for the commit, a CycloneDX list of everything included
-4. Update the version, write release notes, and tag
+4. Update the version, add the changes to `apps/marketing/src/content/pages/whats-new.md` in words for listeners, mistakes included, and tag. Raise `READER_VERSION` when files are read better, so people are offered to read older books again
 
 | Build | State |
 |---|---|
