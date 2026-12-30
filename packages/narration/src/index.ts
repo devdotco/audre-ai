@@ -18,6 +18,7 @@ export interface Spoken { samples: Float32Array; sampleRate: number; cached: boo
 export function spokenText(sentence: SentenceRef, language: string, settings: Settings): string | null {
   if (sentence.reference && settings.skipReferences) return null
   if (sentence.block.kind === 'note' && settings.skipNotes) return null
+  if (sentence.block.kind === 'formula' && settings.skipFormulas) return null
   if (sentence.block.kind === 'table' && !settings.readTables) return null
   if (sentence.block.kind === 'code' && !settings.readCode) return null
   const text = speechText(readable(sentence.text, sentence.block.kind), language, settings)

@@ -34,11 +34,11 @@ Tables, figures and formulas are sometimes easier to look at. Choose **More**, t
 
 ## Papers and reports
 
-Academic writing is full of marks made for the eye. By default Audre leaves out citation numbers such as [3, 7], web addresses, footnotes and the list of references at the end, and reads "Fig. 2" as "figure 2" and "pp. 40–44" as "pages 40 to 44". Try it:
+Academic writing is full of marks made for the eye. By default Audre leaves out citation numbers such as [3, 7], web addresses, footnotes, formulas on their own line, the loose text of charts and tables, and the list of references at the end, and reads "Fig. 2" as "figure 2" and "pp. 40–44" as "pages 40 to 44". Try it:
 
 [[speech]]
 
-Tables and blocks of code are skipped unless you turn them on in Settings. Mathematical formulas are a weak point. PDFs rarely store them in a way that can be read as text, so expect them to sound wrong.
+Tables and blocks of code are skipped unless you turn them on in Settings. So are formulas on their own line, because PDFs rarely store them in a way that can be read as text. If you turn them on, expect them to sound wrong. Mathematics inside a sentence is read, and long expressions are hard to follow by ear.
 
 ## When it will not work
 

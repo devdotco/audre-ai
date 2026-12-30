@@ -50,6 +50,7 @@ describe('sentences', () => {
 test.each([
   ['Mr. Ito paid $1.', 'Mister Ito paid 1 dollar.'],
   ['It was $1,250.75 then.', 'It was 1250 dollars and 75 cents then.'],
+  ['About 10⁶ tokens, 5 m² and 10⁻³ of x³.', 'About 10 to the power of 6 tokens, 5 m squared and 10 to the power of minus 3 of x cubed.'],
   ['A $1.2 million deal, up 5%.', 'A 1.2 million dollars deal, up 5 percent.'],
   ['From 1914–1918', 'From 19 14 to 19 18'],
   ['In 1984, 1905 and 1900; 2001.', 'In 19 84, 19 oh 5 and 19 hundred; 2001.'],

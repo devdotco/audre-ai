@@ -26,9 +26,9 @@ export const deviceLanguage = (uri: string): string | undefined => local().find(
 export const languageName = (tag: string): string => { try { return new Intl.DisplayNames([navigator.language, 'en'], { type: 'language' }).of(tag.replace('_', '-')) ?? tag } catch { return tag } }
 
 export interface Passage { text: string; kind: string; reference?: boolean }
-export interface Reading extends SpeechOptions { readTables: boolean; readCode: boolean; skipReferences: boolean; skipNotes: boolean }
+export interface Reading extends SpeechOptions { readTables: boolean; readCode: boolean; skipReferences: boolean; skipNotes: boolean; skipFormulas: boolean }
 /** Passages the settings leave out. The player goes past these without asking for each one. */
-export const leftOut = ({ kind, reference }: Omit<Passage, 'text'>, o: Reading): boolean => (!!reference && o.skipReferences) || (kind === 'note' && o.skipNotes) || (kind === 'table' && !o.readTables) || (kind === 'code' && !o.readCode)
+export const leftOut = ({ kind, reference }: Omit<Passage, 'text'>, o: Reading): boolean => (!!reference && o.skipReferences) || (kind === 'note' && o.skipNotes) || (kind === 'formula' && o.skipFormulas) || (kind === 'table' && !o.readTables) || (kind === 'code' && !o.readCode)
 /** What to say, or nothing for a rule, a picture, or anything the reader leaves out. The rules for English are used only with an English voice. */
 export const toSay = (passage: Passage, language: string, options: Reading): string => {
   if (leftOut(passage, options)) return ''
