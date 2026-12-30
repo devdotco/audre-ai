@@ -48,7 +48,7 @@ AI answers can be wrong, and an answer may miss something Audre did not pick. Ch
 
 ## What it leaves out
 
-Some things on a page are not meant to be heard. By default Audre skips web addresses and citation numbers like [12], and it passes over tables and blocks of code. You can turn each of these back on.
+Some things on a page are not meant to be heard. By default Audre skips web addresses, citation numbers like [12] and lists of references, and it passes over tables and blocks of code. You can turn each of these back on.
 
 Names are the hardest part for any synthetic voice. When Audre gets one wrong, write it the way it should sound. The correction applies everywhere, and only to the audio.
 

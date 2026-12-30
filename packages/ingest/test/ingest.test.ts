@@ -6,6 +6,7 @@ import type { RawDocument } from '@audre/document-format'
 import { fetchPublic, importFile, importUrl, postPublic } from '../src/index.ts'
 import { resolvePath } from '../src/epub.ts'
 import { isPublicAddress } from '../src/fetch.ts'
+import { layoutToSections, type Line } from '../src/pdf.ts'
 import { epub, pdf, type Run } from './fixtures.ts'
 
 const texts = (d: RawDocument) => d.sections.map(s => [s.title, ...s.blocks.map(b => b.text)])
@@ -76,6 +77,11 @@ describe('pdf', () => {
   })
   test('a scan is reported, not imported as an empty book', async () => {
     await expect(load(pdf([[], []]), 'scan.pdf')).rejects.toThrow('probably a scan')
+  })
+  test('a chapter begins at its own title, even when that is printed on two lines', () => {
+    const line = (text: string, y: number, size = 10): Line => ({ text, x: 50, right: 50 + text.length * 5, y, size }), body = (y: number) => line('Plain words that make up the body of the page, line after line.', y)
+    const { sections } = layoutToSections([{ number: 1, width: 600, height: 800, lines: [line('ONE', 700, 14), body(660), body(648), line('[9] The end of the list. 1999.', 600), line('A LONG TITLE THAT', 540, 14), line('GOES ON', 500, 14), body(460), body(448)] }], [{ title: 'One', page: 1 }, { title: 'A long title that goes on', page: 1 }], 'T')
+    expect(sections.map(s => [s.title, s.blocks[0]!.text])).toEqual([['One', 'ONE'], ['A long title that goes on', expect.stringMatching(/^A LONG TITLE THAT/)]])
   })
 })
 

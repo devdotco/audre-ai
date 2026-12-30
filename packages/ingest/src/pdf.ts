@@ -193,7 +193,9 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   const simple = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
   for (const entry of outline) {
     const onPage = blocks.findIndex(b => b.page! >= entry.page)
-    const exact = blocks.findIndex(b => b.page === entry.page && simple(b.text).startsWith(simple(entry.title)))
+    const wanted = simple(entry.title)
+    // A long title is often printed on two or three lines, each its own heading.
+    const exact = blocks.findIndex((b, i) => b.page === entry.page && [1, 2, 3].some(n => (n === 1 || blocks.slice(i, i + n).every(x => x.kind === 'heading')) && blocks.slice(i, i + n).map(x => simple(x.text)).join('').startsWith(wanted)))
     const at = exact >= 0 ? exact : onPage
     if (at >= 0 && !starts.has(at)) starts.set(at, entry.title)
   }

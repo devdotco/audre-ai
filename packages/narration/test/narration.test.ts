@@ -75,6 +75,11 @@ describe('narrator', () => {
     expect(await Promise.all(sentences.map(s => narrator.sentence(id, document, s, voice).then(Boolean)))).toEqual([true, false, false])
     library.saveSettings({ readTables: true, readCode: true }); expect(await narrator.sentence(id, document, sentences[1]!, voice)).toBeTruthy()
   })
+  test('lists of references follow the settings', async () => {
+    const works = ['[1] A. Lamp. 1999.', '[2] B. Wick. 2004.', '[3] C. Flame. 2011.'].map(text => ({ kind: 'paragraph' as const, text })), { narrator, id, document, sentences, voice, library } = setup([['Hi.']], new Tone(), [{ kind: 'heading', text: 'References', level: 1 }, ...works])
+    const read = () => Promise.all(sentences.filter(s => s.endsBlock).map(s => narrator.sentence(id, document, s, voice).then(Boolean)))
+    expect(await read()).toEqual([true, true, false, false, false]); library.saveSettings({ skipReferences: false }); expect(await read()).toEqual([true, true, true, true, true])
+  })
   test('remote voices need consent, and stop at the limit without a second charge', async () => {
     const { narrator, id, document, sentences, voice, library, provider } = setup([['One. Two.']], new Tone('custom-a', false))
     await expect(narrator.sentence(id, document, sentences[0]!, voice)).rejects.toThrow('has not been allowed'); expect(provider.calls).toEqual([])

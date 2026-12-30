@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { placesOf } from '../../../packages/document-format/src/words.ts'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Ask, canAsk, type Turn } from './ask.tsx'
-import { api, ApiError, message, type Annotation, type AudreDocument, type DocumentSummary, type ExportInfo, type VoiceGroup } from './api.ts'
-import { chooseHere, chosenHere, deviceLanguage, deviceVoiceName, deviceVoices, hush, languageName, say as speak, shortName, subscribeHere, toSay } from './device.ts'
+import { api, ApiError, message, type Annotation, type AudreDocument, type DocumentSummary, type ExportInfo, type Settings, type VoiceGroup } from './api.ts'
+import { chooseHere, chosenHere, deviceLanguage, deviceVoiceName, deviceVoices, hush, languageName, leftOut, say as speak, shortName, subscribeHere, toSay } from './device.ts'
+import { referenceBlocks } from '../../../packages/document-format/src/references.ts'
 import { ModelNotice, type Shared } from './library.tsx'
 import { KeepHere, plainText, saveText, setQueue, Shortcuts, UpNext } from './more.tsx'
 import { pendingPlace, savePlace } from './offline.ts'
@@ -12,7 +13,8 @@ import { Dialog, duration, Icon, megabytes, plural, voiceName } from './ui.tsx'
 
 const Pages = lazy(() => import('./pages.tsx'))
 type Block = AudreDocument['sections'][number]['blocks'][number]
-interface Flat { section: number; block: Block; text: string; before: number }
+interface Flat { section: number; block: Block; text: string; before: number; reference: boolean }
+const unread = (f: Flat, settings: Settings) => leftOut({ kind: f.block.kind, reference: f.reference }, settings)
 interface Look { size: number; font: 'serif' | 'sans' | 'clear' | 'dyslexic'; leading: number; width: number; spaced: boolean; theme: 'auto' | 'light' | 'sepia' | 'dark'; follow: boolean; words: boolean }
 const DEFAULT_LOOK: Look = { size: 20, font: 'serif', leading: 1.65, width: 38, spaced: false, theme: 'auto', follow: true, words: true }
 const readLook = (): Look => { try { return { ...DEFAULT_LOOK, ...JSON.parse(localStorage.getItem('audre.look') ?? '{}') } } catch { return DEFAULT_LOOK } }
@@ -28,13 +30,14 @@ export function Reader({ id, start = false, to, ...shared }: Shared & { id: stri
 }
 
 function OpenBook({ summary, document: doc, annotations: saved, start, to, status, settings, refresh }: Shared & { to: number | undefined; summary: DocumentSummary; document: AudreDocument; annotations: Annotation[]; start: boolean }) {
-  const flat = useMemo(() => { const out: Flat[] = []; let before = 0; for (const s of doc.sections) for (const block of s.blocks) for (const r of block.sentences) { const text = block.text.slice(r.start, r.end); out.push({ section: s.id, block, text, before }); before += text.length } return out }, [doc])
+  const flat = useMemo(() => { const out: Flat[] = [], references = referenceBlocks(doc); let before = 0; for (const s of doc.sections) for (const block of s.blocks) for (const r of block.sentences) { const text = block.text.slice(r.start, r.end); out.push({ section: s.id, block, text, before, reference: references.has(block.id) }); before += text.length } return out }, [doc])
   const starts = useMemo(() => doc.sections.map(s => s.blocks.flatMap(b => b.sentences)[0]?.id ?? 0), [doc])
   const voice = useRef(settings); voice.current = settings
   const [player, setPlayer] = useState<Player>()
   useEffect(() => {
     const p = new Player({
-      device: () => { const here = chosenHere(); return here ? { voice: here, text: (n, language) => toSay({ text: flat[n]!.text, kind: flat[n]!.block.kind }, language, voice.current) } : undefined },
+      device: () => { const here = chosenHere(); return here ? { voice: here, text: (n, language) => toSay({ text: flat[n]!.text, kind: flat[n]!.block.kind, reference: flat[n]!.reference }, language, voice.current) } : undefined },
+      leftOut: n => unread(flat[n]!, voice.current),
       count: flat.length, characters: n => flat[n]!.text.length, sectionEnd: n => (starts.find(s => s > n) ?? flat.length) - 1,
       small: !!status.hosted, url: n => { const { provider, voice: v, generationRate } = voice.current; return `/api/v1/documents/${summary.id}/sentences/${n}/audio?${new URLSearchParams({ provider, voice: v, rate: String(generationRate) })}` },
     }, pendingPlace(summary.id) ?? summary.position, Number(localStorage.getItem('audre.rate')) || 1)
@@ -116,7 +119,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
-      const act: Record<string, () => void> = { ' ': () => player.toggle(), k: () => player.toggle(), ArrowLeft: () => player.goTo(player.state.sentence - 1), ArrowRight: () => player.goTo(player.state.sentence + 1), j: () => player.skip(-15), l: () => player.skip(30), b: () => void mark('bookmark'), h: () => void mark('highlight'), '/': () => setPanel('search'), '?': () => setPanel('keys'), c: () => setPanel('contents'), ...(mayAsk ? { a: () => setPanel('ask') } : {}) }
+      const act: Record<string, () => void> = { ' ': () => player.toggle(), k: () => player.toggle(), ArrowLeft: () => player.step(-1), ArrowRight: () => player.step(1), j: () => player.skip(-15), l: () => player.skip(30), b: () => void mark('bookmark'), h: () => void mark('highlight'), '/': () => setPanel('search'), '?': () => setPanel('keys'), c: () => setPanel('contents'), ...(mayAsk ? { a: () => setPanel('ask') } : {}) }
       if (e.key === ' ' && /^(BUTTON|A)$/.test(t.tagName)) return
       if (act[e.key]) { e.preventDefault(); act[e.key]!() }
     }
@@ -124,7 +127,8 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   }, [player, mark, mayAsk])
 
   const lit = useMemo(() => { const s = new Set<number>(); for (const a of notes) if (a.kind === 'highlight') for (let i = a.sentence; i <= a.endSentence; i++) s.add(i); return s }, [notes])
-  const total = summary.characterCount || 1, done = current ? current.before : 0, remaining = (total - done) / CHARACTERS_PER_SECOND / state.rate
+  const quiet = useMemo(() => flat.reduce((n, f, i) => i > state.sentence && unread(f, settings) ? n + f.text.length : n, 0), [flat, settings, state.sentence])
+  const total = summary.characterCount || 1, done = current ? current.before : 0, remaining = (total - done - quiet) / CHARACTERS_PER_SECOND / state.rate
   const show = (from: number, to: number) => { setOriginal(false); setViewing(flat[from]!.section); setPeek({ from, to }); setPanel(undefined) }, back = () => { setPeek(undefined); setViewing(section); requestAnimationFrame(() => text.current?.querySelector(`[data-s="${state.sentence}"]`)?.scrollIntoView({ block: 'center' })) }
   const go = (n: number) => { setPeek(undefined); player.goTo(n); setViewing(flat[n]!.section); setPanel(undefined) }
   const printed = flat.some(f => f.block.page) && /\.pdf$/i.test(summary.sourceName), pageAt = (n: number) => flat[n]?.block.page ?? 1
@@ -132,7 +136,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   const upNext = settings.queue.filter(x => x !== summary.id)[0]
   useEffect(() => { if (state.finished && upNext) void setQueue({ settings, refresh }, settings.queue.filter(x => x !== upNext && x !== summary.id)).then(() => { location.hash = `#/book/${upNext}/play` }, e => say(message(e))) }, [state.finished])
   const notesText = () => `# ${summary.title}\n${summary.author ? `\n${summary.author}\n` : ''}${notes.map(a => `\n## ${doc.sections[flat[a.sentence]!.section]!.title}\n\n> ${flat.slice(a.sentence, a.endSentence + 1).map(f => f.text).join(' ')}\n${a.note ? `\n${a.note}\n` : ''}`).join('')}`
-  const page = doc.sections[viewing], selected = status.providers.find(p => p.id === settings.provider)
+  const references = referenceBlocks(doc), page = doc.sections[viewing], selected = status.providers.find(p => p.id === settings.provider)
   const press = (e: React.MouseEvent) => { if (!getSelection()?.isCollapsed) return; const s = (e.target as HTMLElement).closest<HTMLElement>('[data-s]')?.dataset['s']; if (s) { setPeek(undefined); void player.play(Number(s)) } }
 
   return <div className="reader">
@@ -142,7 +146,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     {original && <main className="original" aria-label="Pages"><Suspense fallback={<p className="muted">Opening the pages…</p>}><Pages id={summary.id} title={summary.title} page={pageAt(state.sentence)} onListen={p => { const n = flat.findIndex(f => (f.block.page ?? 0) >= p); if (n >= 0) void player.play(n) }} /></Suspense></main>}
     {!original && <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
       {viewing === 0 && doc.warnings.map(w => <p key={w} className="warning">{w}</p>)}
-      {page?.blocks.map(b => <BlockView key={b.id} block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} />)}
+      {page?.blocks.map((b, i) => <Fragment key={b.id}>{settings.skipReferences && references.has(b.id) && !references.has(page.blocks[i - 1]?.id ?? -1) && <p className="warning">This list of references is not read aloud. You can change that in <a href="#/settings">Settings</a>.</p>}<BlockView block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} /></Fragment>)}
       <nav className="turn" aria-label="Chapters">{viewing > 0 && <button onClick={() => setViewing(viewing - 1)}><Icon name="back" size={16} />{doc.sections[viewing - 1]!.title}</button>}<div className="spacer" />{viewing < doc.sections.length - 1 && <button onClick={() => setViewing(viewing + 1)}>{doc.sections[viewing + 1]!.title}<Icon name="next" size={16} /></button>}</nav>
     </main>}
     <footer className="player" aria-label="Player">
