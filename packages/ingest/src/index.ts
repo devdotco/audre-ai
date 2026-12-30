@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { RawDocument } from '@audre/document-format'
+import type { BackupPart, RestoreLimits } from '@audre/library'
 import { ImportError } from './error.ts'
 import { fetchPublic, postPublic, reach, shareLookups, type FetchOptions, type PostOptions } from './fetch.ts'
 import type { ParseInput } from './parse.ts'
@@ -16,6 +17,9 @@ export function importFile(input: ParseInput, bounds: Bounds = {}): Promise<RawD
   if (!input.data.length) return Promise.reject(new ImportError('This file is empty.'))
   return apart<RawDocument>(input, 'document', bounds)
 }
+
+/** The books in a backup, a part at a time. Read in the same confined place as any other file from a stranger. */
+export const openBackup = (data: Uint8Array, from: number, limits: RestoreLimits & { part?: number }, bounds: Bounds = {}): Promise<BackupPart> => apart<BackupPart>({ backup: data, from, limits }, 'backup', bounds)
 
 export async function importUrl(url: string, options?: FetchOptions, /** How the page is read once it is here. */ read: typeof importFile = importFile): Promise<{ document: RawDocument; url: string; file: Uint8Array; name: string }> {
   const page = await fetchPublic(url, options)

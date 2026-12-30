@@ -74,7 +74,7 @@ Other limits, in the order they are met:
 | Limit | When | What to do |
 |---|---|---|
 | Two people start new speech at the same moment | Already with two | A second worker |
-| Disk. Speech is kept for 30 days without loss, about 173 MB an hour | About 120 hours of new speech in a month, on the present server | A private bucket, `AUDRE_S3_*`. At 10 hours each, 100 people need about 170 GB |
+| Disk. Speech is kept as it was made, about 173 MB an hour. Lossless packing would save 40%. When the disk fills, it is kept for fewer days | About 100 hours of new speech in a month, on the present server | A private bucket, `AUDRE_S3_*`. At 10 hours each, 100 people need about 170 GB |
 | Database connections. Each web or worker process may open 20, and PostgreSQL allows 100 | Five processes | Raise `max_connections` |
 | Web server. It makes the small MP3 for each sentence played, 0.14 s of one core for 8 s of sound | About 50 listeners for each core | A second web server behind the proxy |
 

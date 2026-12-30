@@ -1,2 +1,2 @@
 import { defineConfig } from 'vitest/config'
-export default defineConfig({ test: { include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'], testTimeout: 20_000, setupFiles: ['scripts/test-setup.ts'] } })
+export default defineConfig({ test: { include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'], testTimeout: 20_000, globalSetup: ['scripts/temp.ts'], setupFiles: ['scripts/test-setup.ts'] } })

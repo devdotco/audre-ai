@@ -82,7 +82,5 @@ In this order. Each is described as available only once it is tested.
 ## Smaller things
 
 - Test with VoiceOver and NVDA
-- Open restored backups in the `reader` container too. The worker does it now
-- Keep speech in a smaller form on the server. It is WAV, and about 120 hours of it fill the present disk
-- Move the desktop app to Electron's newer asynchronous key store calls
+- Speech on the server is WAV, and about 120 hours of it fill the present disk. Compressing it without loss would save about 40%. When the disk is filling up, old speech is deleted sooner instead
 - Publishing the client library on npm needs the owner's approval

@@ -4,10 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
 import { canReread, listSentences, NORMALIZER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
-import { ImportError, importFile, importUrl } from '@audre/ingest'
+import { ImportError, importFile, importUrl, openBackup } from '@audre/ingest'
 import { sweepConnections } from './connections.ts'
 import { sweepSafety } from './safety.ts'
-import { Library, restoreBackup, writeBackup } from '@audre/library'
+import { Library, SyncBook, writeBackup, type BackupPart } from '@audre/library'
 import { buildAudiobook, combine, pauseAfter, SAMPLE, spokenText, textDocument, tidy, trim, type Take } from '@audre/narration'
 import { cacheKey, decodeWav, encodeWav, SpeechError, type SpeechProvider } from '@audre/tts-contract'
 import { CloudError, noRoom } from './accounts.ts'
@@ -152,44 +152,48 @@ export class Worker {
           return { result: { file }, bytes }
         } finally { rmSync(dir, { recursive: true, force: true }) }
       }
-      case 'backup': case 'restore': {
+      case 'backup': {
         // Through a real local library, so a backup moves between this service and a person's own computer.
         const dir = mkdtempSync(join(tmpdir(), 'audre-backup-')), library = new Library(dir), path = join(dir, 'b.zip'), object = `a/${account}/in/${job.id}`
         try {
-          if (job.kind === 'backup') {
-            for (const d of job.input.book ? [await store.get(account, job.input.book)] : await store.list(account)) {
-              signal.throwIfAborted(); const folder = store.folder(account, d.id), get = async (n: string) => (await store.objects.get(folder + n))!
-              const text = await get('text'), file = await get('original'), assets = await store.db.as(account, async q => (await q.query('SELECT name, mime FROM assets WHERE document_id = $1', [d.id])).rows as { name: string; mime: string }[]), cover = await store.db.as(account, async q => (await q.query('SELECT cover FROM documents WHERE id = $1', [d.id])).rows[0]?.cover as string | null)
-              const blobs: { name: string; mime: string; hash: string }[] = []; for (const a of assets) blobs.push({ ...a, hash: library.putBlob(await store.objects.get((await store.asset(account, d.id, a.name)).object) ?? new Uint8Array()) })
-              library.transaction(() => {
-                library.insertDocument({ id: d.id, revision: d.revision, title: d.title, author: d.author, language: d.language, source_name: d.sourceName, source_url: d.sourceUrl, content_hash: library.putBlob(text), file_hash: library.putBlob(file), cover, sentence_count: d.sentenceCount, character_count: d.characterCount, created_at: d.createdAt, opened_at: d.openedAt, folder: d.folder })
-                for (const a of blobs) library.addAsset({ document_id: d.id, name: a.name, mime: a.mime, hash: a.hash })
-              })
-              library.update(d.id, { tags: d.tags }, ''); library.setPosition(d.id, d.position); for (const a of await store.annotations(account, d.id)) library.annotate(a)
-            }
-            await writeBackup(library, path, job.input.book); await jobs.replace(job); await store.objects.put(object, { path }); return { result: null }
+          for (const d of job.input.book ? [await store.get(account, job.input.book)] : await store.list(account)) {
+            signal.throwIfAborted(); const folder = store.folder(account, d.id), get = async (n: string) => (await store.objects.get(folder + n))!
+            const text = await get('text'), file = await get('original'), assets = await store.db.as(account, async q => (await q.query('SELECT name, mime FROM assets WHERE document_id = $1', [d.id])).rows as { name: string; mime: string }[]), cover = await store.db.as(account, async q => (await q.query('SELECT cover FROM documents WHERE id = $1', [d.id])).rows[0]?.cover as string | null)
+            const blobs: { name: string; mime: string; hash: string }[] = []; for (const a of assets) blobs.push({ ...a, hash: library.putBlob(await store.objects.get((await store.asset(account, d.id, a.name)).object) ?? new Uint8Array()) })
+            library.transaction(() => {
+              library.insertDocument({ id: d.id, revision: d.revision, title: d.title, author: d.author, language: d.language, source_name: d.sourceName, source_url: d.sourceUrl, content_hash: library.putBlob(text), file_hash: library.putBlob(file), cover, sentence_count: d.sentenceCount, character_count: d.characterCount, created_at: d.createdAt, opened_at: d.openedAt, folder: d.folder })
+              for (const a of blobs) library.addAsset({ document_id: d.id, name: a.name, mime: a.mime, hash: a.hash })
+            })
+            library.update(d.id, { tags: d.tags }, ''); library.setPosition(d.id, d.position); for (const a of await store.annotations(account, d.id)) library.annotate(a)
           }
-          const file = await store.objects.get(object); if (!file) throw new CloudError(422, 'bad_backup', 'The upload did not arrive. Try again.')
-          const { writeFileSync } = await import('node:fs'); writeFileSync(path, file, { mode: 0o600 })
-          await jobs.claimed(job)
-          try { await restoreBackup(library, path, { total: 400e6, manifest: 20e6 }) } catch (e) { throw new CloudError(422, 'bad_backup', e instanceof Error && /backup/.test(e.message) ? e.message : 'This backup could not be read.') }
-          let added = 0, skipped = 0; const dump = library.dump()
-          for (const d of library.list()) {
-            const content = library.content(d.id)!, original = library.original(d.id)!, assets = dump.assets.filter(a => a['document_id'] === d.id).map(a => ({ name: String(a['name']), mime: String(a['mime']), data: new Uint8Array(library.readBlob(String(a['hash']))) })), coverName = library.coverName(d.id), cover = assets.find(a => a.name === coverName)
-            const r = await store.add(account, { title: d.title, author: d.author, language: content.language, sections: content.sections, warnings: content.warnings, assets, ...(cover ? { cover } : {}) }, { name: original.name, file: new Uint8Array(readFileSync(original.path)), url: d.sourceUrl ?? undefined }, await most(), undefined, signal)
+          await writeBackup(library, path, job.input.book); await jobs.replace(job); await store.objects.put(object, { path }); return { result: null }
+        } finally { library.close(); rmSync(dir, { recursive: true, force: true }) }
+      }
+      case 'restore': {
+        // The zip is a stranger's file like any other, so it is opened where books are.
+        const object = `a/${account}/in/${job.id}`, file = await store.objects.get(object); if (!file) throw new CloudError(422, 'bad_backup', 'The upload did not arrive. Try again.')
+        await jobs.claimed(job); let added = 0, skipped = 0
+        for (let from: number | null = 0; from !== null;) {
+          const part: BackupPart = await this.#apart(() => openBackup(file, from!, { total: 400e6, manifest: 20e6 }, { megabytes: MEMORY, signal })).catch((e: unknown) => { throw e instanceof ImportError ? new CloudError(422, 'bad_backup', /backup/.test(e.message) ? e.message : 'This backup could not be read.') : e })
+          if (part.next !== null && part.next <= from) throw new CloudError(422, 'bad_backup', 'This backup could not be read.')
+          for (const d of part.books) {
+            signal.throwIfAborted(); const sync = SyncBook.safeParse(d.sync), cover = d.assets.find(a => a.name === d.cover)
+            const r = await store.add(account, { title: d.title, author: d.author, language: d.language, sections: d.sections, warnings: d.warnings, assets: d.assets, ...(cover ? { cover } : {}) }, { name: d.name, file: d.file, url: d.url && /^https?:/i.test(d.url) ? d.url : undefined }, await most(), undefined, signal)
             if (r.existing) { skipped++; continue }
             added++; await store.update(account, r.summary.id, { tags: d.tags, folder: d.folder }, null)
             // Places and notes count sentences. They only carry over if the sentences came out the same.
-            if (r.summary.sentenceCount === d.sentenceCount) await store.mergeSync(account, library.syncState(d.id).map(s => ({ ...s, revision: r.summary.revision, detailsAt: '' })))
+            if (sync.success && r.summary.sentenceCount === sync.data.sentenceCount) await store.mergeSync(account, [{ ...sync.data, revision: r.summary.revision, detailsAt: '' }])
           }
-          await store.objects.removeAll(object); return { result: { added, skipped } }
-        } finally { library.close(); rmSync(dir, { recursive: true, force: true }) }
+          from = part.next
+        }
+        await store.objects.removeAll(object); return { result: { added, skipped } }
       }
     }
   }
   /** Opens one file at a time, so that two hostile ones cannot use up the memory together. Scans have a turn of their own. */
   #opening: Promise<unknown> = Promise.resolve()
-  #read(input: Parameters<typeof importFile>[0]): ReturnType<typeof importFile> { const mine = this.#opening.then(() => importFile(input, { megabytes: MEMORY })); this.#opening = mine.catch(() => {}); return mine }
+  #apart<T>(open: () => Promise<T>): Promise<T> { const mine = this.#opening.then(open); this.#opening = mine.catch(() => {}); return mine }
+  #read(input: Parameters<typeof importFile>[0]): ReturnType<typeof importFile> { return this.#apart(() => importFile(input, { megabytes: MEMORY })) }
   #document(account: string, id: string): Promise<AudreDocument> {
     const key = `${account}/${id}`; let d = this.#documents.get(key)
     if (!d) { d = this.#o.store.content(account, id); d.catch(() => this.#documents.delete(key)); if (this.#documents.size >= 16) this.#documents.delete(this.#documents.keys().next().value!); this.#documents.set(key, d) }

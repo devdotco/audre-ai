@@ -35,10 +35,12 @@ export function frames(got: (value: unknown) => void, bad: () => void): (part: B
 }
 
 const text = (v: unknown, most = Infinity): v is string => typeof v === 'string' && v.length <= most, maybe = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v), record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v), list = (v: unknown, ok: (v: unknown) => boolean) => Array.isArray(v) && v.every(x => ok(x)), count = (v: unknown) => Number.isSafeInteger(v) && (v as number) >= 0
+const text1 = (v: unknown) => text(v)
 const KINDS = new Set<unknown>(['heading', 'paragraph', 'listItem', 'quote', 'code', 'table', 'image'] satisfies BlockKind[])
 const picture = (v: unknown) => record(v) && text(v['name'], 300) && /^[\w.-]+$/.test(v['name']) && ['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(v['mime'] as string) && v['data'] instanceof Uint8Array
 /** The shape of a book or feed, so a reader that was taken over cannot hand anything else to the rest. */
 export function isAnswer(v: unknown, gives: Kind): boolean {
+  if (gives === 'backup') return record(v) && (v['next'] === null || count(v['next'])) && list(v['books'], b => record(b) && ['author', 'language', 'name'].every(k => text(b[k])) && list(b['warnings'], text1) && list(b['tags'], text1) && text(b['folder'], 100) && (b['cover'] === null || text(b['cover'])) && (b['url'] === null || text(b['url'])) && b['file'] instanceof Uint8Array && record(b['sync']) && isAnswer({ title: b['title'], sections: b['sections'], assets: b['assets'] }, 'document'))
   if (!record(v) || !text(v['title'])) return false
   const web = (u: unknown) => text(u, 4000) && /^https?:/.test(u)
   if (gives === 'feed') return web(v['url']) && (v['next'] === null || web(v['next'])) && list(v['entries'], e => record(e) && ['title', 'author', 'summary'].every(k => text(e[k])) && (e['published'] === null || text(e['published'], 40)) && web(e['url']) && ['page', 'book', 'catalog', 'other'].includes(e['kind'] as string))

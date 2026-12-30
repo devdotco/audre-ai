@@ -2,7 +2,12 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { ImportError } from './error.ts'
 
-const answer = async (): Promise<object> => 'feed' in workerData
+/** What is wrong with a backup is written for the person who has it. */
+const backup = async () => {
+  const { readBackup } = await import('@audre/library/backup-file')
+  try { return readBackup(workerData.backup, workerData.from, workerData.limits) } catch (e) { throw e instanceof Error && /backup/.test(e.message) ? new ImportError(e.message, { cause: e.cause }) : e }
+}
+const answer = async (): Promise<object> => 'backup' in workerData ? { backup: await backup() } : 'feed' in workerData
   ? { feed: (await import('./feed.ts')).parseFeed(workerData.feed, workerData.base) }
   : { document: await (await import('./parse.ts')).parseDocument(workerData, (done, total) => parentPort!.postMessage({ done, total })) }
 answer().then(

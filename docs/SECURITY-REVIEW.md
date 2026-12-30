@@ -78,7 +78,7 @@ browser ──https──> Cloudflare ──https──> Caddy ──> web ─�
 
 ## Where we would look first
 
-- **The parsers.** They take the most hostile input. Can a file get out of the `reader` container, reach the next person's file inside it, or hand back an answer that harms `web` or `worker`? Backups people restore are still opened in the worker. Pictures inside scanned PDFs have had the least testing.
+- **The parsers.** They take the most hostile input. Can a file get out of the `reader` container, reach the next person's file inside it, or hand back an answer that harms `web` or `worker`? Backups people restore are opened there too, in parts. Pictures inside scanned PDFs have had the least testing.
 - **Requests to addresses people choose.** Check name changes between lookup and connection, IPv6 forms, redirects and slow answers.
 - **Queries that skip `db.as(account, …)`.** Accounts, sessions, links and the queue are used across accounts on purpose.
 - **Two-step sign-in, passkeys and resets together.** Look for an order of steps that gets around one of them. We found and closed several.

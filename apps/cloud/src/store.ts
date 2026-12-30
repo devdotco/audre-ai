@@ -144,8 +144,11 @@ export class Store {
     catch (e) { await this.objects.removeAll(name); throw (e as { code?: string }).code === '23503' ? new CloudError(404, 'not_found', 'That document was deleted.') : e }
   }
 
-  /** Files whose rows are gone, and speech nobody has played for a month. */
-  async sweep(speechDays = 30): Promise<number> {
+  /** Speech is kept for a month, unless the disk is filling up. Making it again takes a moment and is not counted twice. */
+  async #speechDays(): Promise<number> { const room = await this.objects.room?.(); return !room || room.free > room.all * 0.2 ? 30 : room.free > room.all * 0.1 ? 7 : 1 }
+  /** Files whose rows are gone, and speech nobody has played lately. */
+  async sweep(speechDays?: number): Promise<number> {
+    speechDays ??= await this.#speechDays()
     // At once, and an hour later again: work that was just being stopped may still have written a file. The time is compared as text, because a Date drops its last digits.
     const { rows } = await this.db.pool.query('SELECT prefix, created_at::text, again FROM deletions WHERE created_at <= now() ORDER BY created_at LIMIT 100')
     for (const { prefix, created_at, again } of rows) { await this.objects.removeAll(prefix); await this.db.pool.query(again ? 'DELETE FROM deletions WHERE prefix = $1 AND created_at = $2' : "UPDATE deletions SET again = true, created_at = now() + interval '1 hour' WHERE prefix = $1 AND created_at = $2", [prefix, created_at]) }

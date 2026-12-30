@@ -5,11 +5,11 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { decodeWav, type SpeechProvider } from '@audre/tts-contract'
 import { Audre } from '../../../packages/client/src/index.ts'
 import { SCAN, scan } from '../../../packages/ingest/test/fixtures.ts'
-import { createApp, type AppOptions } from '../src/index.ts'
+import { createApp, openVault, type AppOptions, type KeyStore } from '../src/index.ts'
 import { ROUTES } from '../src/openapi.ts'
 import { batches } from '../src/sync.ts'
 
@@ -146,12 +146,19 @@ test('the client library works against the real server', async () => {
   await expect(new Audre({ password: 'wrong', fetch: async (u, i) => app.request(u, { ...i, headers: { host: 'localhost:4747', ...i?.headers as object } }) }).books()).rejects.toMatchObject({ status: 401 })
 })
 test('API keys move into the system key store when there is one', async () => {
-  const vault = { seal: (t: string) => Buffer.from(t).toString('hex'), open: (s: string) => Buffer.from(s, 'hex').toString() }, key = { id: 'custom-x', name: 'X', baseUrl: 'https://x.example/v1', model: 'm', voices: ['a'], apiKey: 'sk-secret', consent: true }
-  const first = start(); await first.call('POST', '/providers', key); await opened.splice(0)[0]!()
-  const second = start({ dataDir: first.dataDir, vault }), files = () => readdirSync(first.dataDir)
-  expect(files()).not.toContain('secrets.json'); expect(readFileSync(join(first.dataDir, 'secrets.sealed'), 'utf8')).toBe(vault.seal('{"custom-x":"sk-secret"}')); expect((await second.call('GET', '/status')).json.keychain).toBe(true)
-  await second.call('DELETE', '/providers/custom-x'); expect(readFileSync(join(first.dataDir, 'secrets.sealed'), 'utf8')).toBe(vault.seal('{}')); await opened.splice(0)[0]!()
-  const broken = start({ dataDir: first.dataDir, vault: { ...vault, open: () => { throw new Error('locked') } } }); expect((await broken.call('GET', '/health')).status).toBe(200)
+  const hex = (t: string) => Buffer.from(t).toString('hex'), store: KeyStore = { seal: async t => { await new Promise(r => setTimeout(r, 5)); return hex(t) }, open: async s => ({ text: Buffer.from(s, 'hex').toString() }) }
+  const key = { id: 'custom-x', name: 'X', baseUrl: 'https://x.example/v1', model: 'm', voices: ['a'], apiKey: 'sk-secret', consent: true }
+  const first = start(), { dataDir } = first, file = () => readFileSync(join(dataDir, 'secrets.sealed'), 'utf8'), end = () => opened.splice(0)[0]!(), again = async (s: KeyStore = store) => start({ dataDir, vault: await openVault(dataDir, s) })
+  await first.call('POST', '/providers', key); await end()
+  // If the key store refuses, the keys stay where they were.
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await again({ ...store, seal: async () => { throw new Error('locked') } }); await end(); expect(readdirSync(dataDir)).toContain('secrets.json')
+  expect((await (await again()).call('GET', '/status')).json.keychain).toBe(true); await end(); expect(readdirSync(dataDir)).not.toContain('secrets.json'); expect(file()).toBe(hex('{"custom-x":"sk-secret"}'))
+  // Two changes at once: the newest is what is kept.
+  const third = await again(); await Promise.all([third.call('POST', '/providers', { ...key, id: 'custom-y', apiKey: 'sk-two' }), third.call('DELETE', '/providers/custom-x')]); expect(file()).toBe(hex('{"custom-y":"sk-two"}')); await end()
+  // A key store whose own key has changed gets the keys sealed again.
+  await again({ seal: async t => `new ${hex(t)}`, open: async s => ({ text: Buffer.from(s, 'hex').toString(), stale: true }) }); await end(); expect(file()).toBe(`new ${hex('{"custom-y":"sk-two"}')}`)
+  const broken = await again({ ...store, open: async () => { throw new Error('locked') } }); expect((await broken.call('GET', '/health')).status).toBe(200); quiet.mockRestore()
 })
 
 test('a book server on the home network works once followed, and only for that server', async () => {

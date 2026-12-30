@@ -10,7 +10,7 @@
 | macOS, Apple silicon | Built and tested, unsigned |
 | Windows x64, Linux x64 | Built and tested by CI on every change. No person has used either |
 | macOS Intel | Not possible: ONNX Runtime 1.31 has no Intel Mac binary |
-| Docker | Builds and starts in CI on x64. arm64 not run |
+| Docker | Builds and starts in CI on x64 and arm64 |
 | iOS, Android | Not started |
 
 Public Mac and Windows downloads need an Apple Developer ID with notarization, and a Windows signing certificate. There is no automatic updater. It should wait for signing, because unsigned updates are not safe.
