@@ -5,6 +5,7 @@ import { Ask, canAsk, type Turn } from './ask.tsx'
 import { api, ApiError, message, type Annotation, type AudreDocument, type DocumentSummary, type ExportInfo, type Settings, type VoiceGroup } from './api.ts'
 import { chooseHere, chosenHere, deviceLanguage, deviceVoiceName, deviceVoices, hush, languageName, leftOut, say as speak, shortName, subscribeHere, toSay } from './device.ts'
 import { referenceBlocks } from '../../../packages/document-format/src/references.ts'
+import { columnNames, tableRows } from '../../../packages/document-format/src/tables.ts'
 import { ModelNotice, type Shared } from './library.tsx'
 import { KeepHere, plainText, saveText, setQueue, Shortcuts, UpNext } from './more.tsx'
 import { pendingPlace, savePlace } from './offline.ts'
@@ -13,7 +14,7 @@ import { Dialog, duration, Icon, megabytes, plural, voiceName } from './ui.tsx'
 
 const Pages = lazy(() => import('./pages.tsx'))
 type Block = AudreDocument['sections'][number]['blocks'][number]
-interface Flat { section: number; block: Block; text: string; before: number; reference: boolean }
+interface Flat { section: number; block: Block; start: number; text: string; before: number; reference: boolean }
 const unread = (f: Flat, settings: Settings) => leftOut({ kind: f.block.kind, reference: f.reference }, settings)
 interface Look { size: number; font: 'serif' | 'sans' | 'clear' | 'dyslexic'; leading: number; width: number; spaced: boolean; theme: 'auto' | 'light' | 'sepia' | 'dark'; follow: boolean; words: boolean }
 const DEFAULT_LOOK: Look = { size: 20, font: 'serif', leading: 1.65, width: 38, spaced: false, theme: 'auto', follow: true, words: true }
@@ -30,13 +31,13 @@ export function Reader({ id, start = false, to, ...shared }: Shared & { id: stri
 }
 
 function OpenBook({ summary, document: doc, annotations: saved, start, to, status, settings, refresh }: Shared & { to: number | undefined; summary: DocumentSummary; document: AudreDocument; annotations: Annotation[]; start: boolean }) {
-  const flat = useMemo(() => { const out: Flat[] = [], references = referenceBlocks(doc); let before = 0; for (const s of doc.sections) for (const block of s.blocks) for (const r of block.sentences) { const text = block.text.slice(r.start, r.end); out.push({ section: s.id, block, text, before, reference: references.has(block.id) }); before += text.length } return out }, [doc])
+  const flat = useMemo(() => { const out: Flat[] = [], references = referenceBlocks(doc); let before = 0; for (const s of doc.sections) for (const block of s.blocks) for (const r of block.sentences) { const text = block.text.slice(r.start, r.end); out.push({ section: s.id, block, start: r.start, text, before, reference: references.has(block.id) }); before += text.length } return out }, [doc])
   const starts = useMemo(() => doc.sections.map(s => s.blocks.flatMap(b => b.sentences)[0]?.id ?? 0), [doc])
   const voice = useRef(settings); voice.current = settings
   const [player, setPlayer] = useState<Player>()
   useEffect(() => {
     const p = new Player({
-      device: () => { const here = chosenHere(); return here ? { voice: here, text: (n, language) => toSay({ text: flat[n]!.text, kind: flat[n]!.block.kind, reference: flat[n]!.reference }, language, voice.current) } : undefined },
+      device: () => { const here = chosenHere(); return here ? { voice: here, text: (n, language) => toSay({ text: flat[n]!.text, kind: flat[n]!.block.kind, reference: flat[n]!.reference, names: columnNames(flat[n]!.block, flat[n]!.start) }, language, voice.current) } : undefined },
       leftOut: n => unread(flat[n]!, voice.current),
       count: flat.length, characters: n => flat[n]!.text.length, sectionEnd: n => (starts.find(s => s > n) ?? flat.length) - 1,
       small: !!status.hosted, url: n => { const { provider, voice: v, generationRate } = voice.current; return `/api/v1/documents/${summary.id}/sentences/${n}/audio?${new URLSearchParams({ provider, voice: v, rate: String(generationRate) })}` },
@@ -146,7 +147,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     {original && <main className="original" aria-label="Pages"><Suspense fallback={<p className="muted">Opening the pages…</p>}><Pages id={summary.id} title={summary.title} page={pageAt(state.sentence)} onListen={p => { const n = flat.findIndex(f => (f.block.page ?? 0) >= p); if (n >= 0) void player.play(n) }} /></Suspense></main>}
     {!original && <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
       {viewing === 0 && doc.warnings.map(w => <p key={w} className="warning">{w}</p>)}
-      {page?.blocks.map((b, i) => <Fragment key={b.id}>{settings.skipReferences && references.has(b.id) && !references.has(page.blocks[i - 1]?.id ?? -1) && <p className="warning">This list of references is not read aloud. You can change that in <a href="#/settings">Settings</a>.</p>}<BlockView block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} quiet={kind => kind === 'note' ? settings.skipNotes : settings.skipFormulas} /></Fragment>)}
+      {page?.blocks.map((b, i) => <Fragment key={b.id}>{settings.skipReferences && references.has(b.id) && !references.has(page.blocks[i - 1]?.id ?? -1) && <p className="warning">This list of references is not read aloud. You can change that in <a href="#/settings">Settings</a>.</p>}<BlockView block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} quiet={kind => leftOut({ kind }, settings)} /></Fragment>)}
       <nav className="turn" aria-label="Chapters">{viewing > 0 && <button onClick={() => setViewing(viewing - 1)}><Icon name="back" size={16} />{doc.sections[viewing - 1]!.title}</button>}<div className="spacer" />{viewing < doc.sections.length - 1 && <button onClick={() => setViewing(viewing + 1)}>{doc.sections[viewing + 1]!.title}<Icon name="next" size={16} /></button>}</nav>
     </main>}
     <footer className="player" aria-label="Player">
@@ -179,13 +180,19 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
 }
 
 /** Each paragraph finds its own direction, so an Arabic quotation in an English book reads from the right, and the other way round. */
-function BlockView({ block, id, current, lit, peek, quiet }: { /** Whether footnotes or formulas are left out. */ quiet: (kind: Block['kind']) => boolean; block: Block; id: string; current: number; lit: Set<number>; peek: Peek | undefined }) {
+function BlockView({ block, id, current, lit, peek, quiet }: { /** Whether footnotes, formulas or tables are left out. */ quiet: (kind: Block['kind']) => boolean; block: Block; id: string; current: number; lit: Set<number>; peek: Peek | undefined }) {
   if (block.kind === 'image') return <figure><img src={`/api/v1/documents/${id}/assets/${encodeURIComponent(block.asset!)}`} alt={block.text} loading="lazy" /></figure>
+  const marks = (id: number) => ({ 'data-s': id, className: `${id === current ? 'current' : ''}${lit.has(id) ? ' lit' : ''}${peek && id >= peek.from && id <= peek.to ? ' found' : ''}`, 'aria-current': id === current || undefined })
+  const rows = block.kind === 'table' && tableRows(block)
+  if (rows) {
+    const [names, body] = block.header ? [rows[0], rows.slice(1)] : [undefined, rows]
+    return <div className="table" role="group" aria-label="Table" tabIndex={0}><small>{quiet('table') ? 'Table, not read aloud' : 'Table'}</small><table>{names && <thead><tr {...marks(names.id)}>{names.cells.map((c, i) => c ? <th key={i} scope="col" dir="auto">{c}</th> : <td key={i} />)}</tr></thead>}<tbody>{body.map(r => <tr key={r.id} {...marks(r.id)}>{r.cells.map((c, i) => <td key={i} dir="auto">{c}</td>)}</tr>)}</tbody></table></div>
+  }
   const parts: React.ReactNode[] = []
   let at = 0
   for (const s of block.sentences) {
     if (s.start > at) parts.push(block.text.slice(at, s.start))
-    parts.push(<span key={s.id} data-s={s.id} className={`${s.id === current ? 'current' : ''}${lit.has(s.id) ? ' lit' : ''}${peek && s.id >= peek.from && s.id <= peek.to ? ' found' : ''}`} aria-current={s.id === current || undefined}>{block.text.slice(s.start, s.end)}</span>); at = s.end
+    parts.push(<span key={s.id} {...marks(s.id)}>{block.text.slice(s.start, s.end)}</span>); at = s.end
   }
   if (at < block.text.length) parts.push(block.text.slice(at))
   switch (block.kind) {

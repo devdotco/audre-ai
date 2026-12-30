@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { readFile } from 'node:fs/promises'
-import { isSpeakable, listSentences, NORMALIZER_VERSION, readable, speechText, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { columnNames, isSpeakable, listSentences, NORMALIZER_VERSION, readable, speechText, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import type { Library, Settings } from '@audre/library'
 import { cacheKey, decodeWav, encodeWav, SpeechError, wordsOf, type ProviderRegistry, type SpeechProvider, type WordTime } from '@audre/tts-contract'
 
@@ -21,7 +21,7 @@ export function spokenText(sentence: SentenceRef, language: string, settings: Se
   if (sentence.block.kind === 'formula' && settings.skipFormulas) return null
   if (sentence.block.kind === 'table' && !settings.readTables) return null
   if (sentence.block.kind === 'code' && !settings.readCode) return null
-  const text = speechText(readable(sentence.text, sentence.block.kind), language, settings)
+  const text = speechText(readable(sentence.text, sentence.block.kind, columnNames(sentence.block, sentence.start)), language, settings)
   return isSpeakable(text) ? text : null
 }
 

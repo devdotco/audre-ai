@@ -14,6 +14,10 @@ Audre Cloud always has the newest version. For the free app, get the [latest sou
 
 **Numbers and short forms sound right.** "Chapter IV" was read as "chapter Roman four", "7:00 p.m." as "seven zero zero", "$3M" as "three dollars M" and "Col." as "Cal". Audre now says chapter four, seven p.m., three million dollars and Colonel. It also says "less than" and "greater than", which it used to leave out. This is for English. Sentences that change are read again the next time you play them, which counts toward your hours on Audre Cloud.
 
+**Tables look and sound like tables.** They used to appear as lines of text, and an empty cell pushed the next one under the wrong heading. If you turn on "Read tables" in Settings, each row is now read with the names of its columns. Web pages that are mostly a table keep it. Tables in a PDF are still passed over.
+
+**A missing scene is back.** In some books, dialogue is set as a table, so it was passed over in silence. In *Three Men in a Boat*, that was Harris singing his comic song. Read the book again from the library to hear it.
+
 **Your older books can catch up.** When Audre learns to read files better, the library offers to read your older books again. Your places and notes stay.
 
 **Fixed: one setting reset the others.** From December 28, changing any setting put the rest back to how they started: the voice, pronunciations, followed feeds and Up next. That was our mistake. Settings that were lost have to be made again.

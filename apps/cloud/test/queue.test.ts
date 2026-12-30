@@ -139,6 +139,8 @@ describe.skipIf(!havePostgres)('work, limits and moving a library, on a real Pos
     expect((await a.call('GET', `/documents/${id}`)).json.document.sections).toEqual(good.sections); expect((await a.call('GET', '/documents')).json[0].older).toBe(false); await spoil(); expect((await a.call('GET', '/documents')).json[0].older).toBe(true)
     const r = await a.call('POST', `/documents/${id}/reread`, {}); expect(r.status, JSON.stringify(r.json)).toBe(200); expect(r.json).toMatchObject({ updated: true, document: { id, title: 'Mine' } }); expect((await a.call('GET', `/documents/${id}`)).json.document.sections).toEqual(good.sections)
     expect((await a.call('GET', '/documents')).json[0].older).toBe(false); expect((await a.call('POST', `/documents/${id}/reread`, {})).json.updated).toBe(false); expect(await store.storage(a.id)).toBe(room)
+    // One that came from an address, such as a free book from our website, has its file here too.
+    await db.as(a.id, q => q.query("UPDATE documents SET source_url = 'https://a.example/harbor.md' WHERE id = $1", [id])); await spoil(); expect((await a.call('GET', '/documents')).json[0].older).toBe(true); expect((await a.call('POST', `/documents/${id}/reread`, {})).json.updated).toBe(true)
     const pasted = (await a.call('POST', '/documents/text', { text: 'A line.' })).json.document.id; expect((await a.call('POST', `/documents/${pasted}/reread`, {})).status).toBe(409)
   }, 30_000)
 })

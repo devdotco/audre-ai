@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { headingNumeral, spokenEnglish } from './english.ts'
+import { sayRow } from './tables.ts'
 
 /**
  * Speech text is derived, never stored over the original. Bump the version
@@ -25,8 +26,8 @@ const CURRENCY: Record<string, [string, string, string, string]> = {
   $: ['dollar', 'dollars', 'cent', 'cents'], '£': ['pound', 'pounds', 'penny', 'pence'], '€': ['euro', 'euros', 'cent', 'cents'],
 }
 
-/** Table cells are divided by lines on the page, and by pauses aloud. The number of a chapter can stand alone in a heading. */
-export const readable = (text: string, kind: string): string => kind === 'table' ? text.replace(/\s*\|\s*/g, ', ') : kind === 'heading' ? headingNumeral(text) : text
+/** Table cells are divided by lines on the page, and by pauses aloud. `names` are those of its columns. The number of a chapter can stand alone in a heading. */
+export const readable = (text: string, kind: string, names?: string): string => kind === 'table' ? sayRow(text, names) : kind === 'heading' ? headingNumeral(text) : text
 
 const HIGH = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 /** Digits as a power: "10" and "-6" make "10⁻⁶". */
