@@ -12,6 +12,7 @@ group: resources
 | Passing over footnotes, formulas and lists of references in papers | Eleven real papers, looked through by hand. At least one footnote was missed, and some scraps of formulas are still read |
 | Listening, resuming, notes, folders, tags and search | Browser tests with the real voice, on Mac and Linux |
 | Reading with no internet | Tests on a Mac with outgoing traffic blocked |
+| Saying numbers, dates, money and shortened words as people do, in English | 23 books and 11 papers compared before and after, and eight sentences written down by a separate speech recognizer. Some forms are still said oddly |
 | Marking each word as it is spoken | Tests with the real voice in a browser. A separate speech recognizer agreed within 0.03 seconds for a typical word, and 0.2 at worst, on a 43-word passage. Needs Safari 17.2, Chrome 105, Firefox 140 or newer |
 | Voices your device already has | Browser tests with a stand-in, and by hand with a Spanish voice on a Mac. Not tried on phones |
 | Reading scanned PDFs, in English | Tests with made-up scans, and four pages of real ones from 1860 to 1915. Mostly right, with some wrong words. Handwriting is not supported |
@@ -54,6 +55,6 @@ group: resources
 - Other languages in Audre’s own voices. Your device’s voices may speak them
 - A large library of free books, and recordings of them. [What there is now](/books)
 
-## Service status
+## If a service is down
 
-The app runs on your computer, so there is no service of ours that could stop it. Downloading the voice depends on Hugging Face, which has [its own status page](https://status.huggingface.co).
+The free app runs on your computer, so no service of ours can stop it. Audre Cloud runs on our server, and the top of this page says whether it answers now. We do not keep a public record of past outages yet. Downloading the voice depends on Hugging Face, which has [its own status page](https://status.huggingface.co).

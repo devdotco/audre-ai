@@ -6,7 +6,7 @@
  * boundaries that follow one are merged back together.
  */
 const ABBREVIATION =
-  /(?:^|[\s("'“‘[])(?:mr|mrs|ms|dr|prof|rev|hon|st|sr|jr|gen|col|capt|lt|sgt|gov|sen|rep|vs|etc|e\.g|i\.e|cf|al|fig|figs|eq|no|nos|vol|vols|pp|p|ch|sec|ed|eds|approx|dept|inc|ltd|co|corp|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.\s*$/i
+  /(?:^|[\s("'“‘[])(?:mr|mrs|ms|mme|mlle|messrs|mt|maj|adm|cmdr|dr|prof|rev|hon|st|sr|jr|gen|col|capt|lt|sgt|gov|sen|rep|vs|etc|e\.g|i\.e|cf|al|fig|figs|eq|no|nos|vol|vols|pp|p|ch|sec|ed|eds|approx|dept|inc|ltd|co|corp|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.\s*$/i
 /** Initials: "J. R. Miller". Lowercase letters do end sentences: "plan b. Then". */
 const INITIAL = /(?:^|[\s("'“‘[.])\p{Lu}\.\s*$/u
 /** These also end sentences often, so a following capital means a real break. */
