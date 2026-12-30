@@ -4,7 +4,7 @@ heading: Audre on the command line
 description: Add books, make audiobooks and measure your computer without opening a window.
 group: dev
 ---
-Run these from a copy of the source code, after `pnpm install`.
+Run these from a copy of the source code, once it is [installed](/download). If your computer does not know the word `pnpm`, put `npx` in front: `npx pnpm audre list`.
 
 ## Get the voice
 
