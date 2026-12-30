@@ -59,6 +59,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Formulas, charts and tables in a PDF | In 11 papers from arXiv, formulas and chart labels used to be read out as scraps such as "t t 1": 2,422 pieces, up to 17% of a paper. Now about 190 are left, and raised numbers are powers ("10⁶" was "106"). A search of what is skipped for the little words of sentences found only formulas, charts, tables and contents pages. A few lose a "where" or "note that" stuck between symbols. In four ordinary books, only loose years and specks. A sentence broken by a tall formula can still lose a symbol. **Turned off for scans** |
 | Lists of references | Found whole in five real papers from arXiv, 11 to 18% of each, and what follows was still read. Only in English, and only under headings such as References, Bibliography or Works cited. **Not tried on a real book** |
 | Scanned pages | Made-up scans word for word, one page each of four real books from the Internet Archive, and one 29-page book in 62 s on an M4. **No error rate has been measured** |
+| The list of parts (SBOM) | On 2026-12-30 the one CI made for `main` had every package in our license list, except the picture library, which is listed for Linux because CI runs there |
 | API description | A test fails if an address is missing from it, or listed but not served |
 | Client library | Tested against the real server |
 | Speech for any text | Six formats in tests, on both servers. Hosted: sent as it is made, counted, given back after a fault, stopped when the listener leaves, and nothing kept. On 2026-12-29 OpenAI's own Node.js library got an MP3 from app.audre.ai: the first sound after 1.8 s, and 15 s of speech in 12 s |
@@ -120,8 +121,8 @@ Built with `AUDRE_LIBRARY=1`, and public since 2026-12-30. **No lawyer has revie
 | Rights rules | Tests with books that must be refused, and with chapters and drawings that carry programs |
 | Search, filters, reading, download, copying the address | Passed in a real browser |
 | Accessibility | WCAG 2.2 AA on every book's page and a few chapters in every test run, light, dark and narrow. On 2026-12-30 all 462 chapters passed at phone width |
-| The downloads | On 2026-12-30 all 23 were fetched from the built site by Audre's own importer and opened. Not yet tried with the public address |
-| The OPDS catalog | Read back by Audre's own reader in tests, with every file it names. The hosted app opens it and adds a book in a browser test, with a stand-in for our website. **No other reading app has been tried** |
+| The downloads | On 2026-12-30 all 23 were fetched from the built site by Audre's own importer and opened, and again from audre.ai once it was open: 23 of 23 |
+| The OPDS catalog | Read back by Audre's own reader in tests, with every file it names. The hosted app opens it and adds a book in a browser test, with a stand-in for our website. The parser of Thorium Reader (`r2-opds-js`) read all 23 books from the live address, with title, author, language and file. **No other reading app has been tried by hand** |
 | A copyright complaint | `remove` takes a book, its cover and its pages out of the next build. A complaint also needs a deploy |
 
 ## Phases 3 and 5: not started

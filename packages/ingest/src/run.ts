@@ -79,7 +79,9 @@ export function inThread<T>(input: object, gives: Kind, { timeoutMs = 120_000, m
     const late = () => finish(() => reject(new ImportError(LATE))), stop = () => finish(() => reject(signal!.reason as Error))
     let timer = setTimeout(late, timeoutMs)
     // The heap limit does not count unpacked files and pictures, so the whole process is watched too.
-    const before = process.memoryUsage.rss(), watch = setInterval(() => { if (process.memoryUsage.rss() - before > megabytes * 1e6) finish(() => reject(new ImportError(HEAVY))) }, 50)
+    // The peak counts too: a busy Mac packs memory away, so what is in use looks small, and a short rise can fall between two looks. An older peak is not this file's.
+    const peak = () => process.resourceUsage().maxRSS * 1024, before = process.memoryUsage.rss(), old = peak()
+    const watch = setInterval(() => { const now = peak(); if (Math.max(process.memoryUsage.rss(), now > old ? now : 0) - before > megabytes * 1e6) finish(() => reject(new ImportError(HEAVY))) }, 50)
     const finish = (settle: () => void) => { clearTimeout(timer); clearInterval(watch); signal?.removeEventListener('abort', stop); settle(); void worker.terminate() }
     signal?.addEventListener('abort', stop, { once: true })
     worker.on('message', (m: { document?: T; feed?: T; backup?: T; message?: string; detail?: string; scan?: boolean; done?: number; total?: number }) => {
