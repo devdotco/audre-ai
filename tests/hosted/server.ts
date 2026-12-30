@@ -19,7 +19,7 @@ const run = (...args: string[]) => { const r = spawnSync(process.execPath, [main
 run('migrate')
 // So that a test can use the operator's commands.
 writeFileSync(join(root, 'test-results/operator.json'), JSON.stringify(Object.fromEntries(Object.entries(env).filter(([name]) => name.startsWith('AUDRE_')))))
-mkdirSync(join(root, 'test-results'), { recursive: true }); writeFileSync(join(root, 'test-results/invites.json'), JSON.stringify(Array.from({ length: 20 }, () => run('invite', '--hours', '1', '--gb', '1'))))
+mkdirSync(join(root, 'test-results'), { recursive: true }); writeFileSync(join(root, 'test-results/invites.json'), JSON.stringify(Array.from({ length: 21 }, () => run('invite', '--hours', '1', '--gb', '1'))))
 // The web server starts last, so when it answers everything else is up.
 const children = [spawn(process.execPath, [main, 'worker'], { env, stdio: 'inherit' }), spawn(process.execPath, [main, 'web'], { env, stdio: 'inherit' })]
 let stopping = false

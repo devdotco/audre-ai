@@ -47,3 +47,4 @@ corepack pnpm audre bench
 - 2026-12-30: The importer of the free library (`packages/catalog`). Only a person approves a book: never set `approved` yourself, not even for a test book.
 - 2026-12-30: The free library's pages (`/books`), built only with `AUDRE_LIBRARY=1`. Without it the site shows none. Test the site both ways.
 - 2026-12-30: The library, sign-up and paid plans are public. Real people may pay, so test buying only against the stand-in. Search engines may list the site since the same day (`AUDRE_SITE_LIVE=1`), but not book chapters, the demo or app.audre.ai.
+- 2026-12-30: The library's OPDS catalog (`/books/opds.xml`) and adding a free book to a hosted library. The local app must not contact audre.ai by itself, so only the hosted one lists our books.

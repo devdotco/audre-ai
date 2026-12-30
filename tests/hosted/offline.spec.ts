@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { opds } from '../../packages/catalog/src/opds.ts'
+import { parseFeed } from '../../packages/ingest/src/feed.ts'
 import { SCAN, pdf, scan } from '../../packages/ingest/test/fixtures.ts'
 
 const invites = JSON.parse(readFileSync(join(import.meta.dirname, '../../test-results/invites.json'), 'utf8')) as string[], PASSWORD = 'correct horse battery'
@@ -52,6 +54,18 @@ test('a page shared from another app is ready to add, once', async ({ page }) =>
   await join_(page, 13, 'share@example.com', '/?title=An%20article&text=Read%20this%20https%3A%2F%2Fexample.com%2Fstory'); await expect(page.getByLabel('Web address')).toHaveValue('https://example.com/story'); expect(new URL(page.url()).search).toBe('')
   await page.reload(); await expect(page.getByRole('heading', { name: 'What would you like to hear?' })).toBeVisible(); await expect(page.getByLabel('Web address')).toHaveCount(0)
   const m = await (await page.request.get('/app.webmanifest')).json() as { icons: { src: string }[] }; for (const i of m.icons) expect((await page.request.get(i.src)).headers()['content-type']).toMatch(/^image\//)
+})
+
+test('the free books open inside the library, and a button on the website adds one', async ({ page }) => {
+  // Our website is not asked in a test. The list is the real one, made and read by the real code, and the book is a small one.
+  const url = 'https://audre.ai/library/ann-writer-lamp.epub', list = parseFeed(opds([{ id: 'ann-writer-lamp', title: 'Lamp', author: 'Ann Writer', summary: 'A lamp is lit.', language: 'en-US', genres: [], year: 1901, added: '2026-12-30', bytes: 9, cover: false }], 'https://audre.ai'), 'https://audre.ai/books/opds.xml'), asked: string[] = []
+  await page.route('**/api/v1/feeds/read', r => { asked.push(r.request().postDataJSON().url); return r.fulfill({ json: list }) })
+  await page.route('**/api/v1/documents/url', async r => { asked.push(r.request().postDataJSON().url); await r.fulfill({ response: await page.request.post('/api/v1/documents/text', { data: { title: 'Lamp', text: 'The lamp was lit.' }, headers: { origin: 'http://localhost:4793' } }) }) })
+  await join_(page, 20, 'free@example.com', `/?${new URLSearchParams({ title: 'Lamp', url })}`); await expect(page.getByLabel('Web address')).toHaveValue(url); expect(asked).toEqual([])
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]); await page.screenshot({ path: 'test-results/hosted-offer.png' }); await page.getByRole('button', { name: 'Add this book' }).click(); await expect(page.locator('.current')).toHaveText('The lamp was lit.'); expect(asked).toEqual([url])
+  await page.goto('/#/'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await expect(page.getByText('Project Gutenberg')).toHaveCount(0); await page.getByRole('link', { name: 'Free books from audre.ai' }).click()
+  await expect(page.getByRole('heading', { name: 'Free books from Audre' })).toBeVisible(); await expect(page.getByRole('button', { name: 'Stop following' })).toHaveCount(0); expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]); await page.screenshot({ path: 'test-results/hosted-free.png' })
+  await page.getByRole('button', { name: 'Get Lamp' }).click(); await expect(page.getByRole('link', { name: 'Listen to Lamp' })).toBeVisible(); expect(asked.slice(1)).toEqual(['https://audre.ai/books/opds.xml', url]); await page.getByRole('button', { name: 'Back' }).click(); await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible()
 })
 
 test('words are found inside every book, and a server can be told about audiobooks', async ({ page }) => {
