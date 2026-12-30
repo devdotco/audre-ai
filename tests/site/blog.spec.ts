@@ -21,6 +21,13 @@ for (const [colorScheme, width] of [['light', 1280], ['dark', 1280], ['light', 3
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const { violations } = await new AxeBuilder({ page }).analyze(); expect(violations.map(v => `${v.id} ${v.nodes[0]!.target}`)).toEqual([]); expect(problems).toEqual([])
 })
+test('a phone gets the smaller copy of a picture, and the text does not jump', async ({ browser }) => {
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 800 }, baseURL: 'http://localhost:4796' })).newPage(), got: string[] = []; page.on('request', r => { if (r.url().includes('/blog/media/')) got.push(r.url().split('/').at(-1)!) })
+  await page.goto('/blog/listening-on-a-walk'); const lead = page.locator('img.lead'), inside = page.locator('.prose img'), both = 'desk-400x210.png 400w, desk.png 1200w'
+  for (const i of [lead, inside]) { expect((await i.getAttribute('srcset'))!.replaceAll('/blog/media/', '')).toBe(both); await expect(i).toHaveAttribute('height', '630') }
+  await expect(lead).toHaveAttribute('fetchpriority', 'high'); await inside.scrollIntoViewIfNeeded(); await expect.poll(() => inside.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+  expect(new Set(got)).toEqual(new Set(['desk-400x210.png']))
+})
 test('nothing harmful survives from an article, and pictures are only pictures', async ({ page, request }) => {
   await page.goto('/blog/misbehaving'); const prose = page.locator('.prose'); await expect(prose).toContainText('Safe words.'); await expect(page).toHaveTitle('Misbehaving | Audre')
   expect(await prose.innerHTML()).not.toMatch(/<(script|iframe|form|input|img)|onclick|javascript:/)
