@@ -104,6 +104,7 @@ Names and purposes only. Keep the values in `.env` or your host's secret store, 
 | `STRIPE_SECRET_KEY`, `STRIPE_ACCOUNT_ID`, `STRIPE_WEBHOOK_SECRET` | The Stripe account. The key must belong to the named account |
 | `AUDRE_BILLING_LIVE`, `AUDRE_BILLING_OPEN` | Allow a live key, and open checkout. Both are off unless set |
 | `AUDRE_BILLING_TAX` | Stripe Tax |
+| `AUDRE_BILLING_SELLER` | The Stripe account's public name, when it differs from Audre. People are told they may see it |
 | `AUDRE_BILLING_HOST`, `AUDRE_BILLING_PORT`, `AUDRE_BILLING_DATA_DIR`, `AUDRE_BILLING_RETURN_URL` | Where it listens, keeps its records and sends people back |
 
 ### Website

@@ -82,6 +82,19 @@ describe('checkout', () => {
     await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); await Promise.all([1, 2, 3, 4].map(() => call('/v1/checkout', ann)))
     expect(tables['checkout/sessions']!.map(s => s.status)).toEqual(['expired', 'expired', 'expired', 'open'])
   })
+  it('closes pages for paying when checkout is closed, and only our own', async () => {
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); await call('/v1/checkout', ann); tables['checkout/sessions']!.push({ id: 'theirs', status: 'open', metadata: { app: 'another' } })
+    const shut = new Billing(stripe, { ...config, open: false }); expect(await shut.closeCheckouts()).toBe(1); shut.close(); expect(tables['checkout/sessions']!.map(s => s.status)).toEqual(['expired', 'open'])
+  })
+  it('sends a changed address to Stripe, and copes when someone removed the customer there', async () => {
+    await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); await call('/v1/checkout', ann); await call('/v1/checkout', { ...ann, email: 'new@example.test' }); expect(tables.customers).toMatchObject([{ email: 'new@example.test' }])
+    tables.customers = []; expect((await call('/v1/checkout', ann)).status).toBe(200); expect(tables.customers).toHaveLength(1); expect((await call('/v1/portal', { account: 'ann' })).status).toBe(200)
+    fake.failing = true; expect((await call('/v1/checkout', ann)).status).toBe(500)
+  })
+  it('says what someone pays, also after checkout closed or the price changed for others', async () => {
+    const shut = new Billing(stripe, { ...config, open: false, seller: 'Our Company' }, () => now), s = subscription(); s.items.data[0].price.unit_amount = 599; await shut.handle(event(s))
+    expect(shut.plans()).toEqual([]); expect(shut.entitlement('ann')).toMatchObject({ plan: 'cloud', name: 'Audre Cloud', cents: 599, seller: 'Our Company' }); expect(shut.entitlement('bob')).toMatchObject({ plan: null, name: null, cents: null }); shut.close()
+  })
   it('asks Stripe before an account goes, and closes pages that could still be paid', async () => {
     const leave = async (account = 'ann') => (await (await call('/v1/leave', { account })).json() as { paying: boolean }).paying
     expect(await leave('stranger')).toBe(false); expect(seen).toHaveLength(0)
@@ -127,7 +140,7 @@ describe('what people are told', () => {
   })
   it('states the price and renewal at checkout, returns to the right page, and adds tax only when switched on', async () => {
     await setup(stripe, { apply: true, live: false, returnUrl: 'https://example.test' }); const last = () => seen.findLast(r => r.path === 'checkout/sessions' && r.method === 'POST')!.body
-    const b = new Billing(stripe, { ...config, returnUrl: 'https://app.test/#/settings' }); await b.checkout('ann', 'ann@example.test', 'cloud'); expect(last().get('custom_text[submit][message]')).toMatch(/\$7\.99 is charged every month.*until you cancel/); expect(last().get('success_url')).toBe('https://app.test/?checkout=done#/settings'); expect(last().has('automatic_tax[enabled]')).toBe(false)
+    const b = new Billing(stripe, { ...config, returnUrl: 'https://app.test/#/settings' }); await b.checkout('ann', 'ann@example.test', 'cloud'); expect(last().get('custom_text[submit][message]')).toMatch(/\$7\.99 is charged every month.*until you cancel/); expect(last().get('success_url')).toBe('https://app.test/?checkout=done#/settings'); expect(last().has('automatic_tax[enabled]')).toBe(false); expect(last().get('branding_settings[icon][url]')).toBe('https://app.test/icon-512.png')
     const taxed = new Billing(stripe, { ...config, tax: true }); await taxed.checkout('bob', 'bob@example.test', 'pro'); expect(last().get('automatic_tax[enabled]')).toBe('true'); b.close(); taxed.close()
   })
 })
