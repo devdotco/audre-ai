@@ -59,6 +59,9 @@
     "The text follows the 1831 edition."
   ],
   "imported": "2026-12-30",
-  "approved": null,
+  "approved": {
+    "by": "the owner",
+    "on": "2026-12-30"
+  },
   "removed": null
 }

@@ -112,6 +112,7 @@ Names and purposes only. Keep the values in `.env` or your host's secret store, 
 | Name | Purpose |
 |---|---|
 | `AUDRE_SITE_LIVE` | Lets search engines in. Set when building |
+| `AUDRE_LIBRARY` | Shows the free library. Set when building. Books then come from GitHub, at the approved version |
 | `AUDRE_PAYLOAD_URL`, `AUDRE_PAYLOAD_TENANT` | Where articles come from |
 | `AUDRE_CLOUD_URL` | The hosted service whose plans the pricing page shows |
 

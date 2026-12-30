@@ -104,4 +104,16 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 
 Eight entries. Each was fetched from Project Gutenberg through the app on 2026-12-28 and opened at its first chapter. Rules and evidence are in [CATALOG.md](CATALOG.md). **No lawyer has reviewed the list.**
 
+## The free library on the website
+
+Built with `AUDRE_LIBRARY=1`. **Not public yet, and no lawyer has reviewed it.**
+
+| What | Result |
+|---|---|
+| Rights rules | Tests with books that must be refused, and with chapters and drawings that carry programs |
+| Search, filters, reading, download, copying the address | Passed in a real browser |
+| Accessibility | WCAG 2.2 AA on every book's page and a few chapters in every test run, light, dark and narrow. On 2026-12-30 all 462 chapters passed at phone width |
+| The downloads | On 2026-12-30 all 23 were fetched from the built site by Audre's own importer and opened. Not yet tried with the public address |
+| A copyright complaint | `remove` takes a book, its cover and its pages out of the next build. A complaint also needs a deploy |
+
 ## Phases 3 and 5: not started

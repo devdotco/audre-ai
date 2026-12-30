@@ -24,10 +24,11 @@ export function refusals(r: Pick<BookRecord, 'published' | 'people'>, year: numb
   // The 95th year has to be over: a book of 1931 is free from January 1, 2027.
   else if (latest > year - 96) out.push(`Something in it was first published in ${latest}, less than 95 full years ago.`)
   if (!r.people.some(p => p.roles.includes('author'))) out.push('It has no author on record.')
-  for (const p of r.people) if (!passes(p, year)) out.push(p.died === null ? `Nobody could say when ${p.name} (${p.roles.join(', ')}) died.` : `${p.name} (${p.roles.join(', ')}) died in ${p.died}, less than 80 years ago.`)
+  for (const p of r.people) if (!passes(p, year)) out.push(p.died === null ? `Nobody could say when ${p.name} (${p.roles.join(', ')}) died.` : `${p.name} (${p.roles.join(', ')}) died in ${p.died}, and the 80th year since then has not ended.`)
   return out
 }
-export const passes = (p: Person, year: number): boolean => p.died !== null && p.died <= year - 80
+/** Protection lasts to the end of a calendar year, so someone who died in 1946 passes on January 1, 2027. */
+export const passes = (p: Person, year: number): boolean => p.died !== null && p.died < year - 80
 export const coverAllowed = (r: Pick<BookRecord, 'cover'>, year: number): boolean => !!r.cover && passes(r.cover, year)
 /** What the public may see. Checked again every time, so a mistake in a file cannot publish a book. */
 export const offered = (r: BookRecord, year: number): boolean => !!r.approved && !r.removed && !refusals(r, year).length

@@ -42,6 +42,8 @@ jobs:
         with: { name: sbom, path: audre.cdx.json }
   site:
     runs-on: ubuntu-latest
+    # The free library is built and tested here. The next job builds the site without it.
+    env: { AUDRE_LIBRARY: '1' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -63,6 +65,7 @@ jobs:
           curl -fsS http://localhost:8080/demo/index.html | grep -q 'Audre reader demo'
           curl -fsSI http://localhost:8080/demo/audio/audre-frankenstein-0.mp3 | grep -qi 'audio/mpeg'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/nothing-here)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/books/bram-stoker-dracula)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Range: bytes=0-99' http://localhost:8080/samples/af_heart.mp3)" = 206
   docker:
     runs-on: ubuntu-latest

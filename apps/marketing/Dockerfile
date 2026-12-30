@@ -4,10 +4,12 @@ FROM node:24-slim AS build
 WORKDIR /app
 RUN corepack enable
 COPY . .
-RUN pnpm install --frozen-lockfile --filter @audre/marketing --filter @audre/web
+RUN pnpm install --frozen-lockfile --filter @audre/marketing --filter @audre/web --filter @audre/catalog...
 ARG AUDRE_SITE_LIVE=0
-ENV AUDRE_SITE_LIVE=$AUDRE_SITE_LIVE NEXT_TELEMETRY_DISABLED=1
-RUN node apps/web/demo/build.mjs && pnpm --filter @audre/marketing build
+# With 1, the free library is fetched from GitHub and shown.
+ARG AUDRE_LIBRARY=0
+ENV AUDRE_SITE_LIVE=$AUDRE_SITE_LIVE AUDRE_LIBRARY=$AUDRE_LIBRARY NEXT_TELEMETRY_DISABLED=1
+RUN node apps/web/demo/build.mjs && node apps/marketing/scripts/library.ts && pnpm --filter @audre/marketing build
 RUN cp -r apps/marketing/public apps/marketing/.next/standalone/apps/marketing/public && cp -r apps/marketing/.next/static apps/marketing/.next/standalone/apps/marketing/.next/static
 
 FROM node:24-slim

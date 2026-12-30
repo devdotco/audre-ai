@@ -45,6 +45,9 @@
   "chapters": 38,
   "notes": [],
   "imported": "2026-12-30",
-  "approved": null,
+  "approved": {
+    "by": "the owner",
+    "on": "2026-12-30"
+  },
   "removed": null
 }
