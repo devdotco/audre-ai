@@ -45,6 +45,8 @@ export function clean(html: string): string {
     nonTextTags: ['style', 'script', 'textarea', 'option', 'noscript', 'iframe'], allowedSchemes: ['https', 'mailto'], allowProtocolRelative: false,
     transformTags: {
       h1: 'h2',
+      // Charts are written with a height of "auto", which browsers report as a mistake.
+      svg: (tagName, { height, ...attribs }) => ({ tagName, attribs: { ...attribs, ...(/^[\d.]+(px|%)?$/.test(height ?? '') ? { height: height! } : {}) } }),
       a: (tagName, { href = '' }) => { const own = href.replace(/^https?:\/\/(www\.)?audre\.ai(?=\/|$)/, '') || '/'; return { tagName, attribs: { href: own, ...(/^https:\/\/github\.com\//.test(own) ? { target: '_blank', rel: 'noopener' } : {}) } } },
       img: (tagName, { src, alt = '', width, height }) => ({ tagName, attribs: { src: media(src) ?? '', alt, ...(width ? { width } : {}), ...(height ? { height } : {}), loading: 'lazy' } }),
     }, exclusiveFilter: f => f.tag === 'img' && !f.attribs.src,
