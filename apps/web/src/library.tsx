@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { bookAddress, FREE_BOOKS, firstSentence, type FreeBook } from './catalog.ts'
+import { bookAddress, FREE_BOOKS, firstSentence, fromLibrary, type FreeBook } from './catalog.ts'
 import { api, ApiError, message, request, type AudreDocument, type DocumentSummary, type Imported, type Scan, type Settings, type Status } from './api.ts'
 import type { SharedIn } from './main.tsx'
 import { setQueue as lineUp, UpNext } from './more.tsx'
@@ -88,7 +88,7 @@ export function LibraryView({ status, settings, refresh, given, onGiven }: Share
 
 function AddDialog({ hosted, given, onClose, onFiles }: { hosted: boolean; given?: SharedIn | undefined; onClose: () => void; onFiles: (f: File[]) => void }) {
   const picker = useRef<HTMLInputElement>(null), [busy, setBusy] = useState<boolean | number>(false), [error, setError] = useState('')
-  const submit = (path: string, body: object) => { setBusy(true); setError(''); api.post<Imported>(path, body).then(r => { location.hash = `#/book/${r.document.id}` }, e => { setError(message(e)); setBusy(false) }) }
+  const submit = (path: string, body: object) => { setBusy(true); setError(''); api.post<Imported>(path, body).then(r => { onClose(); location.hash = `#/book/${r.document.id}` }, e => { setError(message(e)); setBusy(false) }) }
   const get = (b: FreeBook) => {
     setBusy(b.gutenberg); setError('')
     ;(async () => {
@@ -100,13 +100,13 @@ function AddDialog({ hosted, given, onClose, onFiles }: { hosted: boolean; given
   }
   return <Dialog title="Add something to read" onClose={onClose}>
     {hosted && <p className="muted">What you add is sent to your Audre account, which opens it and reads it aloud. Only add what you may use this way.</p>}
+    {given && fromLibrary(given.url) && <section className="offer" aria-label="From audre.ai"><p><strong>{given.title || 'A free book'}</strong> <span className="muted">from the free books at audre.ai</span></p><button className="primary" disabled={!!busy} onClick={() => submit('/documents/url', { url: given.url })}>{busy ? 'Adding…' : 'Add this book'}</button></section>}
     <button className="drop" onClick={() => picker.current!.click()}><strong>Choose files</strong><span>EPUB, PDF, DOCX, Markdown, HTML or text</span></button>
     <input ref={picker} type="file" hidden multiple accept=".epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml" onChange={e => { if (e.target.files?.length) onFiles([...e.target.files]) }} />
     <form onSubmit={e => { e.preventDefault(); submit('/documents/url', { url: String(new FormData(e.currentTarget).get('url')) }) }}><label>Web address<div className="join"><input name="url" type="url" required placeholder="https://" defaultValue={given?.url} /><button disabled={!!busy}>Fetch</button></div></label><small className="muted">Audre contacts that website to get the page.</small></form>
-    <p><a href="#/feeds">Feeds and book catalogs</a></p>
+    <p><a href="#/feeds" onClick={onClose}>Feeds and book catalogs</a></p>
     <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget); submit('/documents/text', { title: d.get('title'), text: d.get('text') }) }}><label>Paste text<textarea name="text" rows={4} required defaultValue={given?.text} /></label><div className="join"><input name="title" aria-label="Title (optional)" placeholder="Title (optional)" defaultValue={given?.text ? given.title : ''} /><button disabled={!!busy}>Add text</button></div></form>
-    {hosted && <details className="free"><summary>Or start with a free classic</summary><ul className="jobs">{FREE_BOOKS.map(b => <li key={b.gutenberg}><div><strong>{b.title}</strong> <span className="muted">{b.author}, {b.published} · about {duration(b.hours * 3600)}</span></div><a className="button" href={`https://www.gutenberg.org/ebooks/${b.gutenberg}`} target="_blank" rel="noreferrer" aria-label={`Open ${b.title} at Project Gutenberg`}>Open</a></li>)}</ul>
-      <small className="muted">These open at Project Gutenberg. Download the EPUB there, then add the file here. They are in the public domain in the United States. If you live elsewhere, check your country’s rules.</small></details>}
+    {hosted && <p><a href="#/feeds/free" onClick={onClose}>Free books from audre.ai</a></p>}
     {!hosted && <details className="free"><summary>Or start with a free classic</summary><ul className="jobs">{FREE_BOOKS.map(b => <li key={b.gutenberg}><div><strong>{b.title}</strong> <span className="muted">{b.author}, {b.published} · about {duration(b.hours * 3600)}</span></div><button disabled={!!busy} aria-label={`Get ${b.title}`} onClick={() => get(b)}>{busy === b.gutenberg ? 'Getting…' : 'Get'}</button></li>)}</ul>
       <small className="muted">From <a href="https://www.gutenberg.org" target="_blank" rel="noreferrer">Project Gutenberg</a>, which your computer contacts to get the book. These are in the public domain in the United States. If you live elsewhere, check your country’s rules.</small></details>}
     {error && <p className="error" role="alert">{error}</p>}

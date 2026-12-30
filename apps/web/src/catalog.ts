@@ -21,6 +21,10 @@ export const FREE_BOOKS: FreeBook[] = [
   { gutenberg: 1661, title: 'The Adventures of Sherlock Holmes', author: 'Arthur Conan Doyle', died: 1930, published: 1892, start: 'I. A SCANDAL', hours: 10, checked: '2026-12-28' },
   { gutenberg: 205, title: 'Walden', author: 'Henry David Thoreau', died: 1862, published: 1854, start: 'Economy', hours: 11.4, checked: '2026-12-28' },
 ]
+/** Our own free library, for the hosted service. The app on a person's computer does not contact us by itself, so it does not offer this. */
+export const LIBRARY_CATALOG = 'https://audre.ai/books/opds.xml'
+/** A book sent here by the button on its page. Any other address is only filled in. */
+export const fromLibrary = (url: string | undefined): boolean => /^https:\/\/audre\.ai\/library\/[a-z0-9-]+\.epub$/.test(url ?? '')
 export const bookAddress = (b: FreeBook) => `https://www.gutenberg.org/ebooks/${b.gutenberg}.epub3.images`
 /** The sentence where the first real chapter begins, or 0 if the book has changed. */
 export function firstSentence(sections: { title: string; blocks: { sentences: { id: number }[] }[] }[], start: string): number { return sections.find(s => s.title.startsWith(start))?.blocks.flatMap(b => b.sentences)[0]?.id ?? 0 }

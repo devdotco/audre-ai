@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { unzipSync, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { parseEpub } from '../../ingest/src/epub.ts'
+import { parseFeed } from '../../ingest/src/feed.ts'
 import { chaptersOf } from '../src/chapters.ts'
 import type { Edition } from '../src/standard-ebooks.ts'
-import { coverAllowed, importBook, latestDeath, offered, readEdition, records, refusals, repository, save, toEpub, yearsIn, type BookRecord } from '../src/index.ts'
+import { coverAllowed, importBook, latestDeath, offered, opds, readEdition, records, refusals, repository, save, toEpub, yearsIn, type BookRecord } from '../src/index.ts'
 
 const bytes = (s: string) => new TextEncoder().encode(s), text = (b?: Uint8Array) => new TextDecoder().decode(b)
 const CC0 = 'The creators of, and contributors to, this ebook dedicate their contributions to the worldwide public domain via the terms in the [CC0 1.0 Universal Public Domain Dedication](https://creativecommons.org/publicdomain/zero/1.0/).'
@@ -96,4 +97,14 @@ describe('the records in this repository', () => {
     for (const r of all) { expect(refusals(r, year), r.title).toEqual([]); expect(r.source.commit).toMatch(/^[0-9a-f]{40}$/); expect(r.source.contents).toMatch(/^[0-9a-f]{64}$/); expect(r.summary && r.words && r.hours && r.chapters, r.title).toBeTruthy(); for (const p of r.people) expect(p.source, p.name).toMatch(/^https:\/\/www\.wikidata\.org\/wiki\/Q\d+$/); if (r.approved) expect(r.approved.by.trim()).not.toBe('') }
   })
   it('cannot be written outside their folder', () => { const dir = mkdtempSync(join(tmpdir(), 'catalog-')); expect(() => save({ id: '../x' } as BookRecord, dir)).toThrow() })
+})
+
+describe('the catalog for reading apps', () => {
+  it('is read back whole, whatever a title holds', () => {
+    const lamp = { id: 'ann-writer-lamp', title: 'Lamp & "Oil" <or not>', author: 'Ann Writer', summary: 'A lamp\u0001 is lit.', language: 'en-US', genres: ['Fiction'], year: 1901, added: '2026-12-30', bytes: 9, cover: true }
+    const made = opds([lamp, { ...lamp, id: 'old', title: 'Old', year: 170, cover: false }], 'https://example.com'), feed = parseFeed(made, 'https://example.com/books/opds.xml')
+    expect(feed).toMatchObject({ title: 'Free books from Audre', next: null }); expect(feed.entries[0]).toMatchObject({ title: 'Lamp & "Oil"', author: 'Ann Writer', summary: 'A lamp is lit.', kind: 'book', url: 'https://example.com/library/ann-writer-lamp.epub' })
+    // Audre drops what looks like markup in a title. The file itself keeps it, made harmless.
+    expect(made).toContain('<title>Lamp &amp; &quot;Oil&quot; &lt;or not&gt;</title>'); expect(feed.entries).toHaveLength(2); expect(made.match(/image\/thumbnail/g)).toHaveLength(1); expect(made.match(/dc:issued>/g)).toHaveLength(2)
+  })
 })

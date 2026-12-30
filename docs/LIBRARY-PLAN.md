@@ -2,7 +2,7 @@
 
 Written on 2026-12-30, and approved by the owner the same day. Public since the same day.
 
-**Built:** step 1, the rights records and the importer, in [`packages/catalog`](../packages/catalog). So is step 2: the owner approved the first 25 books on 2026-12-30, and the search, book pages, chapters and downloads are in `apps/marketing`. The public site is built with `AUDRE_LIBRARY=1`. **Not built:** adding a book with one click, narration, and the OPDS catalog.
+**Built:** step 1, the rights records and the importer, in [`packages/catalog`](../packages/catalog). So is step 2: the owner approved the first 25 books on 2026-12-30, and the search, book pages, chapters and downloads are in `apps/marketing`. The public site is built with `AUDRE_LIBRARY=1`. So are the OPDS catalog, at `/books/opds.xml`, and adding a book to a hosted library from its page or from the Add window. **Not built:** narration, and a one-click button for the app on a person's own computer, which gets the book by its address.
 
 Two of the 25, by H. G. Wells, appear by themselves in the first build after January 1, 2027. See rule 2.
 
@@ -82,7 +82,7 @@ Before making many, a person must listen to a whole book. Nobody has yet, and a 
 | 1. Rights record and importer | Reads one book from its repository, fills the record, refuses unclear ones | Tests with books that must be refused: a late translator, a modern preface, an author who died in 1962 |
 | 2. First 25 books | Search and book pages on `/books`, to read and to add | Each approved by a person, pages pass the accessibility checks, removal tried for real |
 | 3. Their narration | Play and download | A person has listened to one whole book, and to a part of each |
-| 4. 100 books, OPDS, and the hosted service | One click from the page to any library | A catalog opened in Audre and in one other app |
+| 4. 100 books, OPDS, and the hosted service | One click from the page to any library. The catalog and the hosted service are done | A catalog opened in Audre and in one other app. No other app has been tried |
 | 5. Up to all of Standard Ebooks that passes | New books each month | Approving a book takes a person under 2 minutes |
 | 6. Gaps from Project Gutenberg, other languages, searching inside books | | Decided after we see what people search for and do not find |
 
