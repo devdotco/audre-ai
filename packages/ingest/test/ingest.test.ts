@@ -105,8 +105,8 @@ describe('pdf', () => {
     const line = (text: string, y: number, x = 50, size = 10): Line => ({ text, x, right: x + text.length * 5, y, size }), full = 'Plain words that make up the body of the page, one line after another, in order.'
     const read = (lines: Line[]) => layoutToSections([{ number: 1, width: 600, height: 800, lines }], [], 'T').sections.flatMap(s => s.blocks).map(b => [b.kind, b.text])
     expect(read([line(full, 700), line('and so the rate is', 688), line('r = a + b (1)', 660, 200), line('where a = 1 and b is the rest, for all k ≤ n and x ∈ X. Let c = 2, d = 3', 632), line('k = 5.', 620),
-      line('0.1', 590, 200, 7), line('0.2', 580, 200, 7), line('Loss', 570, 200, 7), line('0.3', 560, 200, 7), line(full, 530)])).toEqual([
-      ['paragraph', `${full} and so the rate is`], ['formula', 'r = a + b (1)'], ['paragraph', 'where a = 1 and b is the rest, for all k ≤ n and x ∈ X. Let c = 2, d = 3 k = 5.'], ['formula', '0.1 0.2 Loss 0.3'], ['paragraph', full]])
+      line('0.1', 590, 200, 7), line('Now we compute', 585, 50), line('0.2', 580, 200, 7), line('Loss', 570, 200, 7), line('0.3', 560, 200, 7), line(full, 530)])).toEqual([
+      ['paragraph', `${full} and so the rate is`], ['formula', 'r = a + b (1)'], ['paragraph', 'where a = 1 and b is the rest, for all k ≤ n and x ∈ X. Let c = 2, d = 3 k = 5.'], ['formula', '0.1'], ['paragraph', 'Now we compute'], ['formula', '0.2 Loss 0.3'], ['paragraph', full]])
     // A story has short lines, numbers and stars, and none of them is a formula.
     expect(read([line('12', 740, 290), line('“No.”', 700, 65), line('* * *', 670, 280), line('He knew.', 640, 65), line('Oh!', 628, 65), line(full, 600)]).map(b => b[0])).not.toContain('formula')
     const item = (text: string, x: number, y = 500, size = 10) => ({ text, x, y, width: text.length * size / 2, size })

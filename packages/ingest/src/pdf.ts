@@ -193,7 +193,9 @@ export function loose(column: Line[], body: number): boolean[] {
   const cluster = (i: number) => { let n = 0; for (let k = Math.max(0, i - 6); k <= Math.min(column.length - 1, i + 6); k++) if (odd[k]) n++; return n }
   const sure = odd.map((o, i) => o && ((/[=≤≥≈∑∫∏√]/.test(column[i]!.text) && column[i]!.text.length > 4) || cluster(i) >= 3))
   // Words between such pieces are the labels of a chart, or "if" and "where" inside a formula.
-  return sure.map((s, i) => s || (!!sure[i - 1] && !!sure[i + 1] && !big(column[i]!) && column[i]!.right - column[i]!.x < width * 0.4 && !/[.!?:,;]$/.test(column[i]!.text)))
+  // "Now we compute" between two formulas is still something to say.
+  const says = (l: Line) => l.size > body * 0.95 && (l.text.match(/\p{L}{2,}/gu)?.length ?? 0) >= 3 && l.text.toLowerCase().match(PROSE)
+  return sure.map((s, i) => s || (!says(column[i]!) && !!sure[i - 1] && !!sure[i + 1] && !big(column[i]!) && column[i]!.right - column[i]!.x < width * 0.4 && !/[.!?:,;]$/.test(column[i]!.text)))
 }
 
 const SYMBOL = '[*∗†‡§¶]', ALONE = new RegExp(`^(?:\\d{1,3}|${SYMBOL}{1,2})$`), MARKED = new RegExp(`^(?:(\\d{1,3})\\s?(?=[\\p{L}“"‘(])|${SYMBOL}{1,2}\\s?(?=\\S))`, 'u')
