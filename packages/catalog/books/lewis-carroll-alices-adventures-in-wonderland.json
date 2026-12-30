@@ -1,0 +1,58 @@
+{
+  "id": "lewis-carroll-alices-adventures-in-wonderland",
+  "title": "Alice’s Adventures in Wonderland",
+  "author": "Lewis Carroll",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland/john-tenniel",
+    "repository": "https://github.com/standardebooks/lewis-carroll_alices-adventures-in-wonderland_john-tenniel",
+    "commit": "22e95777836f210049106f953983af7fc13cf40a",
+    "license": "CC0-1.0",
+    "contents": "6ecd88c78b4f840ba3e8cd18abb68c4fc55e2fb4b43a215d5a41af09cdec4772"
+  },
+  "published": {
+    "first": 1865,
+    "years": [
+      1865
+    ]
+  },
+  "people": [
+    {
+      "name": "Lewis Carroll",
+      "roles": [
+        "author"
+      ],
+      "died": 1898,
+      "source": "https://www.wikidata.org/wiki/Q38082"
+    },
+    {
+      "name": "John Tenniel",
+      "roles": [
+        "illustrator"
+      ],
+      "died": 1914,
+      "source": "https://www.wikidata.org/wiki/Q457881"
+    }
+  ],
+  "cover": {
+    "name": "Ivan Ivanovich Shishkin",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1898,
+    "source": "https://www.wikidata.org/wiki/Q193064"
+  },
+  "summary": "A young girl follows a white rabbit into a strange land of poetry, humor, and whimsy.",
+  "genres": [
+    "Children’s",
+    "Fiction"
+  ],
+  "words": 26738,
+  "hours": 2.6,
+  "chapters": 14,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

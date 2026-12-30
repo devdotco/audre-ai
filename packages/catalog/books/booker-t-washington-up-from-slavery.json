@@ -1,0 +1,62 @@
+{
+  "id": "booker-t-washington-up-from-slavery",
+  "title": "Up from Slavery",
+  "author": "Booker T. Washington",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/booker-t-washington/up-from-slavery",
+    "repository": "https://github.com/standardebooks/booker-t-washington_up-from-slavery",
+    "commit": "8c2a43f371e9ebff52aaed0bfc6b7fbbbb84950c",
+    "license": "CC0-1.0",
+    "contents": "e4a4328a41c63924a5b6aba86df87ec2bb5a7888b0f93969cdb2c97f7b4351ea"
+  },
+  "published": {
+    "first": 1901,
+    "years": [
+      1901
+    ]
+  },
+  "people": [
+    {
+      "name": "Booker T. Washington",
+      "roles": [
+        "author",
+        "dedication",
+        "preface"
+      ],
+      "died": 1915,
+      "source": "https://www.wikidata.org/wiki/Q319871"
+    },
+    {
+      "name": "Walter H. Page",
+      "roles": [
+        "notes",
+        "introduction"
+      ],
+      "died": 1918,
+      "source": "https://www.wikidata.org/wiki/Q1428445"
+    }
+  ],
+  "cover": {
+    "name": "William Sidney Mount",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1868,
+    "source": "https://www.wikidata.org/wiki/Q45431"
+  },
+  "summary": "The autobiography of Booker T. Washington, former slave and founder of the Tuskegee Institute.",
+  "genres": [
+    "Autobiography",
+    "Memoir",
+    "Nonfiction"
+  ],
+  "words": 76703,
+  "hours": 7.5,
+  "chapters": 21,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

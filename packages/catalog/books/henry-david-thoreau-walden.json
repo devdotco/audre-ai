@@ -1,0 +1,50 @@
+{
+  "id": "henry-david-thoreau-walden",
+  "title": "Walden",
+  "author": "Henry David Thoreau",
+  "language": "en-US",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/henry-david-thoreau/walden",
+    "repository": "https://github.com/standardebooks/henry-david-thoreau_walden",
+    "commit": "73623f64b08fbb42c5c5fee2a057f3e5e8b69dfa",
+    "license": "CC0-1.0",
+    "contents": "c76fee3cd18560c77f37a1c0b75efed3d6e55d935df91d65fb04433215a9f88b"
+  },
+  "published": {
+    "first": 1854,
+    "years": [
+      1854
+    ]
+  },
+  "people": [
+    {
+      "name": "Henry David Thoreau",
+      "roles": [
+        "author"
+      ],
+      "died": 1862,
+      "source": "https://www.wikidata.org/wiki/Q131149"
+    }
+  ],
+  "cover": {
+    "name": "Ivan Ivanovich Shishkin",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1898,
+    "source": "https://www.wikidata.org/wiki/Q193064"
+  },
+  "summary": "Thoreau’s report on his social experiment of solitude, simplicity, and self-reliance.",
+  "genres": [
+    "Nonfiction",
+    "Philosophy"
+  ],
+  "words": 106677,
+  "hours": 10.4,
+  "chapters": 18,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

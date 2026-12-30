@@ -1,0 +1,49 @@
+{
+  "id": "emily-bronte-wuthering-heights",
+  "title": "Wuthering Heights",
+  "author": "Emily Brontë",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/emily-bronte/wuthering-heights",
+    "repository": "https://github.com/standardebooks/emily-bronte_wuthering-heights",
+    "commit": "69a0452a15a67f9c0f3119efe53115adb269d738",
+    "license": "CC0-1.0",
+    "contents": "b6e4ac76226a70cb5179cec3852e0b785ab4392bb485818cd498fa4c427c6078"
+  },
+  "published": {
+    "first": 1847,
+    "years": [
+      1847
+    ]
+  },
+  "people": [
+    {
+      "name": "Emily Brontë",
+      "roles": [
+        "author"
+      ],
+      "died": 1848,
+      "source": "https://www.wikidata.org/wiki/Q80137"
+    }
+  ],
+  "cover": {
+    "name": "George Frederic Watts",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1904,
+    "source": "https://www.wikidata.org/wiki/Q183245"
+  },
+  "summary": "An adopted child ends up tearing apart families in a quest for power and revenge.",
+  "genres": [
+    "Fiction"
+  ],
+  "words": 116443,
+  "hours": 11.5,
+  "chapters": 34,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

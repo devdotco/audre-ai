@@ -1,0 +1,69 @@
+{
+  "id": "frederick-douglass-narrative-of-the-life-of-frederick-douglass",
+  "title": "Narrative of the Life of Frederick Douglass",
+  "author": "Frederick Douglass",
+  "language": "en-US",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/frederick-douglass/narrative-of-the-life-of-frederick-douglass",
+    "repository": "https://github.com/standardebooks/frederick-douglass_narrative-of-the-life-of-frederick-douglass",
+    "commit": "c6d67391bc74e7d685d346da5289221f22dc1da2",
+    "license": "CC0-1.0",
+    "contents": "4402530e08dba75f2d9c6ac6d89d281dcc3b49010310eef9d4bd5716236247a1"
+  },
+  "published": {
+    "first": 1845,
+    "years": [
+      1845
+    ]
+  },
+  "people": [
+    {
+      "name": "Frederick Douglass",
+      "roles": [
+        "notes",
+        "author"
+      ],
+      "died": 1895,
+      "source": "https://www.wikidata.org/wiki/Q215562"
+    },
+    {
+      "name": "Wm. Lloyd Garrison",
+      "roles": [
+        "preface"
+      ],
+      "died": 1879,
+      "source": "https://www.wikidata.org/wiki/Q360155"
+    },
+    {
+      "name": "Wendell Phillips",
+      "roles": [
+        "introduction"
+      ],
+      "died": 1884,
+      "source": "https://www.wikidata.org/wiki/Q530310"
+    }
+  ],
+  "cover": {
+    "name": "Unknown",
+    "roles": [
+      "cover artist"
+    ],
+    "died": null,
+    "source": null
+  },
+  "summary": "Frederick Douglass describes his youth as a slave in Maryland and his desire to be a free man.",
+  "genres": [
+    "Autobiography",
+    "Nonfiction"
+  ],
+  "words": 40415,
+  "hours": 4,
+  "chapters": 15,
+  "notes": [
+    "Without its cover: Unknown has no known year of death."
+  ],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

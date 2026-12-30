@@ -1,0 +1,64 @@
+{
+  "id": "mary-shelley-frankenstein",
+  "title": "Frankenstein",
+  "author": "Mary Shelley",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/mary-shelley/frankenstein",
+    "repository": "https://github.com/standardebooks/mary-shelley_frankenstein",
+    "commit": "ada1de28360d7392f761c68af9fea2bc9bb4f3a5",
+    "license": "CC0-1.0",
+    "contents": "bdd02aa7ed9efd3d70f4c5ee80738efb7560ddce54bec357ac285e11d2b52f9b"
+  },
+  "published": {
+    "first": 1818,
+    "years": [
+      1818,
+      1831
+    ]
+  },
+  "people": [
+    {
+      "name": "Mary Shelley",
+      "roles": [
+        "notes",
+        "author",
+        "dedication",
+        "introduction"
+      ],
+      "died": 1851,
+      "source": "https://www.wikidata.org/wiki/Q47152"
+    },
+    {
+      "name": "Percy Bysshe Shelley",
+      "roles": [
+        "preface"
+      ],
+      "died": 1822,
+      "source": "https://www.wikidata.org/wiki/Q93343"
+    }
+  ],
+  "cover": {
+    "name": "Giuseppe Arcimboldo",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1593,
+    "source": "https://www.wikidata.org/wiki/Q7751"
+  },
+  "summary": "A tragic scientist creates a monster in his laboratory.",
+  "genres": [
+    "Horror",
+    "Science Fiction"
+  ],
+  "words": 77898,
+  "hours": 7.8,
+  "chapters": 34,
+  "notes": [
+    "The text follows the 1831 edition."
+  ],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

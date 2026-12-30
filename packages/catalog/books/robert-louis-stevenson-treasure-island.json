@@ -1,0 +1,53 @@
+{
+  "id": "robert-louis-stevenson-treasure-island",
+  "title": "Treasure Island",
+  "author": "Robert Louis Stevenson",
+  "language": "en-US",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/robert-louis-stevenson/treasure-island",
+    "repository": "https://github.com/standardebooks/robert-louis-stevenson_treasure-island",
+    "commit": "5fcd77dc7a3814c11d258ad2364b9303c387b687",
+    "license": "CC0-1.0",
+    "contents": "07473304ac672b940933aec9baf59bc3ceb29405bcec56c1ab23ec8100161af6"
+  },
+  "published": {
+    "first": 1881,
+    "years": [
+      1881
+    ]
+  },
+  "people": [
+    {
+      "name": "Robert Louis Stevenson",
+      "roles": [
+        "notes",
+        "author",
+        "dedication"
+      ],
+      "died": 1894,
+      "source": "https://www.wikidata.org/wiki/Q1512"
+    }
+  ],
+  "cover": {
+    "name": "N. C. Wyeth",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1945,
+    "source": "https://www.wikidata.org/wiki/Q983349"
+  },
+  "summary": "A young boy finds adventure on the high seas as he battles bloodthirsty pirates in search of a long-lost treasure.",
+  "genres": [
+    "Adventure",
+    "Children’s",
+    "Fiction"
+  ],
+  "words": 68365,
+  "hours": 6.5,
+  "chapters": 43,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

@@ -1,0 +1,52 @@
+{
+  "id": "kenneth-grahame-the-wind-in-the-willows",
+  "title": "The Wind in the Willows",
+  "author": "Kenneth Grahame",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/kenneth-grahame/the-wind-in-the-willows",
+    "repository": "https://github.com/standardebooks/kenneth-grahame_the-wind-in-the-willows",
+    "commit": "719d61fdd8bc496b1ffb886f1fb759555e5e8375",
+    "license": "CC0-1.0",
+    "contents": "1342f65c7365c284aeaaa6acc407f5517218c61f87defb28cc63f5aa0e40b0f9"
+  },
+  "published": {
+    "first": 1908,
+    "years": [
+      1908
+    ]
+  },
+  "people": [
+    {
+      "name": "Kenneth Grahame",
+      "roles": [
+        "author"
+      ],
+      "died": 1932,
+      "source": "https://www.wikidata.org/wiki/Q314897"
+    }
+  ],
+  "cover": {
+    "name": "Paul Bransom",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1979,
+    "source": "https://www.wikidata.org/wiki/Q7149500"
+  },
+  "summary": "Four animals adventure through the bucolic English countryside.",
+  "genres": [
+    "Children’s",
+    "Fiction"
+  ],
+  "words": 58768,
+  "hours": 5.8,
+  "chapters": 12,
+  "notes": [
+    "Without its cover: Paul Bransom died in 1979."
+  ],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

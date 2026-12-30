@@ -431,6 +431,18 @@ importers:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)
 
+  packages/catalog:
+    dependencies:
+      '@audre/document-format':
+        specifier: workspace:*
+        version: link:../document-format
+      '@audre/ingest':
+        specifier: workspace:*
+        version: link:../ingest
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
+
   packages/client: {}
 
   packages/document-format: {}

@@ -1,0 +1,53 @@
+{
+  "id": "jerome-k-jerome-three-men-in-a-boat",
+  "title": "Three Men in a Boat",
+  "author": "Jerome K. Jerome",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/jerome-k-jerome/three-men-in-a-boat",
+    "repository": "https://github.com/standardebooks/jerome-k-jerome_three-men-in-a-boat",
+    "commit": "e43c2d7a9e47234e9ff03685a8ae79e9f05afee0",
+    "license": "CC0-1.0",
+    "contents": "900a0430257e7e981352ab2d88567432947a8f890451562495f262c5f202a5b3"
+  },
+  "published": {
+    "first": 1889,
+    "years": [
+      1889
+    ]
+  },
+  "people": [
+    {
+      "name": "Jerome K. Jerome",
+      "roles": [
+        "notes",
+        "author",
+        "preface"
+      ],
+      "died": 1927,
+      "source": "https://www.wikidata.org/wiki/Q218698"
+    }
+  ],
+  "cover": {
+    "name": "N. C. Wyeth",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1945,
+    "source": "https://www.wikidata.org/wiki/Q983349"
+  },
+  "summary": "The humorous travelogue of a boating holiday down the Thames taken by three friends and their dog.",
+  "genres": [
+    "Comedy",
+    "Fiction",
+    "Travel"
+  ],
+  "words": 66909,
+  "hours": 6.4,
+  "chapters": 21,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

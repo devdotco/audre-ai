@@ -1,0 +1,50 @@
+{
+  "id": "l-m-montgomery-anne-of-green-gables",
+  "title": "Anne of Green Gables",
+  "author": "L. M. Montgomery",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/l-m-montgomery/anne-of-green-gables",
+    "repository": "https://github.com/standardebooks/l-m-montgomery_anne-of-green-gables",
+    "commit": "ad1a2d7555fe1399a6ed380f7c3b4b8847b55cfc",
+    "license": "CC0-1.0",
+    "contents": "97a1625cfa40f439cb580122d553bf4e772d71a57ba4edd51bb5816883e554a9"
+  },
+  "published": {
+    "first": 1908,
+    "years": [
+      1908
+    ]
+  },
+  "people": [
+    {
+      "name": "L. M. Montgomery",
+      "roles": [
+        "author"
+      ],
+      "died": 1942,
+      "source": "https://www.wikidata.org/wiki/Q273034"
+    }
+  ],
+  "cover": {
+    "name": "Jacob Maris",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1899,
+    "source": "https://www.wikidata.org/wiki/Q978158"
+  },
+  "summary": "A coming-of-age story of a young girl growing up on a farm on Prince Edward Island.",
+  "genres": [
+    "Children’s",
+    "Fiction"
+  ],
+  "words": 102897,
+  "hours": 10,
+  "chapters": 38,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

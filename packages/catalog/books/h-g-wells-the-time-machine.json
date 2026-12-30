@@ -1,0 +1,50 @@
+{
+  "id": "h-g-wells-the-time-machine",
+  "title": "The Time Machine",
+  "author": "H. G. Wells",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/h-g-wells/the-time-machine",
+    "repository": "https://github.com/standardebooks/h-g-wells_the-time-machine",
+    "commit": "fbd98543d4195ffdd8dbb90facb4309223bcb147",
+    "license": "CC0-1.0",
+    "contents": "45863f0bf2b724ee793fce623c3b7dfd89b9f088a4e3379f366079de44ae2261"
+  },
+  "published": {
+    "first": 1895,
+    "years": [
+      1895
+    ]
+  },
+  "people": [
+    {
+      "name": "H. G. Wells",
+      "roles": [
+        "notes",
+        "author"
+      ],
+      "died": 1946,
+      "source": "https://www.wikidata.org/wiki/Q42511"
+    }
+  ],
+  "cover": {
+    "name": "Paul Cézanne",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1906,
+    "source": "https://www.wikidata.org/wiki/Q35548"
+  },
+  "summary": "A mysterious inventor travels to a land far off in time.",
+  "genres": [
+    "Science Fiction"
+  ],
+  "words": 32429,
+  "hours": 3.2,
+  "chapters": 14,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}
