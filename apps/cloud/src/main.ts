@@ -22,6 +22,9 @@ const HELP = `Audre hosted service
   disable <email>    enable <email>     lock or unlock an account, and sign it out
   two-step-off <email>                  for someone who lost their phone and their recovery codes
   admin <email>      admin-off <email>  let someone use the admin page, or stop that
+  block <email> <book>                  close one book after a complaint, and tell its owner. The book is its id or address
+  unblock <email> <book>                open it again
+  blocked                               every blocked book, by account and id
   stats                                 totals only, never names or content
   alert                                 email the admins what is typed or piped in
 
@@ -48,6 +51,7 @@ async function main(): Promise<void> {
   try {
     await db.migrate()
     const origin = () => new URL(need('AUDRE_ORIGIN')).origin
+    const files = () => env.AUDRE_S3_ENDPOINT ? new S3Store({ endpoint: env.AUDRE_S3_ENDPOINT, bucket: need('AUDRE_S3_BUCKET'), region: env.AUDRE_S3_REGION ?? 'auto', accessKeyId: need('AUDRE_S3_KEY'), secretAccessKey: need('AUDRE_S3_SECRET') }) : new FileStore(resolve(need('AUDRE_FILES_DIR')))
     switch (command) {
       case 'migrate': console.log('The database is ready.'); return await finish()
       case 'invite': { const hours = option('hours', 5), gb = option('gb', 2); console.log(`${origin()}/#/join/${await accounts.invite(args[0] ?? null, hours, gb)}`); return await finish() }
@@ -55,6 +59,15 @@ async function main(): Promise<void> {
       case 'disable': case 'enable': await accounts.disable(args[0] ?? '', command === 'disable'); console.log('Done.'); return await finish()
       case 'two-step-off': await accounts.clearTwoStep(args[0] ?? ''); console.log('Done. A password is enough again.'); return await finish()
       case 'admin': case 'admin-off': await accounts.setAdmin(args[0] ?? '', command === 'admin'); console.log(command === 'admin' ? 'Done. They need two-step sign-in, then the page is under Settings.' : 'Done.'); return await finish()
+      case 'block': case 'unblock': {
+        const on = command === 'block', id = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.exec(args[1] ?? '')?.[0].toLowerCase(), { rows: [a] } = await db.pool.query('SELECT id, email FROM accounts WHERE email = $1', [(args[0] ?? '').trim().toLowerCase()])
+        if (!a) throw new Error('No account has that address.'); if (!id) throw new Error('Name the book by its id or its address in Audre.')
+        const store = new Store(db, files()); if (!await store.block(a.id, id, on)) throw new Error(on ? 'That account has no such book, or it is blocked already.' : 'That account has no such blocked book.')
+        // Blocked already, so a message that fails must not look like a failed block.
+        const told = env.AUDRE_SMTP_URL ? await smtp(env.AUDRE_SMTP_URL, need('AUDRE_MAIL_FROM'))({ to: a.email, ...(on ? messages.blocked(origin(), env.AUDRE_TERMS_URL) : messages.unblocked(origin())) }).then(() => true, () => false) : false, n = (await store.blocked(a.id)).length
+        console.log(`Done. ${told ? 'Their owner was told by email.' : 'NO EMAIL WAS SENT. Tell the owner yourself.'} Blocked books in this account now: ${n}.`); return await finish()
+      }
+      case 'blocked': { const store = new Store(db, files()); for (const a of (await db.pool.query('SELECT id, email FROM accounts ORDER BY email')).rows) for (const b of await store.blocked(a.id)) console.log(`${b.at.slice(0, 10)}  ${a.email}  ${b.id}`); return await finish() }
       case 'stats': console.log(JSON.stringify(await new Admin(db, new Jobs(db), accounts, { figures: new Figures(db) }).stats(), null, 2)); return await finish()
       case 'alert': {
         const mail = smtp(need('AUDRE_SMTP_URL'), need('AUDRE_MAIL_FROM')); let text = ''; for await (const part of process.stdin) text += part; if (!text.trim()) throw new Error('There is nothing to send.')
@@ -65,7 +78,7 @@ async function main(): Promise<void> {
       default: throw new Error(`Unknown command "${command}".`)
     }
     readAt(env.AUDRE_READER || undefined); shareLookups(env.AUDRE_OWN_ADDRESSES?.split(',').map(a => a.trim()).filter(Boolean))
-    const objects = env.AUDRE_S3_ENDPOINT ? new S3Store({ endpoint: env.AUDRE_S3_ENDPOINT, bucket: need('AUDRE_S3_BUCKET'), region: env.AUDRE_S3_REGION ?? 'auto', accessKeyId: need('AUDRE_S3_KEY'), secretAccessKey: need('AUDRE_S3_SECRET') }) : new FileStore(resolve(need('AUDRE_FILES_DIR')))
+    const objects = files()
     const store = new Store(db, objects), jobs = new Jobs(db), ledger = new Ledger(db), figures = new Figures(db), allowances = new Allowances(db, env.AUDRE_BILLING_URL ? { url: env.AUDRE_BILLING_URL, token: need('AUDRE_BILLING_TOKEN') } : undefined)
     const hooks = env.AUDRE_SECRET ? new Hooks(db, new Seal(env.AUDRE_SECRET)) : undefined, services = env.AUDRE_SECRET ? new Services(db, new Seal(env.AUDRE_SECRET)) : undefined
     const models = new ModelStore(resolve(env.AUDRE_MODEL_DIR ?? join(env.AUDRE_FILES_DIR ?? '.', 'model'))), 

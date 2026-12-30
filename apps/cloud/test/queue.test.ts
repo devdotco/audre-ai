@@ -102,6 +102,24 @@ describe.skipIf(!havePostgres)('work, limits and moving a library, on a real Pos
     expect(((await b.call('GET', '/documents')).json as { sourceUrl: string | null }[]).map(d => d.sourceUrl).toSorted()).toEqual(['https://example.com/a', null])
   }, 30_000)
 
+  test('a blocked book is out of reach everywhere until it is allowed again', async () => {
+    const { person, store, db, accounts, files } = await setup(), a = await person('ann@example.com'), b = await person('bob@example.com'), id = await a.add(), kept = await a.add('Another book. It stays.', 'other.md'), theirs = await b.add(), text = new TextEncoder().encode(BOOK)
+    await a.call('PUT', `/documents/${id}/position`, { sentence: 2 }); await a.call('POST', `/documents/${id}/annotations`, { kind: 'highlight', sentence: 1, endSentence: 1, note: 'mine' }); await a.call('GET', `/documents/${id}/sentences/1/audio?${V}`)
+    const job = (await a.call('POST', `/documents/${id}/exports`, { provider: 'audre-cloud', voice: 'audre', format: 'm4b' })).json.id, whole = await a.call('GET', '/backup')
+    for (let i = 0; (await a.call('GET', '/exports')).json[0].status !== 'done' && i < 200; i++) await new Promise(r => setTimeout(r, 50)); expect((await a.call('GET', `/exports/${job}/file`)).status).toBe(200)
+    expect(await store.block(b.id, id, true)).toBe(false); expect(await store.block(a.id, 'x', true)).toBe(false); expect(await store.block(a.id, id, true)).toBe(true); expect(await store.block(a.id, id, true)).toBe(false)
+    for (const [method, path, body] of [['GET', ''], ['GET', '/original'], ['GET', '/cover'], ['GET', '/assets/x.png'], ['GET', `/sentences/1/audio?${V}`], ['PATCH', '', { title: 'x' }], ['DELETE', ''], ['POST', '/reread', {}], ['PUT', '/position', { sentence: 0 }], ['POST', '/annotations', { kind: 'bookmark', sentence: 0, endSentence: 0, note: '' }], ['POST', '/exports', { provider: 'audre-cloud', voice: 'audre', format: 'm4b' }]] as [string, string, unknown?][])
+      expect([method, path, (await a.call(method, `/documents/${id}${path}`, body)).status]).toEqual([method, path, 404])
+    expect((await a.call('GET', `/exports/${job}/file`)).status).toBe(404); expect((await a.call('GET', `/backup?book=${id}`)).status).toBe(404)
+    expect((await a.call('GET', '/documents')).json.map((d: any) => d.id)).toEqual([kept]); expect((await a.call('GET', '/sync')).json.books).toHaveLength(1); expect((await a.call('GET', '/search?q=boats')).json.results).toEqual([])
+    // Adding it again does not get around it, and one blocked book does not hold up a whole restore.
+    expect((await a.call('POST', '/documents?name=again.md', text)).json.error.code).toBe('blocked'); await a.call('DELETE', `/documents/${kept}`); expect((await a.call('POST', '/restore', whole.bytes)).json).toEqual({ added: 1, skipped: 1 })
+    expect((await a.call('GET', '/account')).json.blocked).toMatchObject([{ id }]); expect((await b.call('GET', '/account')).json.blocked).toEqual([]); expect((await b.call('GET', `/documents/${theirs}`)).status).toBe(200)
+    expect(await store.block(a.id, id, false)).toBe(true); const back = (await a.call('GET', `/documents/${id}`)).json; expect(back.summary.position).toBe(2); expect(back.annotations).toMatchObject([{ note: 'mine' }])
+    // Deleting the account takes a blocked book with it.
+    await store.block(a.id, id, true); await accounts.remove(a.id); await store.sweep(); expect(folder(files, a.id)).toBe(0); expect((await db.as(a.id, async q => { await q.query("SELECT set_config('audre.blocked', 'on', true)"); return q.query('SELECT 1 FROM documents') })).rowCount).toBe(0)
+  }, 40_000)
+
   test('speech is dropped sooner when the disk is filling up', async () => {
     const { person, db, store } = await setup(), a = await person('ann@example.com'), id = await a.add(), left = async (free: number, days: number) => {
       await a.call('GET', `/documents/${id}/sentences/1/audio?${V}`); store.objects.room = async () => ({ free, all: 100 })

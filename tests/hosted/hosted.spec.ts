@@ -17,6 +17,8 @@ async function join_(page: Page, n: number, email: string) {
 }
 async function addText(page: Page, title: string, text: string) { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByLabel('Paste text').fill(text); await page.getByLabel('Title (optional)').fill(title); await page.getByRole('button', { name: 'Add text' }).click(); await page.locator('.current').waitFor({ timeout: 15_000 }) }
 
+/** The operator's commands, as on the server. */
+const operate = (...args: string[]) => { const r = spawnSync(process.execPath, [join(import.meta.dirname, '../../apps/cloud/src/main.ts'), ...args], { env: { ...process.env, ...JSON.parse(readFileSync(join(import.meta.dirname, '../../test-results/operator.json'), 'utf8')) }, encoding: 'utf8' }); expect(r.status, r.stderr).toBe(0); return r.stdout }
 test('join, listen with the real voice, export, sign out and back in, delete', async ({ page }) => {
   await join_(page, 0, 'ann@example.com'); await expect(page.getByText('Your files stay on this computer')).toHaveCount(0)
   await addText(page, 'Lamp', 'The lamp was lit. The kettle was on. Nobody spoke for a long while.')
@@ -104,9 +106,16 @@ for (const [n, scheme, width] of [[3, 'light', 1200], [4, 'dark', 390]] as const
   for (const [button, name] of [['Change password', 'password'], ['Change email', 'email'], ['Create an access key', 'key'], ['Delete account…', 'delete']] as const) { await page.getByRole('button', { name: button }).click(); await page.locator('dialog').waitFor(); await check(name); await page.keyboard.press('Escape'); await page.locator('dialog').waitFor({ state: 'detached' }) }
 })
 
+test('a book is blocked after a complaint, its owner is told, and it comes back', async ({ page }) => {
+  await join_(page, 19, 'blocked@example.com'); await addText(page, 'Lamp', 'The lamp was lit.'); await page.goto('/#/'); const link = page.getByRole('link', { name: /Lamp/ }), address = new URL((await link.getAttribute('href'))!, page.url()).href
+  operate('block', 'blocked@example.com', address); expect(operate('blocked')).toContain('blocked@example.com'); const told = await letter('blocked@example.com', 'A book in your Audre library was blocked'); expect(told).toContain('/#/settings'); expect(told).not.toContain('Lamp')
+  await page.reload(); await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); await expect(link).toHaveCount(0); await page.goto('/#/settings'); await expect(page.getByRole('heading', { name: 'Blocked books' })).toBeVisible(); await expect(page.getByText('Lamp', { exact: true })).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(v => v.id)).toEqual([]); await page.screenshot({ path: 'test-results/hosted-blocked.png', fullPage: true })
+  operate('unblock', 'blocked@example.com', address); await letter('blocked@example.com', 'A book in your Audre library is available again'); await page.goto('/#/'); await page.reload(); await link.click(); await expect(page.getByText('The lamp was lit.')).toBeVisible()
+})
 test('the admin page: two-step first, then invite, change, lock and look back', async ({ page, browser }) => {
   await join_(page, 7, 'boss@example.com'); await page.goto('/#/admin'); await expect(page.getByRole('heading', { name: 'Admin' })).toHaveCount(0)
-  const made = spawnSync(process.execPath, [join(import.meta.dirname, '../../apps/cloud/src/main.ts'), 'admin', 'boss@example.com'], { env: { ...process.env, ...JSON.parse(readFileSync(join(import.meta.dirname, '../../test-results/operator.json'), 'utf8')) }, encoding: 'utf8' }); expect(made.status, made.stderr).toBe(0)
+  operate('admin', 'boss@example.com')
   await page.goto('/#/settings'); await page.reload(); await page.getByRole('link', { name: 'Admin page' }).click(); await expect(page.getByRole('alert')).toContainText('two-step sign-in'); await page.getByRole('link', { name: 'Open Settings' }).click()
   await page.getByRole('button', { name: 'Turn on two-step sign-in' }).click(); await page.getByLabel('Current password').fill(PASSWORD); await page.getByRole('button', { name: 'Continue' }).click()
   const secret = new URL((await page.getByRole('link', { name: 'open your authenticator app' }).getAttribute('href'))!).searchParams.get('secret')!, bits = [...secret].map(l => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(l).toString(2).padStart(5, '0')).join('')

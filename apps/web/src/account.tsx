@@ -8,7 +8,7 @@ import { Dialog, Mark, megabytes } from './ui.tsx'
 
 interface Legal { terms: string; privacy: string; version: string }
 export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; account?: string; email?: string; signUp?: boolean; mail?: boolean; legal?: Legal | null }
-interface AccountInfo { email: string; twoStep: { available: boolean; on: boolean }; usage: { hours: number; bytes: number }; limits: { hours: number; storageGigabytes: number }; sessions: { id: string; name: string | null; device?: string; /** An assistant's key. */ reading: boolean; createdAt: string; usedAt: string; current: boolean }[] }
+interface AccountInfo { email: string; blocked: { id: string; title: string; at: string }[]; twoStep: { available: boolean; on: boolean }; usage: { hours: number; bytes: number }; limits: { hours: number; storageGigabytes: number }; sessions: { id: string; name: string | null; device?: string; /** An assistant's key. */ reading: boolean; createdAt: string; usedAt: string; current: boolean }[] }
 
 const read = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = new FormData(e.currentTarget); return (name: string) => String(d.get(name) ?? '') }
 const NewPassword = ({ label = 'Password' }: { label?: string }) => <div><label>{label}<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required aria-describedby="password-hint" /></label><small id="password-hint" className="muted">At least 12 characters.</small></div>
@@ -67,6 +67,7 @@ export function AccountSection() {
     <PlanPart onChange={load} />
     {(limits.hours > 0 || usage.bytes > 0) && <><label>New speech this month: {amount(usage.hours)} of {amount(limits.hours)}<progress value={usage.hours} max={limits.hours || 1} /></label><small className="muted">Listening again to speech already made does not count. At the limit, new speech stops until next month. Nothing extra is charged.</small>
     <label>Storage: {megabytes(usage.bytes)} of {megabytes(limits.storageGigabytes * 1e9)}<progress value={usage.bytes} max={limits.storageGigabytes * 1e9 || 1} /></label></>}
+    {account.blocked.length > 0 && <><h3>Blocked books</h3><p>We received complaints about these, so they cannot be opened for now. The message we sent you says what you can do.</p><ul className="jobs">{account.blocked.map(b => <li key={b.id}><div><strong>{b.title}</strong> <span className="muted">Blocked on {day(b.at)}</span></div></li>)}</ul></>}
     <PasskeyList />
     <h3>Where you are signed in</h3>
     <ul className="jobs">{sessions.map(s => <li key={s.id}><div><strong>{s.name ?? (s.device || 'Browser')}</strong> <span className="muted">{s.reading && 'Assistant, only reads. '}{s.current ? 'This one' : `Last used ${day(s.usedAt)}`}</span></div>{!s.current && <button aria-label={`Sign out ${s.name ?? (s.device || 'browser')}, last used ${day(s.usedAt)}`} onClick={() => void act(api.delete(`/account/sessions/${s.id}`), 'Signed out there.')}>Sign out</button>}</li>)}</ul>

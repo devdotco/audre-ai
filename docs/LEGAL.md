@@ -13,7 +13,7 @@
 | Age | 18 for a hosted account | Allow younger readers with a parent or a school? |
 | Renewal | Monthly, automatic, cancel online, 30 days' notice of a price change | Do the checkout and messages satisfy state renewal laws? |
 | Refunds | None, except where the law or the terms say so | Offer a period for everyone? |
-| Copyright complaints | A notice and counter-notice process | Register an agent with the US Copyright Office before opening. The page must then name the agent and a postal address |
+| Copyright complaints | A notice and counter-notice process. The operator can block one book, tell its owner and bring it back | Register an agent with the US Copyright Office before opening. The page must then name the agent and a postal address |
 | Europe and the UK | Rights for everyone, approved contract clauses | Is a representative needed? Do we sell there at launch? |
 
 ## Promises operations must keep

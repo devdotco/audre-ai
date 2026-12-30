@@ -50,6 +50,18 @@ Tell the people concerned what happened, what was reachable, what was not, what 
 
 Within a week, write down the cause, how it was noticed, how long it took, and what changes. Update [THREAT-MODEL.md](THREAT-MODEL.md).
 
+## A copyright complaint
+
+Libraries are private, so complaints should be rare. Check with a lawyer what the law asks of you, and how fast. For complaints under United States law, an agent must be registered first: see [LEGAL.md](LEGAL.md).
+
+1. Check that the complaint holds everything the terms ask for. If not, ask for the rest.
+2. The complaint must say where the book is. You need the account's address and the book's id, which is part of its address in Audre. Do not search people's libraries for it.
+3. `audre block <email> <book>`. The book can no longer be opened, downloaded, listened to, synced or added again from the same file, and audiobooks made from it are deleted. Its owner gets an email, and sees the title in Settings. The email does not name the book.
+4. The command says how many books of that account are blocked. The terms promise to close the accounts of people who infringe repeatedly: `audre disable <email>`.
+5. If the owner objects, follow the law's steps. When the book may return, `audre unblock <email> <book>` brings it back with its place and notes.
+
+Keep the complaint, the dates and what you decided, outside Audre. Blocking cannot reach copies someone saved on their own device, and the same book in a different file is not recognized.
+
 ## A person writes to report a problem
 
 Answer within three days. Thank them, try it on a copy of your own, and tell them what you found. Do not threaten people who follow [SECURITY.md](../SECURITY.md).

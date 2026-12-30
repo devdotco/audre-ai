@@ -13,6 +13,8 @@ const iso = (d: Date | null) => d ? d.toISOString() : null
 const summary = (r: any): DocumentSummary => ({ id: r.id, revision: r.revision, title: r.title, author: r.author, language: r.language, sourceName: r.source_name, sourceUrl: r.source_url, hasCover: r.cover !== null, sentenceCount: r.sentence_count, characterCount: r.character_count, createdAt: iso(r.created_at)!, openedAt: iso(r.opened_at), position: r.position, tags: r.tags, folder: r.folder })
 const note = (r: any): Annotation => ({ id: r.id, documentId: r.document_id, kind: r.kind, sentence: r.sentence, endSentence: r.end_sentence, note: r.note, createdAt: iso(r.created_at)! })
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+/** Until the end of the transaction. */
+const BLOCKED_TOO = "SELECT set_config('audre.blocked', 'on', true)"
 const MOST_NOTES = 20_000, NOTE_BYTES = 10e6
 export const month = (at = new Date()) => at.toISOString().slice(0, 7)
 
@@ -33,7 +35,11 @@ export class Store {
   /** The files are written first and the row last, so a listed book is always complete. */
   async add(account: string, raw: RawDocument, source: { name: string; file: Uint8Array; url?: string | undefined }, limitBytes: number, id: string = randomUUID(), signal?: AbortSignal, /** Read differently this time, so the same file may give another book. */ again = false): Promise<{ summary: DocumentSummary; existing: boolean }> {
     const document = buildDocument(raw), fileHash = sha256(source.file), text = Buffer.from(JSON.stringify(document)), assets = new Map([...(raw.assets ?? []), ...(raw.cover ? [raw.cover] : [])].map(a => [a.name, a])), folder = this.folder(account, id)
-    const same = async (q: Query) => (await q.query('SELECT * FROM documents WHERE revision = $1 OR (file_hash = $2 AND NOT $3)', [document.revision, fileHash, again])).rows[0]
+    const same = async (q: Query) => {
+      await q.query(BLOCKED_TOO); const twins = (await q.query('SELECT * FROM documents WHERE revision = $1 OR (file_hash = $2 AND (blocked_at IS NOT NULL OR NOT $3))', [document.revision, fileHash, again])).rows
+      if (twins.some(t => t.blocked_at)) throw new CloudError(403, 'blocked', 'This book was blocked after a complaint about it, so it cannot be added. The message we sent you says what you can do.')
+      return twins[0]
+    }
     const found = await this.db.as(account, same); if (found) return { summary: summary(found), existing: true }
     const bytes = text.length + source.file.length + [...assets.values()].reduce((n, a) => n + a.data.length, 0)
     if (await this.storage(account) + bytes > limitBytes) throw noRoom(limitBytes)
@@ -88,6 +94,15 @@ export class Store {
   }
   async update(account: string, id: string, c: { title?: string | undefined; author?: string | undefined; tags?: string[] | undefined; folder?: string | undefined }, at: Date | null = new Date()): Promise<DocumentSummary> { await this.db.as(account, q => q.query('UPDATE documents SET title = coalesce($2, title), author = coalesce($3, author), tags = coalesce($4, tags), details_at = $5, folder = coalesce($6, folder) WHERE id = $1', [id, c.title ?? null, c.author ?? null, c.tags ? [...new Set(c.tags)].sort() : null, at, c.folder ?? null])); return this.get(account, id) }
   async opened(account: string, id: string): Promise<void> { await this.db.as(account, q => q.query('UPDATE documents SET opened_at = now() WHERE id = $1', [id])) }
+  /** After a complaint, or once it is settled. Audiobooks made from the book go, and work on it stops. */
+  async block(account: string, id: string, blocked: boolean): Promise<boolean> {
+    return UUID.test(id) && this.db.as(account, async q => {
+      await q.query(BLOCKED_TOO); if (!(await q.query('UPDATE documents SET blocked_at = CASE WHEN $2 THEN now() END WHERE id = $1 AND (blocked_at IS NOT NULL) <> $2', [id, blocked])).rowCount) return false
+      if (blocked) { await q.query('DELETE FROM jobs WHERE document_id = $1', [id]); await q.query('INSERT INTO deletions (prefix) VALUES ($1) ON CONFLICT DO NOTHING', [`${this.folder(account, id)}export/`]) }
+      return true
+    })
+  }
+  blocked(account: string): Promise<{ id: string; title: string; at: string }[]> { return this.db.as(account, async q => { await q.query(BLOCKED_TOO); return (await q.query('SELECT id, title, blocked_at FROM documents WHERE blocked_at IS NOT NULL ORDER BY blocked_at DESC')).rows.map(r => ({ id: r.id, title: r.title, at: iso(r.blocked_at)! })) }) }
   async remove(account: string, id: string): Promise<void> { await this.db.as(account, async q => { if ((await q.query('DELETE FROM documents WHERE id = $1', [id])).rowCount) await q.query('INSERT INTO deletions (prefix) VALUES ($1) ON CONFLICT DO NOTHING', [this.folder(account, id)]) }) }
   /** The newest report wins, so a device that was offline cannot move the place back. */
   async setPosition(account: string, id: string, sentence: number, at = new Date()): Promise<void> { await this.db.as(account, q => q.query('UPDATE documents SET position = $2, position_at = $3 WHERE id = $1 AND (position_at IS NULL OR position_at <= $3)', [id, sentence, at])) }

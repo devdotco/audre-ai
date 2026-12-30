@@ -178,8 +178,9 @@ export class Worker {
           if (part.next !== null && part.next <= from) throw new CloudError(422, 'bad_backup', 'This backup could not be read.')
           for (const d of part.books) {
             signal.throwIfAborted(); const sync = SyncBook.safeParse(d.sync), cover = d.assets.find(a => a.name === d.cover)
-            const r = await store.add(account, { title: d.title, author: d.author, language: d.language, sections: d.sections, warnings: d.warnings, assets: d.assets, ...(cover ? { cover } : {}) }, { name: d.name, file: d.file, url: d.url && /^https?:/i.test(d.url) ? d.url : undefined }, await most(), undefined, signal)
-            if (r.existing) { skipped++; continue }
+            const r = await store.add(account, { title: d.title, author: d.author, language: d.language, sections: d.sections, warnings: d.warnings, assets: d.assets, ...(cover ? { cover } : {}) }, { name: d.name, file: d.file, url: d.url && /^https?:/i.test(d.url) ? d.url : undefined }, await most(), undefined, signal).catch((e: unknown) => { if (e instanceof CloudError && e.code === 'blocked') return undefined; throw e })
+            // One blocked book must not keep the others out.
+            if (!r || r.existing) { skipped++; continue }
             added++; await store.update(account, r.summary.id, { tags: d.tags, folder: d.folder }, null)
             // Places and notes count sentences. They only carry over if the sentences came out the same.
             if (sync.success && r.summary.sentenceCount === sync.data.sentenceCount) await store.mergeSync(account, [{ ...sync.data, revision: r.summary.revision, detailsAt: '' }])
