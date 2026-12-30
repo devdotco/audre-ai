@@ -16,6 +16,8 @@ for (const [colorScheme, width] of [['light', 1280], ['dark', 1280], ['light', 3
   await expect(page.locator('.prose').getByRole('link', { name: 'source (opens in a new tab)' })).toHaveAttribute('target', '_blank')
   const inside = page.getByRole('img', { name: 'Headphones', exact: true }); await inside.scrollIntoViewIfNeeded(); await expect.poll(() => inside.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
   if (width > 1000) await expect(page.getByRole('navigation', { name: 'On this page' }).getByRole('link')).toHaveText(['Choose a book', 'Numbers', 'A chart'])
+  // Axe does not look inside a chart. Its letters are dark, so they need a light ground, and enough size on a phone.
+  const chart = await page.locator('.chart svg').evaluate(s => ({ ground: getComputedStyle(s).backgroundColor, letters: s.querySelector('text')!.getBoundingClientRect().height })); if (colorScheme === 'dark') expect(chart.ground).toBe('rgb(245, 244, 240)'); expect(chart.letters).toBeGreaterThan(9)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const { violations } = await new AxeBuilder({ page }).analyze(); expect(violations.map(v => `${v.id} ${v.nodes[0]!.target}`)).toEqual([]); expect(problems).toEqual([])
 })

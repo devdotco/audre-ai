@@ -38,7 +38,7 @@ const SVG = ['svg', 'g', 'defs', 'title', 'desc', 'path', 'rect', 'circle', 'ell
 const DRAWING = ['id', 'viewbox', 'preserveaspectratio', 'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'transform', 'offset', 'gradientunits', 'gradienttransform', 'patternunits', 'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'stop-color', 'stop-opacity', 'font-size', 'font-family', 'font-weight', 'font-style', 'letter-spacing', 'text-anchor', 'dominant-baseline', 'dx', 'dy', 'clip-path', 'mask', 'marker-end', 'marker-start', 'role', 'aria-label', 'aria-hidden']
 /** Many sites share the content system, so its text is treated like any stranger's. Our own styles apply, not the article's. */
 export function clean(html: string): string {
-  let tables = 0
+  let tables = 0, charts = 0
   const safe = sanitize(html, {
     allowedTags: ['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'strong', 'b', 'em', 'i', 'a', 'blockquote', 'code', 'pre', 'br', 'hr', 'sup', 'sub', 'table', 'caption', 'thead', 'tbody', 'tr', 'th', 'td', 'figure', 'figcaption', 'img', 'dl', 'dt', 'dd', ...SVG],
     allowedAttributes: { a: ['href', 'target', 'rel'], img: ['src', 'alt', 'width', 'height', 'loading'], th: ['scope', 'colspan', 'rowspan'], td: ['colspan', 'rowspan'], ...Object.fromEntries(SVG.map(t => [t, DRAWING])) },
@@ -54,6 +54,7 @@ export function clean(html: string): string {
   return safe.replace(/<h2>(.*?)<\/h2>/gs, (_, t: string) => `<h2 id="${anchor(t)}">${t}</h2>`)
     .replace(/(<a [^>]*target="_blank"[^>]*>)(.*?)<\/a>/gs, '$1$2<span class="unseen"> (opens in a new tab)</span></a>')
     .replace(/<table>/g, () => `<div class="table" tabindex="0" role="region" aria-label="Table ${++tables}"><table>`).replace(/<\/table>/g, '</table></div>')
+    .replace(/<svg/g, () => `<div class="chart" tabindex="0" role="region" aria-label="Chart ${++charts}"><svg`).replace(/<\/svg>/g, '</svg></div>')
 }
 export const outline = (html: string) => [...html.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/gs)].map(m => ({ id: m[1]!, text: m[2]!.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"') }))
 
