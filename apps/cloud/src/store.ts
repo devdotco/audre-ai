@@ -28,7 +28,8 @@ export class Store {
     const { rows: [a] } = await this.db.as(account, q => q.query("SELECT settings, (SELECT coalesce(jsonb_agg(config ORDER BY created_at), '[]') FROM services WHERE id <> $2) AS own, (SELECT config FROM services WHERE id = $2) AS assistant FROM accounts WHERE id = $1", [account, ASSISTANT])), chosen = a?.settings?.provider
     return Settings.parse({ ...a?.settings, provider: a?.own.some((s: { id: string }) => s.id === chosen) ? chosen : PROVIDER, remoteProviders: a?.own ?? [], assistant: a?.assistant ?? null, sync: null, modelVariant: 'standard' })
   }
-  async saveSettings(account: string, change: Partial<Settings>): Promise<Settings> { const next = Settings.parse({ ...await this.settings(account), ...change }); await this.db.pool.query('UPDATE accounts SET settings = $2 WHERE id = $1', [account, JSON.stringify({ ...next, remoteProviders: [], assistant: null })]); return this.settings(account) }
+  /** Only what changes is written, so two changes at the same moment both last. */
+  async saveSettings(account: string, { remoteProviders: _own, assistant: _assistant, sync: _sync, modelVariant: _variant, ...change }: Partial<Settings>): Promise<Settings> { await this.db.pool.query('UPDATE accounts SET settings = settings || $2::jsonb WHERE id = $1', [account, JSON.stringify(change)]); return this.settings(account) }
 
   async storage(account: string, q?: Query): Promise<number> {
     return q ? storage(q) : this.db.as(account, storage)
