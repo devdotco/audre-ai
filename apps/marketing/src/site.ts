@@ -2,6 +2,8 @@
 /** Facts that change at launch live here. The copy and the links follow them. */
 export const SITE = {
   url: 'https://audre.ai',
+  /** The hosted service. */
+  app: 'https://app.audre.ai',
   name: 'Audre',
   title: 'Audre.ai - Free AI Audio Reader',
   owner: 'Nead, LLC',

@@ -17,7 +17,7 @@ A few countries protect works for longer, such as Mexico, at 100 years after dea
 
 Project Gutenberg, one at a time, when a person asks. The file is not changed: its license stays at the beginning and the end, and Audre starts reading at the first chapter. Audre does not host, copy or resell them, and does not claim Project Gutenberg's approval.
 
-The hosted service does not show the list. Project Gutenberg asks automated systems not to fetch from it, and one server fetching for many people looks like one.
+The hosted service does not show the list. Project Gutenberg asks automated systems not to fetch from it, and one server fetching for many people looks like one. It shows the free books at audre.ai instead, see [LIBRARY-PLAN.md](LIBRARY-PLAN.md). The app on a person's computer does not, because it promises not to contact us by itself. Someone can still follow `https://audre.ai/books` as a catalog.
 
 Standard Ebooks makes cleaner editions, but asks visitors to prove they are human before a download. Audre does not work around that. People can download there and add the file.
 

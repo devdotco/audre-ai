@@ -49,7 +49,7 @@ In this order. Each is described as available only once it is tested.
 - [x] A page where assistants ask to be let in (OAuth). Still to try, by the owner: the Claude and ChatGPT websites
 - [x] Recent account activity, an email about new browsers, leaked passwords refused, and text from right to left
 - [x] Small MP3s while listening to the hosted service, and a capacity plan
-- [ ] A free library to search at audre.ai/books, asked for by the owner on 2026-12-30. The importer, the first 25 books, search, book pages and downloads are built, and public since 2026-12-30. Narration is next. The plan is in [docs/LIBRARY-PLAN.md](docs/LIBRARY-PLAN.md)
+- [ ] A free library to search at audre.ai/books, asked for by the owner on 2026-12-30. The importer, the first 25 books, search, book pages, downloads, the OPDS catalog and adding to a hosted library are built, and public since 2026-12-30. Narration is next. The plan is in [docs/LIBRARY-PLAN.md](docs/LIBRARY-PLAN.md)
 - [ ] More languages in our own voices, after a listener who speaks each one has judged them
 - [ ] Signed installers for Mac and Windows
 - [ ] Phone apps. First settle eSpeak NG, see `docs/LICENSE-AUDIT.md`

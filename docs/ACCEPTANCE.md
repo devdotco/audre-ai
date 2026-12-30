@@ -115,6 +115,7 @@ Built with `AUDRE_LIBRARY=1`, and public since 2026-12-30. **No lawyer has revie
 | Search, filters, reading, download, copying the address | Passed in a real browser |
 | Accessibility | WCAG 2.2 AA on every book's page and a few chapters in every test run, light, dark and narrow. On 2026-12-30 all 462 chapters passed at phone width |
 | The downloads | On 2026-12-30 all 23 were fetched from the built site by Audre's own importer and opened. Not yet tried with the public address |
+| The OPDS catalog | Read back by Audre's own reader in tests, with every file it names. The hosted app opens it and adds a book in a browser test, with a stand-in for our website. **No other reading app has been tried** |
 | A copyright complaint | `remove` takes a book, its cover and its pages out of the next build. A complaint also needs a deploy |
 
 ## Phases 3 and 5: not started

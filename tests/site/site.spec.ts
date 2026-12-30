@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { parseFeed } from '../../packages/ingest/src/feed.ts'
 import { SITE } from '../../apps/marketing/src/site.ts'
 
 const site = join(import.meta.dirname, '../../apps/marketing'), out = join(site, '.next/server/app')
@@ -29,7 +30,7 @@ test('every link inside the site leads somewhere', () => {
   for (const p of paths) for (const [, to] of html(p).matchAll(/(?:href|src|srcSet)="([/#][^"]*)"/g)) {
     const [path, id] = to!.split('#') as [string, string?], target = path || p
     if (paths.includes(target)) { if (id && !html(target).includes(`id="${id}"`)) broken.push(`${p} → ${to}`) }
-    else if (![`${site}/public${target.split('?')[0]}`, `${site}/.next${target.split('?')[0]!.replace(/^\/_next/, '')}`].some(existsSync)) { broken.push(`${p} → ${to}`) }
+    else if (![`${site}/public${target.split('?')[0]}`, `${site}/.next${target.split('?')[0]!.replace(/^\/_next/, '')}`, `${out}${target}.body`].some(existsSync)) { broken.push(`${p} → ${to}`) }
   }
   expect(broken).toEqual([])
 })
@@ -63,7 +64,7 @@ test('menus work from the keyboard and on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 }); await page.getByText('Menu', { exact: true }).click(); await page.locator('.small').getByRole('link', { name: /Self-host/ }).click(); await expect(page).toHaveURL('/self-hosted')
 })
 test('the free library is all there or not at all', () => {
-  const on = process.env.AUDRE_LIBRARY === '1'; expect(books.length > 20).toBe(on); expect(paths.some(chapter)).toBe(on); expect(existsSync(join(site, 'public/library'))).toBe(on)
+  const on = process.env.AUDRE_LIBRARY === '1'; expect(books.length > 20).toBe(on); expect(paths.some(chapter)).toBe(on); expect(existsSync(join(site, 'public/library'))).toBe(on); expect(html('/books').includes('opds')).toBe(on)
   expect(readFileSync(join(out, 'sitemap.xml.body'), 'utf8').includes('/books/')).toBe(on); expect(html('/books').includes('type="search"')).toBe(on)
 })
 test.describe('the free library', () => {
@@ -80,6 +81,14 @@ test.describe('the free library', () => {
     const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Download EPUB/ }).click()]), data = readFileSync(await file.path()); expect(data.subarray(30, 58).toString()).toBe('mimetypeapplication/epub+zip')
     await page.getByRole('button', { name: /Copy the book/ }).click(); await expect(page.getByText('Copied.')).toBeVisible(); expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://audre.ai/library/lewis-carroll-alices-adventures-in-wonderland.epub')
     await page.getByRole('link', { name: 'Start reading' }).click(); await expect(page.locator('.page')).toContainText('Alice was beginning to get very tired'); await page.locator('.turn [rel=next]').click(); await expect(page.locator('h1')).toContainText('The Pool of Tears')
+  })
+  test('a reading app can follow the catalog, and every file it names is there', async ({ page, request }) => {
+    const r = await request.get('/books/opds.xml'), feed = parseFeed(await r.text(), SITE.url + '/books/opds.xml'); expect(r.headers()['content-type']).toContain('application/atom+xml;profile=opds-catalog;kind=acquisition')
+    expect(feed.entries.map(e => e.kind)).toEqual(books.map(() => 'book')); for (const e of feed.entries) { expect(e.title && e.author && e.summary, e.url).toBeTruthy(); expect((await request.head(new URL(e.url).pathname)).status(), e.url).toBe(200) }
+    for (const [, src] of (await r.text()).matchAll(/type="image\/jpeg" href="https:\/\/audre\.ai([^"]*)"/g)) expect(existsSync(join(site, 'public', src!)), src).toBe(true)
+    // Following the page finds the catalog, and a book's button names the file.
+    expect(html('/books')).toMatch(/<link rel="alternate" type="application\/atom\+xml;profile=opds-catalog;kind=acquisition"[^>]*href="https:\/\/audre\.ai\/books\/opds\.xml"/)
+    await page.goto('/books/henry-david-thoreau-walden'); await expect(page.getByRole('link', { name: 'Add to Audre Cloud' })).toHaveAttribute('href', 'https://app.audre.ai/?title=Walden&url=https%3A%2F%2Faudre.ai%2Flibrary%2Fhenry-david-thoreau-walden.epub')
   })
   test('every cover, drawing and file it names is there, and nothing in a chapter can run', () => {
     for (const p of paths.filter(chapter)) { const inside = html(p).split('<div class="page">')[1]!.split('<nav class="turn"')[0]!; expect(inside.length, p).toBeGreaterThan(20); expect(inside, p).not.toMatch(/<script|<iframe|\son\w+=|javascript:/i) }

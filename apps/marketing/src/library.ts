@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { Chapter } from '../../../packages/catalog/src/chapters.ts'
 import type { Person } from '../../../packages/catalog/src/record.ts'
 
-export interface Shelf { id: string; title: string; author: string; year: number; /** The last year named, which for an old text is its translation's. */ latest: number; hours: number; words: number; summary: string; genres: string[]; language: string; people: Person[]; cover: { by: string } | null; page: string; repository: string; commit: string; /** Size of the download. */ bytes: number; /** Where the story begins. */ start: string; chapters: { slug: string; title: string; part?: string }[] }
+export interface Shelf { id: string; title: string; author: string; year: number; /** The last year named, which for an old text is its translation's. */ latest: number; /** The day it was approved. */ added: string; hours: number; words: number; summary: string; genres: string[]; language: string; people: Person[]; cover: { by: string } | null; page: string; repository: string; commit: string; /** Size of the download. */ bytes: number; /** Where the story begins. */ start: string; chapters: { slug: string; title: string; part?: string }[] }
 const at = (name: string) => join(process.cwd(), '.library', name)
 let all: Shelf[] | undefined
 export const shelf = (): Shelf[] => all ??= existsSync(at('books.json')) ? JSON.parse(readFileSync(at('books.json'), 'utf8')) as Shelf[] : []

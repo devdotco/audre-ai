@@ -36,3 +36,4 @@ export async function importBook(name: string, { on = today(), sources = { repos
   }
   return { record, edition, problems: refusals(record, year) }
 }
+export * from './opds.ts'
