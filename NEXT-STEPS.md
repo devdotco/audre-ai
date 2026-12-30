@@ -7,7 +7,7 @@ Set by the owner on 2026-12-28: articles from the content system, full legal pag
 - [x] The site reads articles from Payload (payload.dev.co) and shows new ones within 5 minutes, without a rebuild
 - [x] Audre is a tenant in Payload, with authors
 - [x] The sheet's ON-SITE tab knows audre.ai: facts, rules, bylines and colors
-- [ ] Rows stay on Hold until the password is off. A row with an empty status publishes by itself
+- [ ] Rows stay on Hold until the site is open to search engines. A row with an empty status publishes by itself
 
 ## 2. Legal pages
 
@@ -64,7 +64,7 @@ In this order. Each is described as available only once it is tested.
 ## 6. Open the website
 
 1. Check the competitor figures again. They were read on 2026-12-28
-2. Build with `AUDRE_SITE_LIVE=1`, and take the password off
+2. The password came off on 2026-12-30, at the owner's request. Search engines are still told to stay away. To let them in, set `legalFrom` once the legal pages are approved, and build with `AUDRE_SITE_LIVE=1`
 3. Turn off Cloudflare Web Analytics. The site says it has no analytics, and blocks the script
 
 ## Only the owner can do
