@@ -7,7 +7,7 @@ corepack pnpm install
 corepack pnpm check                  # lint, types, tests, build, licenses
 corepack pnpm test:e2e               # real voice in a real browser, offline on macOS
 corepack pnpm test:hosted            # the hosted service, with PostgreSQL
-corepack pnpm build:site && corepack pnpm test:site   # the website
+AUDRE_PAYLOAD_TENANT= corepack pnpm build:site && corepack pnpm test:site   # the website, without the live articles
 corepack pnpm start                  # http://localhost:4747
 corepack pnpm audre bench
 ```

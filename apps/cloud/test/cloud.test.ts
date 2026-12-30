@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createHmac } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { packWav, unpackWav } from '@audre/tts-contract'
 import { describe, expect, test } from 'vitest'
 import { codeFor, Database, S3Store, Seal, stepAt } from '../src/index.ts'
 import { havePostgres } from './postgres.ts'
@@ -50,6 +51,14 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
   test('speech can be sent as a small file, with its words’ times, and is counted once', async () => {
     const { person, made } = await setup(), a = await person('ann@example.com'), id = await a.add(), at = `/documents/${id}/sentences/1/audio?${V}`
     const wav = await a.call('GET', at), mp3 = await a.call('GET', `${at}&compact=1`), asked = await a.call('GET', at, undefined, { accept: 'audio/mpeg' }), any = await a.call('GET', at, undefined, { accept: '*/*' }); expect([wav, asked, any].map(r => r.headers.get('content-type'))).toEqual(['audio/wav', 'audio/mpeg', 'audio/wav']); expect(asked.bytes).toEqual(mp3.bytes); expect(mp3.headers.get('content-type')).toBe('audio/mpeg'); expect(mp3.headers.get('x-audre-words')).toBe(''); expect(mp3.headers.get('x-audre-cached')).toBe('true'); expect(mp3.bytes.length).toBeLessThan(wav.bytes.length / 4); expect(made).toHaveLength(1)
+  })
+
+  test('speech is stored packed, what was stored before still plays, and a damaged file is made again but counted once', async () => {
+    const { person, made, files, db, ledger } = await setup(), a = await person('ann@example.com'), id = await a.add(), hear = async () => { const r = await a.call('GET', `/documents/${id}/sentences/1/audio?${V}`); expect(r.status).toBe(200); return r }
+    const first = await hear(), dir = join(files, 'a', a.id), file = join(dir, readdirSync(dir, { recursive: true, encoding: 'utf8' }).find(f => /speech.+\.wav$/.test(f))!), kept = async () => Number((await db.as(a.id, q => q.query('SELECT bytes FROM audio'))).rows[0].bytes)
+    expect(statSync(file).size).toBeLessThan(first.bytes.length / 2); expect(await kept()).toBe(statSync(file).size); expect(readFileSync(file).subarray(0, 4).toString()).toBe('aPk1'); const used = await ledger.usedMs(a.id)
+    expect((await hear()).bytes).toEqual(first.bytes); writeFileSync(file, unpackWav(readFileSync(file))!); expect((await hear()).bytes).toEqual(first.bytes); expect(made).toHaveLength(1)
+    writeFileSync(file, packWav(readFileSync(file)).subarray(0, 80)); const again = await hear(); expect(again.bytes).toEqual(first.bytes); expect(again.headers.get('x-audre-cached')).toBe('false'); expect(made).toHaveLength(2); expect(await ledger.usedMs(a.id)).toBe(used)
   })
 
   test('any text becomes speech while it is being made, counted, and kept nowhere', async () => {

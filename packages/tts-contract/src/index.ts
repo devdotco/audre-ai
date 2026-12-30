@@ -5,6 +5,7 @@ import type { WordTime } from './wav.ts'
 
 export * from './error.ts'
 export * from './wav.ts'
+export * from './pack.ts'
 
 export interface VoiceInfo { id: string; name: string; locale: string; description?: string; quality?: string }
 
