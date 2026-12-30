@@ -1,14 +1,18 @@
 # Plan: a free library at audre.ai/books
 
-Written on 2026-12-30, and approved by the owner the same day. Today `/books` is still a page of links, and the app offers eight classics.
+Written on 2026-12-30, and approved by the owner the same day. On the public site, `/books` is still a page of links, and the app offers eight classics.
 
-**Built:** step 1, the rights records and the importer, in [`packages/catalog`](../packages/catalog). **Waiting:** 25 books have passed the rules and wait for the owner's yes. **Not built:** the pages, search, downloads and narration.
+**Built:** step 1, the rights records and the importer, in [`packages/catalog`](../packages/catalog). So is step 2: the owner approved the first 25 books on 2026-12-30, and the search, book pages, chapters and downloads are in `apps/marketing`. **Switched off** on the public site until the owner says so: build it with `AUDRE_LIBRARY=1`. **Not built:** adding a book with one click, narration, and the OPDS catalog.
+
+Two of the 25, by H. G. Wells, appear by themselves in the first build after January 1, 2027. See rule 2.
 
 ```sh
 node packages/catalog/src/main.ts add mary-shelley_frankenstein   # look it up, write its record
 node packages/catalog/src/main.ts approve mary-shelley-frankenstein --by "Name"
 node packages/catalog/src/main.ts remove mary-shelley-frankenstein --why "Reason"
+node packages/catalog/src/main.ts covers   # make small covers for new books
 node packages/catalog/src/main.ts list
+AUDRE_LIBRARY=1 pnpm build:site           # the site with the library
 ```
 
 `add` asks GitHub for the book, and Wikipedia and Wikidata for the year each contributor died. It never approves anything. A book that changed at its source has to be approved again, and a removed book cannot come back by itself.
@@ -38,7 +42,7 @@ We name the source on every page as a courtesy, and never suggest that they appr
 The rules in [CATALOG.md](CATALOG.md) stay, because a public website reaches every country. The first is relaxed by one year, to match United States law:
 
 1. The 95th year after first publication has ended. On January 1, 2027, that takes in everything up to 1931.
-2. The author, translator, illustrator and everyone else who added to it died at least 80 years ago.
+2. The author, translator, illustrator and everyone else who added to it died long enough ago that the 80th year after has ended. H. G. Wells died in 1946, so he passes on January 1, 2027.
 3. No modern introduction, notes or translation.
 
 Rule 2 will leave out books that are free in the United States but not in Europe. *The Waves* (1931) passes, because Virginia Woolf died in 1941. *Sanctuary*, from the same year, does not: William Faulkner died in 1962. Those could be offered in the United States only, later.
@@ -68,7 +72,8 @@ Before making many, a person must listen to a whole book. Nobody has yet, and a 
 - **Search.** For the first thousand or so, a small list searched in the browser: instant, and we learn nothing about what people look for. Searching inside every book comes later, with PostgreSQL.
 - **An OPDS catalog.** Audre already follows these, and so do other reading apps.
 - **Adding a book to a hosted library** copies it from our own store. That also solves today's gap: the hosted service cannot offer the eight classics, because one server fetching from Project Gutenberg for many people looks like a robot.
-- **Search engines.** A book's page may be found only when it holds the full text or narration and a description of our own. No thousands of near-empty pages.
+- **Fetched when the site is built,** from the exact version that was approved. A book that differs by one byte stops the build. Chapters keep a short list of tags and nothing that can run.
+- **Search engines.** Chapters are never listed, because the same words are elsewhere. A book's page may be found only when it holds the full text or narration and a description of our own. No thousands of near-empty pages.
 
 ## Steps
 
@@ -99,4 +104,4 @@ The years of death come from Wikidata alone. The Library of Congress refuses aut
 3. The narrations are given away under CC0.
 4. A public bucket on Cloudflare R2 for the audio, when narration begins.
 
-Still open: **a lawyer** checks the rules above together with the other pages, before step 2 is public. Registering an agent for copyright complaints [costs $6](https://www.copyright.gov/dmca-directory/faq.html) and lasts three years.
+Still open: **a lawyer** should check the rules above together with the other pages before step 2 is public. Registering an agent for copyright complaints [costs $6](https://www.copyright.gov/dmca-directory/faq.html) and lasts three years.

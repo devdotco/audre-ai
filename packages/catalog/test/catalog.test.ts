@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { unzipSync, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { parseEpub } from '../../ingest/src/epub.ts'
+import { chaptersOf } from '../src/chapters.ts'
+import type { Edition } from '../src/standard-ebooks.ts'
 import { coverAllowed, importBook, latestDeath, offered, readEdition, records, refusals, repository, save, toEpub, yearsIn, type BookRecord } from '../src/index.ts'
 
 const bytes = (s: string) => new TextEncoder().encode(s), text = (b?: Uint8Array) => new TextDecoder().decode(b)
@@ -40,7 +42,7 @@ describe('what keeps a book out', () => {
   ])('%s', async (_, made, died, reason) => { const { record, problems } = await bring(made, died); expect(problems.join('\n')).toMatch(reason); expect(offered({ ...record, approved: { by: 'Pat', on: '2026-12-30' } }, 2026)).toBe(false) })
   it('counts whole calendar years', () => {
     const r = (first: number, died: number) => ({ published: { first, years: [] }, people: [{ name: 'Ann', roles: ['author'], died, source: null }] })
-    expect(refusals(r(1931, 1941), 2026)).toHaveLength(1); expect(refusals(r(1931, 1941), 2027)).toEqual([]); expect(refusals(r(1900, 1947), 2026)).toHaveLength(1); expect(refusals(r(1900, 1946), 2026)).toEqual([])
+    expect(refusals(r(1931, 1941), 2026)).toHaveLength(1); expect(refusals(r(1931, 1941), 2027)).toEqual([]); expect(refusals(r(1900, 1947), 2026)).toHaveLength(1); expect(refusals(r(1900, 1946), 2026)).toHaveLength(1); expect(refusals(r(1900, 1946), 2027)).toEqual([])
   })
   it('stops at a license it does not know', () => expect(() => readEdition(book({ license: 'All rights reserved' }))).toThrow(/license/))
   it('asks only for a repository, never another address', async () => { for (const bad of ['../other', 'a/b', 'https://x.test', '']) await expect(repository(bad)).rejects.toThrow(/name of a repository/) })
@@ -66,9 +68,30 @@ describe('the finished file', () => {
     expect(parseEpub(one).sections.map(s => s.title)).toEqual(['One']); expect(text(unzipSync(one)['epub/text/colophon.xhtml'])).toContain('Lamp')
   })
 })
+describe('chapters for the website', () => {
+  const made = (files: Record<string, string>, toc: string) => {
+    const names = Object.keys(files).filter(f => f.endsWith('.xhtml')).map(f => f.slice(0, -6))
+    return { title: 'Lamp', files: new Map(Object.entries({
+      'src/epub/content.opf': `<package><manifest>${names.map(n => `<item id="${n}" href="text/${n}.xhtml"/>`).join('')}</manifest><spine>${names.map(n => `<itemref idref="${n}"/>`).join('')}</spine></package>`, 'src/epub/toc.xhtml': page(toc),
+      ...Object.fromEntries(Object.entries(files).map(([f, s]) => [f.endsWith('.xhtml') ? `src/epub/text/${f}` : `src/epub/images/${f}`, s])),
+    }).map(([k, v]) => [k, bytes(v)])) } as Edition
+  }
+  const toc = (...links: [string, string][]) => links.map(([f, t]) => `<a href="text/${f}.xhtml">${t}</a>`).join('')
+  it('names them, drops pages about the edition, and joins a part to its first chapter', () => {
+    const e = made({ 'titlepage.xhtml': page('<h1>Lamp</h1>'), 'dedication.xhtml': page('<p>To Bo</p>').replace('<body>', '<body xmlns:epub="x" epub:type="frontmatter">'), 'part-1.xhtml': page('<h2>Part I</h2>'), 'chapter-1.xhtml': page('<h3>I</h3><p>Lit.</p><h5>Later</h5><p>Out.</p>'), 'colophon.xhtml': page('<p>Made</p>') }, toc(['dedication', 'Dedication'], ['part-1', 'Part I'], ['chapter-1', 'I']))
+    expect(chaptersOf(e, 'lamp').chapters).toEqual([{ slug: 'dedication', title: 'Dedication', front: true, html: '<p>To Bo</p>' }, { slug: 'chapter-1', title: 'Chapter I', part: 'Part I', html: '<p>Lit.</p><h2>Later</h2><p>Out.</p>' }])
+  })
+  it('lets nothing through that could run or lead astray', () => {
+    const bad = '<p onclick="x()" style="color:red">Hi <a href="javascript:x()">one</a> <a href="../../../etc">two</a> <a href="chapter-1.xhtml#n1">three</a> <a href="https://a.test/?q=&quot;&gt;">four</a> &lt;script&gt;</p><script>x()</script><iframe src="https://a.test"/><img src="https://a.test/i.png" onerror="x()"/><img src="../images/ok.png" alt="A &quot;lamp&quot;"/>'
+    const { chapters, pictures } = chaptersOf(made({ 'chapter-1.xhtml': page(bad), 'ok.png': 'png' }, toc(['chapter-1', 'I'])), 'lamp')
+    expect(chapters[0]!.html).toBe('<p>Hi <span>one</span> <span>two</span> <a href="/books/lamp/chapter-1#n1">three</a> <a href="https://a.test/?q=&quot;&gt;">four</a> &lt;script&gt;</p><img src="/library/lamp/ok.png" alt="A &quot;lamp&quot;" loading="lazy">'); expect([...pictures.keys()]).toEqual(['ok.png'])
+  })
+  it('refuses a drawing with a program in it', () => { for (const svg of ['<svg><script>x()</script></svg>', '<svg onload="x()"/>']) expect(() => chaptersOf(made({ 'chapter-1.xhtml': page('<p>Hi</p><img src="../images/a.svg"/>'), 'a.svg': svg }, toc(['chapter-1', 'I'])), 'lamp')).toThrow(/plain drawing/) })
+})
 describe('the records in this repository', () => {
-  const all = records(), year = new Date().getFullYear()
-  it('all pass the rules today, name their sources and their exact version', () => {
+  // H. G. Wells died in 1946, so his two were approved a few days before they could be shown.
+  const all = records(), year = Math.max(2027, new Date().getFullYear())
+  it('all pass the rules, name their sources and their exact version', () => {
     expect(all.length).toBeGreaterThan(0)
     for (const r of all) { expect(refusals(r, year), r.title).toEqual([]); expect(r.source.commit).toMatch(/^[0-9a-f]{40}$/); expect(r.source.contents).toMatch(/^[0-9a-f]{64}$/); expect(r.summary && r.words && r.hours && r.chapters, r.title).toBeTruthy(); for (const p of r.people) expect(p.source, p.name).toMatch(/^https:\/\/www\.wikidata\.org\/wiki\/Q\d+$/); if (r.approved) expect(r.approved.by.trim()).not.toBe('') }
   })

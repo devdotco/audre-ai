@@ -47,6 +47,9 @@
     "Without its cover: Paul Bransom died in 1979."
   ],
   "imported": "2026-12-30",
-  "approved": null,
+  "approved": {
+    "by": "the owner",
+    "on": "2026-12-30"
+  },
   "removed": null
 }

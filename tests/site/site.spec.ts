@@ -7,6 +7,10 @@ import { SITE } from '../../apps/marketing/src/site.ts'
 
 const site = join(import.meta.dirname, '../../apps/marketing'), out = join(site, '.next/server/app')
 const paths = readdirSync(out, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.html') && !/^_/.test(f)).map(f => f === 'index.html' ? '/' : `/${f.slice(0, -5).replaceAll('\\', '/')}`).sort()
+/** Chapters of the free library, which are many and alike. The library is there when the site was built with AUDRE_LIBRARY=1. */
+const chapter = (p: string) => /^\/books\/[^/]+\/./.test(p), books = paths.filter(p => /^\/books\/[^/]+$/.test(p))
+/** Every page but the chapters, and the first chapters of five books. */
+const looked = paths.filter(p => !chapter(p) || /^\/books\/(lewis-carroll|henry-david|marcus|robert-louis-stevenson-treasure|frederick)[^/]*\/(chapter-(1|2|1-1)|economy|book-1)$/.test(p))
 const html = (path: string) => readFileSync(join(out, path === '/' ? 'index.html' : `${path}.html`), 'utf8')
 
 test('every page has its own title, description, address and one main heading', () => {
@@ -36,7 +40,7 @@ test('every link to GitHub opens a new tab, and says so', () => {
 })
 test('the unfinished site stays out of search, and links to the source only when people can open it', () => {
   const live = process.env.AUDRE_SITE_LIVE === '1'
-  for (const p of paths) { expect(html(p).includes('content="noindex'), p).toBe(!live); const linked = (html(p).match(/href="https:\/\/github\.com\/devdotco\/audre-ai"/g) ?? []).length; if (live && !SITE.sourcePublic) expect(linked, p).toBe(0); else expect(linked, p).toBeGreaterThan(0) }
+  for (const p of paths) { expect(html(p).includes('content="noindex'), p).toBe(!live || chapter(p)); const linked = (html(p).match(/href="https:\/\/github\.com\/devdotco\/audre-ai"/g) ?? []).length; if (live && !SITE.sourcePublic) expect(linked, p).toBe(0); else expect(linked, p).toBeGreaterThan(0) }
   expect(readFileSync(join(out, 'robots.txt.body'), 'utf8')).toContain(live ? 'Allow: /' : 'Disallow: /')
 })
 test('the sample plays, follows the text, and changes voice in place', async ({ page }) => {
@@ -58,15 +62,38 @@ test('menus work from the keyboard and on a phone', async ({ page }) => {
   await page.keyboard.press('Escape'); await expect(menu.getByRole('link', { name: /Voices/ })).toBeHidden()
   await page.setViewportSize({ width: 360, height: 740 }); await page.getByText('Menu', { exact: true }).click(); await page.locator('.small').getByRole('link', { name: /Self-host/ }).click(); await expect(page).toHaveURL('/self-hosted')
 })
+test('the free library is all there or not at all', () => {
+  const on = process.env.AUDRE_LIBRARY === '1'; expect(books.length > 20).toBe(on); expect(paths.some(chapter)).toBe(on); expect(existsSync(join(site, 'public/library'))).toBe(on)
+  expect(readFileSync(join(out, 'sitemap.xml.body'), 'utf8').includes('/books/')).toBe(on); expect(html('/books').includes('type="search"')).toBe(on)
+})
+test.describe('the free library', () => {
+  test.skip(!books.length, 'Built without it')
+  test('finds a book by name, subject and length, and the address keeps the search', async ({ page }) => {
+    await page.goto('/books'); const box = page.getByRole('searchbox'), shown = page.locator('.shelf li:visible'), all = books.length; await expect(shown).toHaveCount(all)
+    await box.fill('bronte'); await expect(shown).toHaveText([/Wuthering Heights/]); await box.fill('ALICES  carroll'); await expect(shown).toHaveText([/Wonderland/]); await expect(page.getByRole('status')).toHaveText(`1 of ${all} books`)
+    await box.fill('zzz'); await expect(page.getByText('No book here matches that.')).toBeVisible(); await page.getByRole('button', { name: 'Show all books' }).click(); await expect(shown).toHaveCount(all); await expect(page).toHaveURL('/books')
+    await page.getByLabel('Subject').selectOption('Philosophy'); await expect(shown.filter({ hasText: 'Meditations' })).toHaveCount(1); await page.getByLabel('Length').selectOption('long'); await expect(shown.filter({ hasText: 'Meditations' })).toHaveCount(0)
+    await page.goto('/books#q=dracula'); await page.reload(); await expect(box).toHaveValue('dracula'); await expect(shown).toHaveCount(1); await shown.getByRole('link').click(); await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dracula')
+  })
+  test('reads from the first chapter to the next, downloads the file and copies its address', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']); await page.goto('/books/lewis-carroll-alices-adventures-in-wonderland')
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: /Download EPUB/ }).click()]), data = readFileSync(await file.path()); expect(data.subarray(30, 58).toString()).toBe('mimetypeapplication/epub+zip')
+    await page.getByRole('button', { name: /Copy the book/ }).click(); await expect(page.getByText('Copied.')).toBeVisible(); expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://audre.ai/library/lewis-carroll-alices-adventures-in-wonderland.epub')
+    await page.getByRole('link', { name: 'Start reading' }).click(); await expect(page.locator('.page')).toContainText('Alice was beginning to get very tired'); await page.locator('.turn [rel=next]').click(); await expect(page.locator('h1')).toContainText('The Pool of Tears')
+  })
+  test('every cover, drawing and file it names is there, and nothing in a chapter can run', () => {
+    for (const p of paths.filter(chapter)) { const inside = html(p).split('<div class="page">')[1]!.split('<nav class="turn"')[0]!; expect(inside.length, p).toBeGreaterThan(20); expect(inside, p).not.toMatch(/<script|<iframe|\son\w+=|javascript:/i) }
+  })
+})
 // Four groups, so the pages are checked side by side.
 for (let group = 0; group < 4; group++) test(`accessible, no sideways scrolling and nothing from elsewhere, group ${group + 1}`, async ({ browser }) => {
   // Over 30 page checks each. A small CI machine needs more time.
-  test.setTimeout(150_000)
+  test.setTimeout(240_000)
   const problems: string[] = []
   for (const [colorScheme, width] of [['light', 1280], ['dark', 1280], ['light', 360]] as const) {
     const page = await (await browser.newContext({ colorScheme, viewport: { width, height: 800 }, reducedMotion: 'reduce', baseURL: 'http://localhost:4796' })).newPage()
     page.on('request', r => { if (!/^(http:\/\/localhost:4796|data:)/.test(r.url())) problems.push(`asks for ${r.url()}`) }); page.on('pageerror', e => problems.push(e.message)); page.on('console', m => { if (m.type() === 'error') problems.push(m.text()) })
-    for (const p of paths.filter((_, i) => i % 4 === group)) {
+    for (const p of looked.filter((_, i) => i % 4 === group)) {
       await page.goto(p)
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push(`${p} scrolls sideways at ${width}`)
       const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze()

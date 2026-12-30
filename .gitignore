@@ -13,3 +13,5 @@ playwright-report/
 apps/marketing/.next/
 apps/marketing/next-env.d.ts
 apps/marketing/public/demo/
+apps/marketing/public/library/
+apps/marketing/.library/

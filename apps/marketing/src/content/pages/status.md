@@ -50,7 +50,7 @@ group: resources
 - Phone apps for the App Store and Google Play
 - A cloud service anyone can join. It is running, by invitation only
 - Other languages in Audre’s own voices. Your device’s voices may speak them
-- A large catalog of books. The app offers eight classics
+- A large library of free books, and recordings of them. [What there is now](/books)
 
 ## Service status
 

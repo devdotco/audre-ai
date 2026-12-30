@@ -26,5 +26,5 @@ export const NAV: { label: string; href?: string; links: [string, string, string
   { label: 'Cloud', links: [['/cloud', 'Cloud', 'Not open yet'], ['/compare', 'Compare', 'Audre and others'], ['/security', 'Security', 'How files are handled']] },
   { label: 'Developers', links: [['/developers', 'Overview', 'Build on Audre'], ['/api', 'Local API', 'HTTP on your computer'], ['/cli', 'Command line', 'Scripts and batches'], ['/mcp', 'MCP', 'For AI assistants']] },
   { label: 'Pricing', href: '/pricing', links: [] },
-  { label: 'Resources', links: [['/guides', 'Guides', 'One for each kind of file'], ['/books', 'Free books', 'Where to find them'], ['/blog', 'Blog', 'How it is built'], ['/faq', 'Questions', 'Short answers'], ['/status', 'What works today', 'Tested, and not']] },
+  { label: 'Resources', links: [['/guides', 'Guides', 'One for each kind of file'], ['/books', 'Free books', 'Classics, and where to find more'], ['/blog', 'Blog', 'How it is built'], ['/faq', 'Questions', 'Short answers'], ['/status', 'What works today', 'Tested, and not']] },
 ]
