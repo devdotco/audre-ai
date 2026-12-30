@@ -39,7 +39,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | No tracking | Tests fail if a page asks for anything from another site |
 | Sample player | Plays, follows sentences, changes voice in place |
 | Working reader | The app's own interface with recorded audio. Plays, moves on, changes voice, keeps notes, searches. Leaves nothing in the browser |
-| Live server | Password, blocked indexing and HTTPS redirect checked on the preview server. Speed **not measured** |
+| Live server | Password, blocked indexing and HTTPS redirect checked on the preview server. Speed was measured on 2026-12-30 with `node tests/speed.mjs`, a simulated mid-range phone on slow 4G, three loads each: the main content of the home, pricing, library and book pages came after 1.2 s, and nothing jumped. An article took 3.9 s because of its picture, and 2.2 s with smaller copies, measured on this Mac. **No real phone, and no figures from real visitors** |
 
 ## Billing: plans created in live Stripe, no payment ever made
 
