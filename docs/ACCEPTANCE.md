@@ -61,6 +61,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Client library | Tested against the real server |
 | Speech for any text | Six formats in tests, on both servers. Hosted: sent as it is made, counted, given back after a fault, stopped when the listener leaves, and nothing kept. On 2026-12-29 OpenAI's own Node.js library got an MP3 from app.audre.ai: the first sound after 1.8 s, and 15 s of speech in 12 s |
 | Messages to a person's own server | Signature checked, repeated after a refusal with the same number, closed to other accounts and to private addresses. From app.audre.ai, a message reached a public address and a private one was refused |
+| Settings | Until 2026-12-30, changing one setting put every other one back: the voice, pronunciations, followed feeds and Up next. Found by a browser test that changed two. Fixed on both servers, with tests that change several, one after another and at once |
 | Search in every book | Both servers and a browser. Hosted stops after 8 seconds and says there may be more |
 | MCP server | Unit tests, a test as a separate program, and one session with Claude Code in read-only mode |
 | Keys in the system keychain | Passed in the packaged Mac app: encrypted on disk, and still working after a restart. The desktop test now checks this on every system, and says when one has no key store |

@@ -112,6 +112,11 @@ test('bad input gets clear errors', async () => {
   const { call } = start()
   expect((await call('POST', '/documents/url', { url: 'http://169.254.169.254/latest' })).json.error.message).toContain('private network')
   expect((await call('POST', '/documents?name=x.epub', new Uint8Array([80, 75, 3, 4]))).status).toBe(422)
+  // One change leaves every other setting as it was.
+  const before = (await call('GET', '/settings')).json, words = [{ from: 'Audre', to: 'Aw dree' }]
+  await call('PATCH', '/settings', { pronunciations: words, generationRate: 1.2, readTables: true }); await call('PATCH', '/settings', { skipUrls: false })
+  expect((await call('GET', '/settings')).json).toEqual({ ...before, pronunciations: words, generationRate: 1.2, readTables: true, skipUrls: false })
+  await call('PATCH', '/settings', { pronunciations: [], generationRate: 1, readTables: false, skipUrls: true }); expect((await call('GET', '/settings')).json).toEqual(before)
   expect((await call('GET', '/documents/nope')).status).toBe(404); expect((await call('PATCH', '/settings', { audioCacheMegabytes: -1 })).status).toBe(422); expect((await call('GET', '/nope')).status).toBe(404)
 })
 test('files outside the web folder are never served', async () => {

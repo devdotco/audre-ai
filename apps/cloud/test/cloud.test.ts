@@ -107,6 +107,9 @@ describe.skipIf(!havePostgres)('hosted Audre, on a real PostgreSQL', () => {
     const { person, app } = await setup() as any, a = await person('ann@example.com')
     for (const url of ['http://127.0.0.1:1/opds', 'http://192.168.1.1/', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/']) { const r = await a.call('POST', '/feeds/read', { url }); expect(r.status).toBe(422); expect(r.json.error.message).toContain('private network') }
     expect((await a.call('PATCH', '/settings', { feeds: [{ url: 'https://a.test/feed', title: 'A' }] })).status).toBe(200); expect((await a.call('GET', '/settings')).json.feeds).toHaveLength(1)
+    // Many changes at the same moment, and none is lost.
+    await Promise.all([{ skipCitations: false }, { readTables: true }, { generationRate: 1.1 }, { readCode: true }].map(change => a.call('PATCH', '/settings', change)))
+    expect((await a.call('GET', '/settings')).json).toMatchObject({ skipCitations: false, readTables: true, generationRate: 1.1, readCode: true, feeds: [{ title: 'A' }] }); await a.call('PATCH', '/settings', { skipCitations: true, readTables: false, generationRate: 1, readCode: false })
     if (app) expect((await app.request('/api/v1/feeds/read', { method: 'POST', body: '{}' })).status).toBeGreaterThanOrEqual(400)
   })
 

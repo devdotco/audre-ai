@@ -79,12 +79,12 @@ test('a footnote is passed over while listening, and can be turned on', async ({
     await page.goto(`/#/book/${document.id}`); await page.getByText('Lamps are warm.').click(); await expect.poll(() => asked.includes(note), { timeout: 30_000 }).toBe(true); await expect(page.getByText('Footnote, not read aloud')).toHaveCount(0)
   } finally { await request.patch('/api/v1/settings', { data: { skipNotes: true } }); await request.delete(`/api/v1/documents/${document.id}`) }
 })
-test('search, contents, voice change and seeking', async ({ page }) => {
+test('search, contents, voice change and seeking', async ({ page, request }) => {
   await page.goto('/'); await page.getByRole('link', { name: /Down|alice/i }).first().click(); await page.getByRole('button', { name: 'Contents' }).click(); await page.locator('.contents button').first().click()
   await expect.poll(() => at(page)).toBe(0); await page.keyboard.press('ArrowRight'); await expect.poll(() => at(page)).toBe(1); await page.keyboard.press('l'); await expect.poll(() => at(page)).toBeGreaterThan(3)
   await page.keyboard.press('/'); await page.getByLabel('Search words').fill('curiouser'); await page.getByRole('button', { name: /curiouser/i }).click(); await expect(page.locator('.current')).toContainText('Curiouser')
   await page.locator('.left .text-button').click(); await page.getByRole('button', { name: /George/ }).first().click(); await page.keyboard.press('Escape'); await expect(page.locator('.left')).toContainText('George')
-  const wait = page.waitForResponse(r => r.url().includes('voice=bm_george')); await page.getByRole('button', { name: 'Play', exact: true }).click(); expect((await wait).status()).toBe(200)
+  const wait = page.waitForResponse(r => r.url().includes('voice=bm_george')); await page.getByRole('button', { name: 'Play', exact: true }).click(); expect((await wait).status()).toBe(200); await request.patch('/api/v1/settings', { data: { voice: 'af_heart' } })
 })
 test('export a chapter as WAV', async ({ page }) => {
   await page.goto('/'); await page.getByRole('link', { name: /Down|alice/i }).first().click(); await page.getByRole('button', { name: 'Export audio' }).click(); await page.getByLabel('Read').selectOption('chapter'); await page.getByLabel('Format').selectOption('wav')

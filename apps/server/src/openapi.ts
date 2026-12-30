@@ -8,7 +8,9 @@ export const Session = z.object({ password: z.string().max(1000) })
 export const ModelChoice = z.object({ variant: z.enum(['standard', 'high']) })
 export const VoiceQuery = z.object({ provider: z.string().max(60), voice: z.string().max(100), rate: z.coerce.number().min(0.5).max(2).default(1) })
 // Remote providers change only through /providers, which requires consent.
-export const SettingsChange = Settings.omit({ remoteProviders: true, assistant: true, modelVariant: true, sync: true }).partial().strict()
+const { remoteProviders: _remote, assistant: _assistant, modelVariant: _variant, sync: _sync, ...changeable } = Settings.shape
+/** The defaults are taken off. Zod fills them in even when a field may be missing, so changing one setting would put all the others back. */
+export const SettingsChange = z.object(Object.fromEntries(Object.entries(changeable).map(([name, field]) => [name, (field instanceof z.ZodDefault ? field.unwrap() as z.ZodType : field as z.ZodType).optional()]))).strict() as unknown as z.ZodType<Partial<Pick<Settings, keyof typeof changeable>>>
 export const NewProvider = RemoteProvider.omit({ consentedAt: true }).extend({ apiKey: z.string().max(500).optional(), consent: z.literal(true, 'You must agree that text will be sent to this service.') })
 export const NewAssistant = Assistant.omit({ consentedAt: true }).extend({ apiKey: z.string().max(500).optional(), consent: z.literal(true, 'You must agree that parts of your books will be sent to this service.') })
 export const NewQuestion = z.object({
