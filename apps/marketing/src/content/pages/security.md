@@ -11,8 +11,8 @@ Your books, notes, places and audio are kept in one folder on your computer. The
 Three things use the internet, and you start each one:
 
 1. **Getting the voice.** Audre downloads it from Hugging Face, and checks each file's size and SHA-256 fingerprint before using it.
-2. **Fetching a web page.** Audre contacts the address you entered.
-3. **Using an online voice.** Only after you connect a service and agree. The sentences you listen to are sent to that service.
+2. **Fetching something you ask for.** Audre contacts the address of the web page, feed or free book.
+3. **Using a service you connect.** An online voice gets the sentences you listen to. An AI service gets your question and passages from the book. A server you sync with gets the books you choose to share, with your places and notes.
 
 ## How a book is opened
 
