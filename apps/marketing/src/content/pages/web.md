@@ -37,6 +37,6 @@ The unit tests pass on Mac, Windows and Linux. The browser tests, which use the 
 
 ## A hosted version
 
-A version that runs on our servers is being tested by invitation. It is not open yet. It will be a separate choice with its own terms, described on [the Cloud page](/cloud).
+[Audre Cloud](/cloud) is a version that runs on our servers. It is a paid, separate choice with its own terms.
 
 [[get]]

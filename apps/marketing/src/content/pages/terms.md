@@ -75,8 +75,6 @@ We may remove or block the material and tell the person who added it. They may s
 
 ## Plans and payment
 
-This section applies when paid plans are open.
-
 - **Price and allowance.** Each plan's price, monthly hours of new speech and storage are shown before you buy. Taxes may be added, and are shown at checkout.
 - **Automatic renewal.** **A plan renews every month, and your payment method is charged each time, until you cancel.**
 - **Canceling.** You can cancel at any time under Settings, Account. Your plan continues until the end of the month you paid for, and is not charged again.

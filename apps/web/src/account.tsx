@@ -122,7 +122,7 @@ function PlanPart({ onChange, free }: { onChange: () => Promise<unknown>; /** Ho
   const { plans, current } = info, onStripe = `on Stripe’s page${current.seller ? `. It may show the name ${current.seller}, which belongs to the same company` : ''}.`, price = (p: { cents: number }) => `$${(p.cents / 100).toFixed(2)} a month`
   // The plan is off, but Stripe still tries the card. They must be able to pay or cancel.
   const owing = !current.plan && ['past_due', 'unpaid', 'paused'].includes(current.status)
-  if (!plans.length && !current.plan && !owing) return null
+  if (!plans.length && !current.plan && !owing) return free > 0 ? null : <div className="plan"><h3>Plan</h3><p role="status">Plans cannot be bought right now. All places may be taken, so please look again later. You need one to add books here. The Audre app on your own computer stays free.</p></div>
   return <div className="plan"><h3>Plan</h3>{problem}
     {current.plan ? <><p role="status"><strong>{current.name ?? 'Your plan'}</strong>{current.cents != null && `, ${price({ cents: current.cents })}`}. {current.status === 'past_due' ? 'Your last payment did not go through. Update your card to keep the plan.' : current.endsAt && `${current.renews ? 'Renews' : 'Canceled. Ends'} on ${day(current.endsAt)}.`}</p><p><button disabled={busy} onClick={() => go('/account/plan/portal')}>Manage plan</button></p><small className="muted">Change, cancel, update your card or see invoices, {onStripe}</small></>
       : owing ? <><p role="status">Your plan is on hold because a payment did not go through. Update your card to go on, or cancel.</p><p><button disabled={busy} onClick={() => go('/account/plan/portal')}>Manage plan</button></p></>

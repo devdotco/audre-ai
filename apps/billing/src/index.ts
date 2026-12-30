@@ -65,8 +65,10 @@ export class Billing {
     this.matching = new Set(same.map(p => p.id)); this.checked = true
   }
   private checked = false
-  /** What can be bought today. Empty while checkout is closed. */
-  plans() { return this.config.open ? PLANS.filter(p => this.matching.has(p.id) && (p.approved || !this.config.live)).map(({ id, name, cents, hours, storageGigabytes }) => ({ id, name, cents, hours, storageGigabytes })) : [] }
+  /** A small server can carry only so many people. Those who have a plan keep it. */
+  full(): boolean { return this.config.places !== undefined && this.summary().plans.reduce((n, p) => n + p.people, 0) >= this.config.places }
+  /** What can be bought today. Empty while checkout is closed, or all places are taken. */
+  plans() { return this.config.open && !this.full() ? PLANS.filter(p => this.matching.has(p.id) && (p.approved || !this.config.live)).map(({ id, name, cents, hours, storageGigabytes }) => ({ id, name, cents, hours, storageGigabytes })) : [] }
   /** Reads one account from Stripe now. For someone who just paid and is looking at the page. */
   async refresh(account: string): Promise<Entitlement> {
     const row = this.db.prepare('SELECT customer FROM customers WHERE account = ?').get(account) as { customer: string } | undefined
@@ -106,6 +108,7 @@ export class Billing {
   checkout(account: string, email: string, planId: string): Promise<string> { return this.inTurn(account, () => this.openCheckout(account, email, planId)) }
   private async openCheckout(account: string, email: string, planId: string): Promise<string> {
     if (!this.config.open) throw new BillingError(503, 'Audre Cloud is not on sale yet.')
+    if (this.full()) throw new BillingError(503, 'All places are taken for now. We sell only as many plans as our servers can carry. Please try again later.')
     const plan = PLANS.find(p => p.id === planId)
     if (!plan) throw new BillingError(404, 'There is no such plan.')
     if (this.config.live && !plan.approved) throw new BillingError(503, 'This plan is not on sale yet.')

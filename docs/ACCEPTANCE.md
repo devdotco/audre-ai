@@ -62,7 +62,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | MCP server | Unit tests, a test as a separate program, and one session with Claude Code in read-only mode |
 | Keys in the system keychain | Passed in the packaged Mac app: encrypted on disk, and still working after a restart. The desktop test now checks this on every system, and says when one has no key store |
 
-## Phase 2, hosted reader: running by invitation at app.audre.ai
+## Phase 2, hosted reader: open at app.audre.ai since 2026-12-30
 
 | Gate | State |
 |---|---|
@@ -106,7 +106,7 @@ Eight entries. Each was fetched from Project Gutenberg through the app on 2026-1
 
 ## The free library on the website
 
-Built with `AUDRE_LIBRARY=1`. **Not public yet, and no lawyer has reviewed it.**
+Built with `AUDRE_LIBRARY=1`, and public since 2026-12-30. **No lawyer has reviewed it.**
 
 | What | Result |
 |---|---|

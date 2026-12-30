@@ -2,7 +2,7 @@
 
 Audre reads your books, papers and articles aloud in a natural voice, on your own computer. There is no account, no subscription and no tracking. Your files stay with you.
 
-**Status: early development (0.1.0).** The reader, command line and an unsigned Mac build work. There are no published downloads or phone store apps yet, and the cloud service is by invitation only.
+**Status: early development (0.1.0).** The reader, command line and an unsigned Mac build work. There are no published downloads or phone store apps yet, and the [paid cloud service](https://audre.ai/cloud) is new.
 
 ## What it does
 
