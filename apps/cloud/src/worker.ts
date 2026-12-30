@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname, join } from 'node:path'
-import { canReread, listSentences, NORMALIZER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
+import { canReread, listSentences, NORMALIZER_VERSION, READER_VERSION, sha256, splitLong, type AudreDocument, type SentenceRef } from '@audre/document-format'
 import { ImportError, importFile, importUrl, openBackup } from '@audre/ingest'
 import { sweepConnections } from './connections.ts'
 import { sweepSafety } from './safety.ts'
@@ -161,7 +161,7 @@ export class Worker {
             const text = await get('text'), file = await get('original'), assets = await store.db.as(account, async q => (await q.query('SELECT name, mime FROM assets WHERE document_id = $1', [d.id])).rows as { name: string; mime: string }[]), cover = await store.db.as(account, async q => (await q.query('SELECT cover FROM documents WHERE id = $1', [d.id])).rows[0]?.cover as string | null)
             const blobs: { name: string; mime: string; hash: string }[] = []; for (const a of assets) blobs.push({ ...a, hash: library.putBlob(await store.objects.get((await store.asset(account, d.id, a.name)).object) ?? new Uint8Array()) })
             library.transaction(() => {
-              library.insertDocument({ id: d.id, revision: d.revision, title: d.title, author: d.author, language: d.language, source_name: d.sourceName, source_url: d.sourceUrl, content_hash: library.putBlob(text), file_hash: library.putBlob(file), cover, sentence_count: d.sentenceCount, character_count: d.characterCount, created_at: d.createdAt, opened_at: d.openedAt, folder: d.folder })
+              library.insertDocument({ id: d.id, revision: d.revision, title: d.title, author: d.author, language: d.language, source_name: d.sourceName, source_url: d.sourceUrl, content_hash: library.putBlob(text), file_hash: library.putBlob(file), cover, sentence_count: d.sentenceCount, character_count: d.characterCount, created_at: d.createdAt, opened_at: d.openedAt, folder: d.folder, reading: d.older ? 1 : READER_VERSION })
               for (const a of blobs) library.addAsset({ document_id: d.id, name: a.name, mime: a.mime, hash: a.hash })
             })
             library.update(d.id, { tags: d.tags }, ''); library.setPosition(d.id, d.position); for (const a of await store.annotations(account, d.id)) library.annotate(a)
@@ -178,7 +178,7 @@ export class Worker {
           if (part.next !== null && part.next <= from) throw new CloudError(422, 'bad_backup', 'This backup could not be read.')
           for (const d of part.books) {
             signal.throwIfAborted(); const sync = SyncBook.safeParse(d.sync), cover = d.assets.find(a => a.name === d.cover)
-            const r = await store.add(account, { title: d.title, author: d.author, language: d.language, sections: d.sections, warnings: d.warnings, assets: d.assets, ...(cover ? { cover } : {}) }, { name: d.name, file: d.file, url: d.url && /^https?:/i.test(d.url) ? d.url : undefined }, await most(), undefined, signal).catch((e: unknown) => { if (e instanceof CloudError && e.code === 'blocked') return undefined; throw e })
+            const r = await store.add(account, { title: d.title, author: d.author, language: d.language, sections: d.sections, warnings: d.warnings, assets: d.assets, reading: d.reading, ...(cover ? { cover } : {}) }, { name: d.name, file: d.file, url: d.url && /^https?:/i.test(d.url) ? d.url : undefined }, await most(), undefined, signal).catch((e: unknown) => { if (e instanceof CloudError && e.code === 'blocked') return undefined; throw e })
             // One blocked book must not keep the others out.
             if (!r || r.existing) { skipped++; continue }
             added++; await store.update(account, r.summary.id, { tags: d.tags, folder: d.folder }, null)

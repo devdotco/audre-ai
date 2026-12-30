@@ -12,7 +12,7 @@ import { time, type SyncBook } from './sync.ts'
 const hash = z.string().regex(/^[0-9a-f]{64}$/), id = z.uuid(), index = z.number().int().min(0)
 const Manifest = z.object({
   format: z.literal('audre-backup'), version: z.literal(1), createdAt: z.string(), settings: z.record(z.string(), z.unknown()),
-  documents: z.array(z.object({ id, revision: hash, title: z.string(), author: z.string(), language: z.string(), source_name: z.string(), source_url: z.string().nullable(), content_hash: hash, file_hash: hash, cover: z.string().nullable(), sentence_count: index, character_count: index, created_at: z.string(), opened_at: z.string().nullable(), folder: z.string().max(100).default('') })),
+  documents: z.array(z.object({ id, revision: hash, title: z.string(), author: z.string(), language: z.string(), source_name: z.string(), source_url: z.string().nullable(), content_hash: hash, file_hash: hash, cover: z.string().nullable(), sentence_count: index, character_count: index, created_at: z.string(), opened_at: z.string().nullable(), folder: z.string().max(100).default(''), reading: index.default(1) })),
   assets: z.array(z.object({ document_id: id, name: z.string().regex(/^[\w.-]+$/), mime: z.enum(['image/jpeg', 'image/png', 'image/gif', 'image/webp']), hash })),
   tags: z.array(z.object({ document_id: id, tag: z.string() })),
   progress: z.array(z.object({ document_id: id, sentence: index, updated_at: z.string() })),
@@ -43,7 +43,7 @@ export function openBackup(data: Uint8Array, limits: RestoreLimits = {}): { mani
 }
 
 /** A book out of a backup, with its notes and place. */
-export interface BackupBook { title: string; author: string; language: string; sections: RawSection[]; warnings: string[]; assets: { name: string; mime: string; data: Uint8Array }[]; cover: string | null; name: string; file: Uint8Array; url: string | null; tags: string[]; folder: string; sync: SyncBook }
+export interface BackupBook { title: string; author: string; language: string; sections: RawSection[]; warnings: string[]; assets: { name: string; mime: string; data: Uint8Array }[]; cover: string | null; name: string; file: Uint8Array; url: string | null; tags: string[]; folder: string; /** Which `READER_VERSION` read it. */ reading: number; sync: SyncBook }
 export interface BackupPart { books: BackupBook[]; /** Where to go on, or null after the last book. */ next: number | null }
 /**
  * The books from number `from` on, as many as fit in `part` bytes. The first part checks the whole backup, so that a
@@ -58,7 +58,7 @@ export function readBackup(data: Uint8Array, from = 0, { part = 64e6, ...limits 
     const d = manifest.documents[at]!, own = assets.get(d.id) ?? [], files = new Map<string, Uint8Array>(); each([d.content_hash, d.file_hash, ...own.map(a => a.hash)], (hash, bytes) => { files.set(hash, bytes); size += bytes.length })
     const { language, sections, warnings } = text(files.get(d.content_hash)!, d.sentence_count), place = manifest.progress.find(p => p.document_id === d.id), first = new Date(0).toISOString()
     books.push({
-      title: d.title, author: d.author, language, sections, warnings, assets: own.map(a => ({ name: a.name, mime: a.mime, data: files.get(a.hash)! })), cover: d.cover, name: d.source_name, file: files.get(d.file_hash)!, url: d.source_url, folder: d.folder, tags: manifest.tags.filter(t => t.document_id === d.id).map(t => t.tag),
+      title: d.title, author: d.author, language, sections, warnings, assets: own.map(a => ({ name: a.name, mime: a.mime, data: files.get(a.hash)! })), cover: d.cover, name: d.source_name, file: files.get(d.file_hash)!, url: d.source_url, folder: d.folder, reading: d.reading, tags: manifest.tags.filter(t => t.document_id === d.id).map(t => t.tag),
       sync: { id: d.id, revision: d.revision, sentenceCount: d.sentence_count, title: '', author: '', tags: [], detailsAt: '', position: place?.sentence ?? 0, positionAt: time(place?.updated_at), notes: manifest.annotations.filter(a => a.document_id === d.id).map(a => ({ id: a.id, kind: a.kind, sentence: a.sentence, endSentence: a.end_sentence, note: a.note, createdAt: time(a.created_at) || first, updatedAt: time(a.created_at) || first, removed: false })) },
     })
   }

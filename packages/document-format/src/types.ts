@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Bump when the meaning of stored documents changes; importers must migrate. */
 export const FORMAT_VERSION = 1
+/** Raise when files are read better than before. People are then offered to have their older books read again. 2: footnotes, formulas and powers, December 30, 2026. */
+export const READER_VERSION = 2
 
 /** A `note` is a footnote or endnote. */
 export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'quote' | 'code' | 'table' | 'image' | 'note' | 'formula'
@@ -28,6 +30,8 @@ export interface RawDocument {
   warnings?: string[]
   /** Pages that are pictures and were not read. */
   unread?: number
+  /** Which `READER_VERSION` read it, when that was not this one. */
+  reading?: number
 }
 
 /** Offsets are UTF-16 indexes into the owning block's exact original text. */

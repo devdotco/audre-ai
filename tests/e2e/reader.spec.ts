@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import AxeBuilder from '@axe-core/playwright'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
@@ -154,6 +155,19 @@ const phone = () => {
   Object.defineProperty(window, 'speechSynthesis', { value: synth }); Object.assign(window, { SpeechSynthesisUtterance: class { constructor(public text: string) {} }, said })
 }
 const said = (page: Page) => page.evaluate(() => (window as any).said as string[])
+test('books from before are offered a better reading, once', async ({ browser, baseURL, request }) => {
+  // The offline helper would answer before the made-up reply below can.
+  const context = await browser.newContext({ serviceWorkers: 'block', baseURL: baseURL! }), page = await context.newPage()
+  const mine: string[] = []; for (const name of ['first', 'second']) mine.push((await (await request.post(`/api/v1/documents?name=${name}.md`, { data: Buffer.from(`# The ${name} old book\n\nIt came before.`) })).json()).document.id)
+  // Every book says it is old until it has been read again.
+  const done = new Set<string>(); page.on('request', r => { const id = /documents\/([^/]+)\/reread/.exec(r.url())?.[1]; if (id) done.add(id) })
+  await page.route('**/api/v1/documents', async route => { if (route.request().method() !== 'GET') return route.continue(); const r = await route.fetch(); await route.fulfill({ json: (await r.json()).map((b: { id: string }) => ({ ...b, older: mine.includes(b.id) && !done.has(b.id) })) }) })
+  await page.goto('/'); const offer = page.getByRole('region', { name: 'Better reading' }); await expect(offer).toContainText('2 books in your library came before that')
+  await page.screenshot({ path: '.data/look-older.png' }); const { violations } = await new AxeBuilder({ page }).include('.notice').analyze(); expect(violations.map(v => v.id)).toEqual([])
+  await offer.getByRole('button', { name: 'Read them again' }).click(); await expect(page.getByText('Nothing needed to change.')).toBeVisible({ timeout: 20_000 }); expect(done.size).toBe(2); await expect(offer).toHaveCount(0)
+  done.clear(); await page.reload(); await offer.getByRole('button', { name: 'Not now' }).click(); await expect(offer).toHaveCount(0); await page.reload(); await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible(); await expect(offer).toHaveCount(0)
+  for (const id of mine) await request.delete(`/api/v1/documents/${id}`); await context.close()
+})
 test('a voice of the device reads, moves on, and is never swapped', async ({ page }) => {
   await page.addInitScript(phone); const audio: string[] = []; page.on('request', r => { if (r.url().includes('/audio')) audio.push(r.url()) })
   await page.goto('/'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.locator('input[type=file][multiple]').setInputFiles({ name: 'casa.md', mimeType: 'text/markdown', buffer: Buffer.from('# La casa\n\nUna lámpara al 5% [3]. Dos barcos. Tres casas. Cuatro calles.\n\n| A | B |\n|-|-|\n| 1 | 2 |\n\nFin del libro.') }); await expect(page.locator('.current')).toBeVisible()

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { READER_VERSION } from '../../../packages/document-format/src/types.ts'
 import { bookAddress, FREE_BOOKS, firstSentence, fromLibrary, type FreeBook } from './catalog.ts'
 import { api, ApiError, message, request, type AudreDocument, type DocumentSummary, type Imported, type Scan, type Settings, type Status } from './api.ts'
 import type { SharedIn } from './main.tsx'
@@ -23,6 +24,26 @@ export function ModelNotice({ status, refresh }: Pick<Shared, 'status' | 'refres
   }
   return <section className="notice"><div><h2>Get the reading voice</h2><p>A one-time download of about 107 MB from Hugging Face. After that, reading aloud happens on this computer and works offline. Or open a book and choose a voice your device already has.</p>{(error || model.error) && <p className="error" role="alert">{error || model.error}</p>}</div>
     <button className="primary" onClick={() => void api.post('/model', { variant: 'standard' }).then(refresh, e => setError(message(e)))}>Download voice</button></section>
+}
+
+/** Offers to read older books again. Hidden for good once turned down, until files are read better still. */
+function OlderBooks({ books, hosted, onDone }: { books: DocumentSummary[]; hosted: boolean; onDone: (note: string) => void }) {
+  const KEY = 'audre.reading', [hidden, setHidden] = useState(() => localStorage.getItem(KEY) === String(READER_VERSION)), [at, setAt] = useState<number>(), stop = useRef(false)
+  const older = books.filter(b => b.older), n = older.length, one = n === 1
+  useEffect(() => () => { stop.current = true }, [])
+  if (at === undefined && (hidden || !n)) return null
+  const all = async () => {
+    const queue = [...older]; let better = 0, failed = 0, device = 0; stop.current = false
+    for (const [i, b] of queue.entries()) {
+      if (stop.current) break; setAt(i)
+      // The copy on this device has the old sentences, so it goes.
+      try { if ((await api.post<Imported>(`/documents/${b.id}/reread`, {})).updated) { better++; if (snapshot().kept[b.id]) { await unkeep(b.id); device++ } } } catch { failed++ }
+    }
+    setAt(undefined); onDone(`${better ? `${better} ${better === 1 ? 'book was' : 'books were'} improved. Your places and notes were kept.` : 'Nothing needed to change.'}${device ? ` Save ${device === 1 ? 'one' : device} of them on this device again to listen offline.` : ''}${failed ? ` ${failed} could not be read again and stayed as they were.` : ''}`)
+  }
+  return <section className="notice" aria-label="Better reading">{at !== undefined ? <><div role="status"><h2>Reading your books again</h2><p>{Math.min(at + 1, n)} of {n}</p></div><button onClick={() => { stop.current = true }}>Stop</button></>
+    : <><div><h2>Audre reads files better now</h2><p>It finds footnotes, formulas and chart labels, and passes over them. {one ? 'One book' : `${n} books`} in your library came before that. {one ? 'It' : 'They'} can be read again from the {one ? 'file' : 'files'} you added. Your places and notes stay. {hosted && 'Only sentences that change count toward your hours again.'}</p></div>
+      <div className="row"><button className="primary" onClick={() => void all()}>{one ? 'Read it again' : 'Read them again'}</button><button onClick={() => { localStorage.setItem(KEY, String(READER_VERSION)); setHidden(true) }}>Not now</button></div></>}</section>
 }
 
 export function LibraryView({ status, settings, refresh, given, onGiven }: Shared & { given?: SharedIn | undefined; onGiven?: () => void }) {
@@ -62,6 +83,7 @@ export function LibraryView({ status, settings, refresh, given, onGiven }: Share
     <Header><button className="primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />Add</button></Header>
     <main className="library">
       <ModelNotice status={status} refresh={refresh} />
+      {books && <OlderBooks books={books} hosted={hosted} onDone={n => { setNote(n); void load() }} />}
       {error && <p className="error" role="alert">{error}</p>}<p role="status" className="muted note">{note}</p>
       {queue.length > 0 && <section className="imports" aria-live="polite">{queue.map((q, i) => <p key={i} className={q.state}><strong>{q.name}</strong> {q.state === 'waiting' ? q.note ?? 'Opening…' : q.state === 'done' ? `Added. ${q.note ?? ''}` : q.note}{q.scan && <> <button onClick={() => void readScan(q.scan!, q.replaces)}>Read the pictures</button> <span className="muted">{hosted ? 'Your Audre account does this, for up to 600 pages a month.' : 'This happens on your computer.'} A page takes a few seconds, and some words may come out wrong. English only.</span></>}{q.reading && <> <button onClick={() => void api.delete(`/scans/${q.reading}`)}>Cancel</button></>}</p>)}{queue.every(q => q.state !== 'waiting') && <button className="quiet" onClick={() => setQueue([])}>Dismiss</button>}</section>}
       {books && !books.length ? <section className="empty"><h1>What would you like to hear?</h1><p>Add a book, paper or article and Audre reads it to you. {hosted ? 'What you add is sent to your Audre account.' : 'Your files stay on this computer.'}</p><button className="primary large" onClick={() => setAdding(true)}><Icon name="plus" />Add something to read</button><p className="muted">EPUB, PDF, Word, Markdown, HTML, plain text or a web address. You can also drop files here.</p></section>
@@ -123,7 +145,7 @@ function RenameFolder({ name, taken, books, onClose, onSaved }: { name: string; 
 
 function EditDialog({ hosted, folders, book, queued, onQueue, onClose, onSaved }: { hosted: boolean; queued: boolean; onQueue: () => void; folders: string[]; book: DocumentSummary; onClose: () => void; onSaved: () => void }) {
   const [error, setError] = useState(''), [confirm, setConfirm] = useState(false), [again, setAgain] = useState('')
-  const reread = () => { setError(''); setAgain('Reading the file…'); api.post<Imported>(`/documents/${book.id}/reread`, {}).then(r => setAgain(r.updated ? 'The text was replaced. Your place and notes were kept.' : 'Nothing changed. This is already the best reading Audre has.'), e => { setAgain(''); setError(message(e)) }) }
+  const reread = () => { setError(''); setAgain('Reading the file…'); api.post<Imported>(`/documents/${book.id}/reread`, {}).then(async r => { const device = !!r.updated && !!snapshot().kept[book.id]; if (device) await unkeep(book.id); setAgain(r.updated ? `The text was replaced. Your place and notes were kept.${device ? ' Save it on this device again to listen offline.' : ''}` : 'Nothing changed. This is already the best reading Audre has.') }, e => { setAgain(''); setError(message(e)) }) }
   const run = (work: Promise<unknown>) => work.then(onSaved, e => setError(message(e)))
   return <Dialog title="Edit details" onClose={onClose}>
     <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget), cover = d.get('cover') as File; void run((async () => {

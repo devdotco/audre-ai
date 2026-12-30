@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
-import { buildDocument, improves, movesTo, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
+import { buildDocument, canReread, improves, movesTo, READER_VERSION, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
 import { Settings } from './settings.ts'
 import { newer, settled, time, type SyncBook } from './sync.ts'
 
@@ -41,6 +41,8 @@ const MIGRATIONS = [`
   CREATE TABLE synced (revision TEXT PRIMARY KEY);
 `, `
   ALTER TABLE documents ADD COLUMN folder TEXT NOT NULL DEFAULT '';
+`, `
+  ALTER TABLE documents ADD COLUMN reading INTEGER NOT NULL DEFAULT 1;
 `]
 
 export interface DocumentSummary {
@@ -49,6 +51,8 @@ export interface DocumentSummary {
   position: number; tags: string[]
   /** A book is in one folder, or in none when this is empty. */
   folder: string
+  /** Audre has learned to read files better since this one came. */
+  older: boolean
 }
 export interface Annotation { id: string; documentId: string; kind: 'bookmark' | 'highlight'; sentence: number; endSentence: number; note: string; createdAt: string }
 export type ExportStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
@@ -103,13 +107,14 @@ export class Library {
     const assets = [...(raw.assets ?? []), ...(raw.cover ? [raw.cover] : [])].map(a => ({ ...a, hash: this.putBlob(a.data) }))
     this.transaction(() => {
       this.insertDocument({ id, revision: document.revision, title: document.title, author: document.author ?? '', language: document.language, source_name: source.name.slice(0, 255), source_url: source.url ?? null,
-        content_hash: content, file_hash: file, cover: raw.cover?.name ?? null, sentence_count: document.sentenceCount, character_count: document.characterCount, created_at: now(), opened_at: null })
+        content_hash: content, file_hash: file, cover: raw.cover?.name ?? null, sentence_count: document.sentenceCount, character_count: document.characterCount, created_at: now(), opened_at: null, reading: raw.reading ?? READER_VERSION })
       for (const a of assets) this.#run('INSERT OR IGNORE INTO assets VALUES (?,?,?,?)', id, a.name, a.mime, a.hash)
     })
     return { summary: this.get(id)!, existing: false }
   }
   /** Puts a better reading of the same file in place of the old one. The title, place and notes stay. */
   reread(id: string, raw: RawDocument): boolean {
+    this.#run('UPDATE documents SET reading = ? WHERE id = ?', READER_VERSION, id)
     const old = this.content(id), next = buildDocument(raw); if (!old || !improves(old, next) || this.hasRevision(next.revision)) return false
     const to = movesTo(old, next), content = this.putBlob(JSON.stringify(next)), assets = [...(raw.assets ?? []), ...(raw.cover ? [raw.cover] : [])].map(a => ({ ...a, hash: this.putBlob(a.data) }))
     this.transaction(() => {
@@ -121,8 +126,8 @@ export class Library {
     this.collect(); return true
   }
   insertDocument(row: Row): void {
-    const columns = ['id', 'revision', 'title', 'author', 'language', 'source_name', 'source_url', 'content_hash', 'file_hash', 'cover', 'sentence_count', 'character_count', 'created_at', 'opened_at', 'folder']
-    this.#run(`INSERT INTO documents (${columns}) VALUES (${columns.map(() => '?')})`, ...columns.map(c => row[c] ?? (c === 'folder' ? '' : null)))
+    const columns = ['id', 'revision', 'title', 'author', 'language', 'source_name', 'source_url', 'content_hash', 'file_hash', 'cover', 'sentence_count', 'character_count', 'created_at', 'opened_at', 'folder', 'reading']
+    this.#run(`INSERT INTO documents (${columns}) VALUES (${columns.map(() => '?')})`, ...columns.map(c => row[c] ?? (c === 'folder' ? '' : c === 'reading' ? 1 : null)))
   }
   #summary(row: Row): DocumentSummary {
     return {
@@ -130,6 +135,7 @@ export class Library {
       sourceName: String(row['source_name']), sourceUrl: row['source_url'] as string | null, hasCover: row['cover'] !== null,
       sentenceCount: Number(row['sentence_count']), characterCount: Number(row['character_count']), createdAt: String(row['created_at']), openedAt: row['opened_at'] as string | null,
       position: Number(row['position'] ?? 0), tags: JSON.parse(String(row['tags'] ?? '[]')), folder: String(row['folder']),
+      older: Number(row['reading']) < READER_VERSION && canReread({ sourceName: String(row['source_name']), sourceUrl: row['source_url'] as string | null }),
     }
   }
   static readonly #SELECT = `SELECT d.*, (SELECT sentence FROM progress p WHERE p.document_id = d.id) AS position,

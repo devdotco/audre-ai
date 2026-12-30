@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** One account's books. Every method takes the account, and runs where only its rows can be seen. */
 import { randomUUID } from 'node:crypto'
-import { buildDocument, improves, movesTo, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
+import { buildDocument, canReread, improves, movesTo, READER_VERSION, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
 import { ASSISTANT, newer, Settings, settled, time, type Annotation, type DocumentSummary, type SyncBook } from '@audre/library'
 import { packWav, unpackWav } from '@audre/tts-contract'
 import { CloudError, noRoom } from './accounts.ts'
@@ -11,7 +11,7 @@ import type { ObjectStore } from './objects.ts'
 
 export const PROVIDER = 'audre-cloud'
 const iso = (d: Date | null) => d ? d.toISOString() : null
-const summary = (r: any): DocumentSummary => ({ id: r.id, revision: r.revision, title: r.title, author: r.author, language: r.language, sourceName: r.source_name, sourceUrl: r.source_url, hasCover: r.cover !== null, sentenceCount: r.sentence_count, characterCount: r.character_count, createdAt: iso(r.created_at)!, openedAt: iso(r.opened_at), position: r.position, tags: r.tags, folder: r.folder })
+const summary = (r: any): DocumentSummary => ({ id: r.id, revision: r.revision, title: r.title, author: r.author, language: r.language, sourceName: r.source_name, sourceUrl: r.source_url, hasCover: r.cover !== null, sentenceCount: r.sentence_count, characterCount: r.character_count, createdAt: iso(r.created_at)!, openedAt: iso(r.opened_at), position: r.position, tags: r.tags, folder: r.folder, older: r.reading < READER_VERSION && canReread({ sourceName: r.source_name, sourceUrl: r.source_url }) })
 const note = (r: any): Annotation => ({ id: r.id, documentId: r.document_id, kind: r.kind, sentence: r.sentence, endSentence: r.end_sentence, note: r.note, createdAt: iso(r.created_at)! })
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** Until the end of the transaction. */
@@ -53,8 +53,8 @@ export class Store {
       await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [account])
       const twin = await same(q); if (twin) { await q.query('UPDATE deletions SET created_at = now() WHERE prefix = $1', [folder]); return { summary: summary(twin), existing: true } }
       if (await this.storage(account, q) + bytes > limitBytes) throw noRoom(limitBytes)
-      const { rows: [row] } = await q.query('INSERT INTO documents (account_id, id, revision, file_hash, title, author, language, source_name, source_url, cover, sentence_count, character_count, bytes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',
-        [account, id, document.revision, fileHash, document.title, document.author ?? '', document.language, source.name.slice(0, 255), source.url ?? null, raw.cover?.name ?? null, document.sentenceCount, document.characterCount, bytes])
+      const { rows: [row] } = await q.query('INSERT INTO documents (account_id, id, revision, file_hash, title, author, language, source_name, source_url, cover, sentence_count, character_count, bytes, reading) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *',
+        [account, id, document.revision, fileHash, document.title, document.author ?? '', document.language, source.name.slice(0, 255), source.url ?? null, raw.cover?.name ?? null, document.sentenceCount, document.characterCount, bytes, raw.reading ?? READER_VERSION])
       for (const a of assets.values()) await q.query('INSERT INTO assets VALUES ($1,$2,$3,$4)', [account, id, a.name, a.mime])
       await q.query('DELETE FROM deletions WHERE prefix = $1', [folder]); return { summary: summary(row), existing: false }
     })
@@ -64,7 +64,7 @@ export class Store {
     const next = buildDocument(raw), text = Buffer.from(JSON.stringify(next)), folder = this.folder(account, id)
     return this.db.as(account, async q => {
       await q.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [account])
-      if (!(await q.query('SELECT 1 FROM documents WHERE id = $1 FOR UPDATE', [id])).rowCount || (await q.query('SELECT 1 FROM documents WHERE revision = $1', [next.revision])).rowCount) return false
+      if (!(await q.query('UPDATE documents SET reading = $2 WHERE id = $1', [id, READER_VERSION])).rowCount || (await q.query('SELECT 1 FROM documents WHERE revision = $1', [next.revision])).rowCount) return false
       const before = await this.objects.get(`${folder}text`), old: AudreDocument | undefined = before && JSON.parse(before.toString('utf8')); if (!before || !old || !improves(old, next)) return false
       const have = new Set((await q.query('SELECT name FROM assets WHERE document_id = $1', [id])).rows.map(r => r.name)), assets = [...new Map([...(raw.assets ?? []), ...(raw.cover ? [raw.cover] : [])].map(a => [a.name, a])).values()].filter(a => !have.has(a.name))
       const more = text.length - before.length + assets.reduce((n, a) => n + a.data.length, 0); if (more > 0 && await this.storage(account, q) + more > limitBytes) throw noRoom(limitBytes)
