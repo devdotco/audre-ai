@@ -1,0 +1,50 @@
+{
+  "id": "jack-london-the-call-of-the-wild",
+  "title": "The Call of the Wild",
+  "author": "Jack London",
+  "language": "en-US",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/jack-london/the-call-of-the-wild",
+    "repository": "https://github.com/standardebooks/jack-london_the-call-of-the-wild",
+    "commit": "72ac0731dd311963f207a576fa28580e8f26640d",
+    "license": "CC0-1.0",
+    "contents": "2fb45586ffb6922fd215faddbcb995091c28bba6fded503a8663a6b3c5558887"
+  },
+  "published": {
+    "first": 1903,
+    "years": [
+      1903
+    ]
+  },
+  "people": [
+    {
+      "name": "Jack London",
+      "roles": [
+        "author"
+      ],
+      "died": 1916,
+      "source": "https://www.wikidata.org/wiki/Q45765"
+    }
+  ],
+  "cover": {
+    "name": "Alfred Kowalski",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1915,
+    "source": "https://www.wikidata.org/wiki/Q358110"
+  },
+  "summary": "The story of a domesticated dog’s return to a primitive state in the late 19th-century Yukon.",
+  "genres": [
+    "Adventure",
+    "Fiction"
+  ],
+  "words": 31792,
+  "hours": 3.1,
+  "chapters": 8,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

@@ -1,0 +1,49 @@
+{
+  "id": "kate-chopin-the-awakening",
+  "title": "The Awakening",
+  "author": "Kate Chopin",
+  "language": "en-US",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/kate-chopin/the-awakening",
+    "repository": "https://github.com/standardebooks/kate-chopin_the-awakening",
+    "commit": "61dbf849f5dead1054abae4cc99d00ebd120ba41",
+    "license": "CC0-1.0",
+    "contents": "0f5eac82f9350f2a12a59223738b667a487f3fffc84361d445377e2faa26751d"
+  },
+  "published": {
+    "first": 1899,
+    "years": [
+      1899
+    ]
+  },
+  "people": [
+    {
+      "name": "Kate Chopin",
+      "roles": [
+        "author"
+      ],
+      "died": 1904,
+      "source": "https://www.wikidata.org/wiki/Q230476"
+    }
+  ],
+  "cover": {
+    "name": "Peder Severin Krøyer",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1909,
+    "source": "https://www.wikidata.org/wiki/Q365068"
+  },
+  "summary": "A woman’s dawning realisation of her situation leads to a struggle for independence.",
+  "genres": [
+    "Fiction"
+  ],
+  "words": 49860,
+  "hours": 5,
+  "chapters": 39,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

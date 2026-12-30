@@ -1,0 +1,51 @@
+{
+  "id": "arthur-conan-doyle-the-hound-of-the-baskervilles",
+  "title": "The Hound of the Baskervilles",
+  "author": "Arthur Conan Doyle",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/arthur-conan-doyle/the-hound-of-the-baskervilles",
+    "repository": "https://github.com/standardebooks/arthur-conan-doyle_the-hound-of-the-baskervilles",
+    "commit": "fee16ecc2adbcbcfcb877ce61002c9cf7d21b45b",
+    "license": "CC0-1.0",
+    "contents": "667b1d9d74a405f06b791a21d0b0411c6339aee526a54de84fb2ffae50e0c735"
+  },
+  "published": {
+    "first": 1902,
+    "years": [
+      1902
+    ]
+  },
+  "people": [
+    {
+      "name": "Arthur Conan Doyle",
+      "roles": [
+        "author",
+        "dedication"
+      ],
+      "died": 1930,
+      "source": "https://www.wikidata.org/wiki/Q35610"
+    }
+  ],
+  "cover": {
+    "name": "Caspar David Friedrich",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1840,
+    "source": "https://www.wikidata.org/wiki/Q104884"
+  },
+  "summary": "A famous detective investigates a mysterious and apparently supernatural threat to the heir of a wealthy Dartmoor estate.",
+  "genres": [
+    "Fiction",
+    "Mystery"
+  ],
+  "words": 59285,
+  "hours": 5.7,
+  "chapters": 16,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

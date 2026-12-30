@@ -1,0 +1,50 @@
+{
+  "id": "oscar-wilde-the-picture-of-dorian-gray",
+  "title": "The Picture of Dorian Gray",
+  "author": "Oscar Wilde",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/oscar-wilde/the-picture-of-dorian-gray",
+    "repository": "https://github.com/standardebooks/oscar-wilde_the-picture-of-dorian-gray",
+    "commit": "fddca514b83fea1926433e29546e1f814f7d1068",
+    "license": "CC0-1.0",
+    "contents": "6ff0705db69c9e63433d64386f696ae115f76471051751f247e3895687eeed96"
+  },
+  "published": {
+    "first": 1890,
+    "years": [
+      1890
+    ]
+  },
+  "people": [
+    {
+      "name": "Oscar Wilde",
+      "roles": [
+        "author",
+        "preface"
+      ],
+      "died": 1900,
+      "source": "https://www.wikidata.org/wiki/Q30875"
+    }
+  ],
+  "cover": {
+    "name": "John Collier",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1934,
+    "source": "https://www.wikidata.org/wiki/Q453972"
+  },
+  "summary": "A Victorian dandy turns to a life of debauchery after a magical portrait stops him from aging.",
+  "genres": [
+    "Fiction"
+  ],
+  "words": 79057,
+  "hours": 7.7,
+  "chapters": 21,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

@@ -1,0 +1,61 @@
+{
+  "id": "marcus-aurelius-meditations",
+  "title": "Meditations",
+  "author": "Marcus Aurelius",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/marcus-aurelius/meditations/george-long",
+    "repository": "https://github.com/standardebooks/marcus-aurelius_meditations_george-long",
+    "commit": "a8e3ffe8052874d427f01713512837829495b5f4",
+    "license": "CC0-1.0",
+    "contents": "316427213b8ca21e1cdaec2541804609ab034bfc6c987bbbec2cba3d0cdcde6e"
+  },
+  "published": {
+    "first": 170,
+    "years": [
+      170,
+      180,
+      1862
+    ]
+  },
+  "people": [
+    {
+      "name": "Marcus Aurelius",
+      "roles": [
+        "author"
+      ],
+      "died": 180,
+      "source": "https://www.wikidata.org/wiki/Q1430"
+    },
+    {
+      "name": "George Long",
+      "roles": [
+        "notes",
+        "translator",
+        "introduction"
+      ],
+      "died": 1879,
+      "source": "https://www.wikidata.org/wiki/Q1507776"
+    }
+  ],
+  "cover": {
+    "name": "Lawrence Alma-Tadema",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1912,
+    "source": "https://www.wikidata.org/wiki/Q240526"
+  },
+  "summary": "The personal diary of the Roman Emperor, in which he lays out his thoughts and philosophical musings on the Stoic philosophy and way of life.",
+  "genres": [
+    "Philosophy"
+  ],
+  "words": 45608,
+  "hours": 4.9,
+  "chapters": 13,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

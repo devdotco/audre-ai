@@ -1,0 +1,49 @@
+{
+  "id": "virginia-woolf-mrs-dalloway",
+  "title": "Mrs. Dalloway",
+  "author": "Virginia Woolf",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/virginia-woolf/mrs-dalloway",
+    "repository": "https://github.com/standardebooks/virginia-woolf_mrs-dalloway",
+    "commit": "0bf67e500f4b8c878ef62395f303991b0af4cb2a",
+    "license": "CC0-1.0",
+    "contents": "1f30bc071d8a4ea3cc8a40aba70b0248a7ce7cb6bd6344647d0b3187f1e24f11"
+  },
+  "published": {
+    "first": 1925,
+    "years": [
+      1925
+    ]
+  },
+  "people": [
+    {
+      "name": "Virginia Woolf",
+      "roles": [
+        "author"
+      ],
+      "died": 1941,
+      "source": "https://www.wikidata.org/wiki/Q40909"
+    }
+  ],
+  "cover": {
+    "name": "Isaac Israëls",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1934,
+    "source": "https://www.wikidata.org/wiki/Q979534"
+  },
+  "summary": "As Clarissa Dalloway walks through London on a glorious June day, her movements bring together a cast of friends and strangers, each in turn weighing matters of mind and heart.",
+  "genres": [
+    "Fiction"
+  ],
+  "words": 63817,
+  "hours": 6.4,
+  "chapters": 1,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

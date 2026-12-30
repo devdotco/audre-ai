@@ -1,0 +1,50 @@
+{
+  "id": "l-frank-baum-the-wonderful-wizard-of-oz",
+  "title": "The Wonderful Wizard of Oz",
+  "author": "L. Frank Baum",
+  "language": "en-US",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/l-frank-baum/the-wonderful-wizard-of-oz",
+    "repository": "https://github.com/standardebooks/l-frank-baum_the-wonderful-wizard-of-oz",
+    "commit": "d302aeba0373fcef5224c12e36728c477f22fbb8",
+    "license": "CC0-1.0",
+    "contents": "9fe832707ff7bcb7c0f839d980a216b252b3e077a4ff4e853c23df9196d368f4"
+  },
+  "published": {
+    "first": 1900,
+    "years": [
+      1900
+    ]
+  },
+  "people": [
+    {
+      "name": "L. Frank Baum",
+      "roles": [
+        "author",
+        "introduction"
+      ],
+      "died": 1919,
+      "source": "https://www.wikidata.org/wiki/Q207544"
+    }
+  ],
+  "cover": {
+    "name": "Joseph Anton Koch",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1839,
+    "source": "https://www.wikidata.org/wiki/Q263569"
+  },
+  "summary": "The adventures of a young farm girl named Dorothy in the magical Land of Oz, after she and her pet dog Toto are swept away from their Kansas home by a cyclone.",
+  "genres": [
+    "Fiction"
+  ],
+  "words": 39461,
+  "hours": 3.7,
+  "chapters": 25,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

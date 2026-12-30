@@ -1,0 +1,50 @@
+{
+  "id": "charles-dickens-a-christmas-carol",
+  "title": "A Christmas Carol",
+  "author": "Charles Dickens",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/charles-dickens/a-christmas-carol",
+    "repository": "https://github.com/standardebooks/charles-dickens_a-christmas-carol",
+    "commit": "c869b75c7c9c89bb5dcc26cfea1f819dd57709f2",
+    "license": "CC0-1.0",
+    "contents": "f901e31ed760a90bdd34545b18548ecccd0e3a036247d6b3d509aea5f824c7c4"
+  },
+  "published": {
+    "first": 1843,
+    "years": [
+      1843
+    ]
+  },
+  "people": [
+    {
+      "name": "Charles Dickens",
+      "roles": [
+        "author",
+        "preface"
+      ],
+      "died": 1870,
+      "source": "https://www.wikidata.org/wiki/Q5686"
+    }
+  ],
+  "cover": {
+    "name": "Eastman Johnson",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1906,
+    "source": "https://www.wikidata.org/wiki/Q1278282"
+  },
+  "summary": "A miserly moneylender is visited by four ghosts who help him see how to honor Christmas in his heart all year round.",
+  "genres": [
+    "Fiction"
+  ],
+  "words": 28626,
+  "hours": 2.8,
+  "chapters": 6,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

@@ -1,0 +1,51 @@
+{
+  "id": "arthur-conan-doyle-the-adventures-of-sherlock-holmes",
+  "title": "The Adventures of Sherlock Holmes",
+  "author": "Arthur Conan Doyle",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/arthur-conan-doyle/the-adventures-of-sherlock-holmes",
+    "repository": "https://github.com/standardebooks/arthur-conan-doyle_the-adventures-of-sherlock-holmes",
+    "commit": "c01033faf1a518ce2d24cc1bfa0f7b96c6a370a4",
+    "license": "CC0-1.0",
+    "contents": "b42e1d96d04caadcee38e0fd57aa22e2d100f50906d93629d22299beda3c84ed"
+  },
+  "published": {
+    "first": 1892,
+    "years": [
+      1892
+    ]
+  },
+  "people": [
+    {
+      "name": "Arthur Conan Doyle",
+      "roles": [
+        "author"
+      ],
+      "died": 1930,
+      "source": "https://www.wikidata.org/wiki/Q35610"
+    }
+  ],
+  "cover": {
+    "name": "Thomas Eakins",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1916,
+    "source": "https://www.wikidata.org/wiki/Q214905"
+  },
+  "summary": "The world’s first consulting detective investigates a variety of intriguing cases in the first Holmes short story collection.",
+  "genres": [
+    "Fiction",
+    "Mystery",
+    "Shorts"
+  ],
+  "words": 104582,
+  "hours": 10,
+  "chapters": 15,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

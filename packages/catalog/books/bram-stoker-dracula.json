@@ -1,0 +1,52 @@
+{
+  "id": "bram-stoker-dracula",
+  "title": "Dracula",
+  "author": "Bram Stoker",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/bram-stoker/dracula",
+    "repository": "https://github.com/standardebooks/bram-stoker_dracula",
+    "commit": "e12bd01d16d938f8e0889e83584226fc7d42002d",
+    "license": "CC0-1.0",
+    "contents": "5f9b229ead73042e950e4d76af0b205d8371ff22c28d4785d40fef24af3607e6"
+  },
+  "published": {
+    "first": 1897,
+    "years": [
+      1897
+    ]
+  },
+  "people": [
+    {
+      "name": "Bram Stoker",
+      "roles": [
+        "author",
+        "dedication",
+        "preface"
+      ],
+      "died": 1912,
+      "source": "https://www.wikidata.org/wiki/Q36184"
+    }
+  ],
+  "cover": {
+    "name": "Joseph Magnus Stäck",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1868,
+    "source": "https://www.wikidata.org/wiki/Q6194139"
+  },
+  "summary": "An ancient undead monster terrorizes Victorian London.",
+  "genres": [
+    "Fiction",
+    "Horror"
+  ],
+  "words": 161102,
+  "hours": 15,
+  "chapters": 30,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

@@ -1,0 +1,52 @@
+{
+  "id": "h-g-wells-the-war-of-the-worlds",
+  "title": "The War of the Worlds",
+  "author": "H. G. Wells",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/h-g-wells/the-war-of-the-worlds",
+    "repository": "https://github.com/standardebooks/h-g-wells_the-war-of-the-worlds",
+    "commit": "56688235f2d25f7380e745262eac558976940da8",
+    "license": "CC0-1.0",
+    "contents": "da728a4d1a716faa14a640c44dff2602a43502c8b904a46e00b46ac78e11511a"
+  },
+  "published": {
+    "first": 1898,
+    "years": [
+      1898
+    ]
+  },
+  "people": [
+    {
+      "name": "H. G. Wells",
+      "roles": [
+        "author",
+        "dedication"
+      ],
+      "died": 1946,
+      "source": "https://www.wikidata.org/wiki/Q42511"
+    }
+  ],
+  "cover": {
+    "name": "Anonymous",
+    "roles": [
+      "cover artist"
+    ],
+    "died": null,
+    "source": null
+  },
+  "summary": "The first-person narrative of the Martian invasion of 19th-century Earth.",
+  "genres": [
+    "Science Fiction"
+  ],
+  "words": 60181,
+  "hours": 6,
+  "chapters": 31,
+  "notes": [
+    "Without its cover: Anonymous has no known year of death."
+  ],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

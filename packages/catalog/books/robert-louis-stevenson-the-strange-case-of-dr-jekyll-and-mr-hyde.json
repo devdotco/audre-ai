@@ -1,0 +1,50 @@
+{
+  "id": "robert-louis-stevenson-the-strange-case-of-dr-jekyll-and-mr-hyde",
+  "title": "The Strange Case of Dr. Jekyll and Mr. Hyde",
+  "author": "Robert Louis Stevenson",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/robert-louis-stevenson/the-strange-case-of-dr-jekyll-and-mr-hyde",
+    "repository": "https://github.com/standardebooks/robert-louis-stevenson_the-strange-case-of-dr-jekyll-and-mr-hyde",
+    "commit": "f20c867f2cd7cb5fc772a2760ab442d9de6e9817",
+    "license": "CC0-1.0",
+    "contents": "a923913c3c041dcc504c5e73c167d24243617e710ba6af9d11ad7e66e52dc787"
+  },
+  "published": {
+    "first": 1886,
+    "years": [
+      1886
+    ]
+  },
+  "people": [
+    {
+      "name": "Robert Louis Stevenson",
+      "roles": [
+        "author"
+      ],
+      "died": 1894,
+      "source": "https://www.wikidata.org/wiki/Q1512"
+    }
+  ],
+  "cover": {
+    "name": "Hans von Marées",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1887,
+    "source": "https://www.wikidata.org/wiki/Q516121"
+  },
+  "summary": "A London lawyer investigates the relationship between a brilliant scientist and a misshapen misanthrope.",
+  "genres": [
+    "Horror",
+    "Science Fiction"
+  ],
+  "words": 25664,
+  "hours": 2.5,
+  "chapters": 10,
+  "notes": [],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}

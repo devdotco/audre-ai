@@ -1,0 +1,52 @@
+{
+  "id": "f-scott-fitzgerald-the-great-gatsby",
+  "title": "The Great Gatsby",
+  "author": "F. Scott Fitzgerald",
+  "language": "en-GB",
+  "source": {
+    "publisher": "Standard Ebooks",
+    "page": "https://standardebooks.org/ebooks/f-scott-fitzgerald/the-great-gatsby",
+    "repository": "https://github.com/standardebooks/f-scott-fitzgerald_the-great-gatsby",
+    "commit": "e20e2dea21971a51c56f64fb2614941e90c695a2",
+    "license": "CC0-1.0",
+    "contents": "b7cef82e44bf446a86260f19f33dc8e19bc74826d5fdaa58de2d10bfcf9df848"
+  },
+  "published": {
+    "first": 1925,
+    "years": [
+      1925
+    ]
+  },
+  "people": [
+    {
+      "name": "F. Scott Fitzgerald",
+      "roles": [
+        "author",
+        "dedication"
+      ],
+      "died": 1940,
+      "source": "https://www.wikidata.org/wiki/Q93354"
+    }
+  ],
+  "cover": {
+    "name": "Francis Cugat",
+    "roles": [
+      "cover artist"
+    ],
+    "died": 1981,
+    "source": "https://www.wikidata.org/wiki/Q5480647"
+  },
+  "summary": "The decadent and mysterious Jay Gatsby pursues the American Dream in Jazz Age New York.",
+  "genres": [
+    "Fiction"
+  ],
+  "words": 48465,
+  "hours": 4.8,
+  "chapters": 11,
+  "notes": [
+    "Without its cover: Francis Cugat died in 1981."
+  ],
+  "imported": "2026-12-30",
+  "approved": null,
+  "removed": null
+}
