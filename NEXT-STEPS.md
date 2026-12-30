@@ -82,5 +82,5 @@ In this order. Each is described as available only once it is tested.
 ## Smaller things
 
 - Test with VoiceOver and NVDA
-- Speech on the server is WAV, and about 120 hours of it fill the present disk. Compressing it without loss would save about 40%. When the disk is filling up, old speech is deleted sooner instead
+- Speech on the server is packed without loss since 2026-12-30, in 57% of the space. When the disk is filling up, old speech is also deleted sooner
 - Publishing the client library on npm needs the owner's approval

@@ -14,7 +14,7 @@ All dated 2026-12-28.
 | Electron, not Tauri | The engine and database run in Node. Tauri would have to ship a separate Node program as well. The cost is a 375 MB app. |
 | React and Vite for the reader, not Next.js | It is a private, local app with nothing to render for search engines. Next.js is still the plan for the public site. |
 | `node:sqlite` | Built in, so there is no native module to compile. |
-| WAV in the cache | Lossless input for exports. The size is capped, 4 GB by default. |
+| WAV in the cache | Lossless input for exports. The size is capped, 4 GB by default. The hosted service packs it without loss, in our own code (`packages/tts-contract/src/pack.ts`), because starting FFmpeg for each sentence would make people wait. A version of Audre from before 2026-12-30 cannot read packed speech, so going back to one means deleting stored speech, which is then made again. |
 | FFmpeg found, never bundled | See LICENSE-AUDIT. |
 | One audio element, no Web Audio | Keeps playing in the background and keeps pitch at other speeds. |
 | Remote providers count characters before sending | A crash can overcount, but can never overspend. |

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { buildDocument, improves, movesTo, sha256, type AudreDocument, type RawDocument } from '@audre/document-format'
 import { ASSISTANT, newer, Settings, settled, time, type Annotation, type DocumentSummary, type SyncBook } from '@audre/library'
+import { packWav, unpackWav } from '@audre/tts-contract'
 import { CloudError, noRoom } from './accounts.ts'
 import type { Database, Query } from './db.ts'
 import { storage } from './jobs.ts'
@@ -150,11 +151,13 @@ export class Store {
   speechName(account: string, id: string, key: string): string { return `${this.folder(account, id)}speech/${key}.wav` }
   async speech(account: string, id: string, key: string): Promise<Buffer | undefined> {
     const known = await this.db.as(account, q => q.query("UPDATE audio SET used_at = now() WHERE document_id = $1 AND key = $2 RETURNING 1", [id, key]))
-    return known.rowCount ? this.objects.get(this.speechName(account, id, key)) : undefined
+    const file = known.rowCount ? await this.objects.get(this.speechName(account, id, key)) : undefined
+    // A damaged file counts as missing, and is made again.
+    const wav = file && unpackWav(file); return wav && Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength)
   }
   async saveSpeech(account: string, id: string, key: string, wav: Uint8Array): Promise<void> {
-    const name = this.speechName(account, id, key); await this.objects.put(name, wav, 'audio/wav')
-    try { await this.db.as(account, q => q.query('INSERT INTO audio (account_id, document_id, key, bytes) VALUES ($1,$2,$3,$4) ON CONFLICT (account_id, document_id, key) DO UPDATE SET used_at = now()', [account, id, key, wav.length])) }
+    const name = this.speechName(account, id, key), file = packWav(wav); await this.objects.put(name, file)
+    try { await this.db.as(account, q => q.query('INSERT INTO audio (account_id, document_id, key, bytes) VALUES ($1,$2,$3,$4) ON CONFLICT (account_id, document_id, key) DO UPDATE SET used_at = now(), bytes = excluded.bytes', [account, id, key, file.length])) }
     // The book was deleted while its speech was being made.
     catch (e) { await this.objects.removeAll(name); throw (e as { code?: string }).code === '23503' ? new CloudError(404, 'not_found', 'That document was deleted.') : e }
   }
