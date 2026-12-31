@@ -8,6 +8,7 @@ import type { Recognizer } from './ocr.ts'
 import { drawn, labels, PICTURE, rules, type Box, type Rules } from './art.ts'
 import { asks, boxes, choices, numbered, settle as inOrder } from './form.ts'
 import { entries } from './entries.ts'
+import { listed, lists } from './lists.ts'
 import { CAPTION, grids, stub, type Grid, type Part } from './grid.ts'
 import { pairs, type Area } from './pairs.ts'
 import { marginal, textEdges } from './margin.ts'
@@ -191,6 +192,7 @@ export function toLines(items: Item[], walls: Rules['down'] = []): Line[] {
 
 /** Left column before right, for any number of columns. Full-width lines divide the page into bands, each with columns of its own or none. */
 export function readingOrder(lines: Line[], width: number, left = 0, /** One column of a page. */ inner = false): Line[][] {
+  const parted = lists(lines); if (parted) return parted.take().flatMap(e => e.cell ? [e.lines] : readingOrder(e.lines, width, left, inner))
   const sorted = [...lines].sort((a, b) => b.y - a.y || a.x - b.x), bands = (x: number) => {
     const out: { lines: Line[]; across: boolean }[] = []
     for (const l of sorted) { const across = l.x < x && l.right > x; if (out.at(-1)?.across === across) out.at(-1)!.lines.push(l); else out.push({ lines: [l], across }) }
@@ -232,7 +234,7 @@ const stripOf = (x: number, left: boolean) => `${left}${Math.round(x / 4)}`
  */
 export function besides(lines: Line[], width: number, strips: ReadonlySet<string> = new Set()): { text: Line[]; sides: Side[] } {
   if (lines.length > 1500) return { text: lines, sides: [] }
-  const sorted = [...lines].sort((a, b) => b.y - a.y || a.x - b.x), narrow = (l: Line) => !l.grid && l.right - l.x <= width * 0.26, prose = sorted.filter(l => !l.grid && l.right - l.x >= width * 0.3 && l.text.match(PROSE))
+  const cells = listed(lines), sorted = [...lines].sort((a, b) => b.y - a.y || a.x - b.x), narrow = (l: Line) => !l.grid && !cells.has(l) && l.right - l.x <= width * 0.26, prose = sorted.filter(l => !l.grid && l.right - l.x >= width * 0.3 && l.text.match(PROSE))
   if (prose.length < 3 && !strips.size && !lines.some(l => l.note)) return { text: lines, sides: [] }
   const over = (a: Line, x: number, right: number) => a.x < right && a.right > x
   const blocks: Line[][] = []
