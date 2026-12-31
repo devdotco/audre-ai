@@ -53,7 +53,8 @@ export function speechText(original: string, language = 'en', options: SpeechOpt
     // "$1.2 million" keeps its scale word ahead of the currency.
     text = text.replace(/([$£€])(\d[\d,]*(?:\.\d+)?)\s+(hundred|thousand|million|billion|trillion)\b/gi,
       (_, sign: string, amount: string, scale: string) => `${amount} ${scale} ${CURRENCY[sign]![1]}`)
-    text = text.replace(/([$£€])(\d[\d,]*)(?:\.(\d{2}))?(?![\d.]*\d)/g, (_, sign: string, whole: string, part?: string) => {
+    // A comma after an amount belongs to the sentence.
+    text = text.replace(/([$£€])(\d+(?:,\d+)*)(?:\.(\d{2}))?(?!,?[\d.]*\d)/g, (_, sign: string, whole: string, part?: string) => {
       const [one, many, centOne, centMany] = CURRENCY[sign]!
       const major = `${whole} ${whole === '1' ? one : many}`
       return part && +part ? `${major} and ${+part} ${+part === 1 ? centOne : centMany}` : major

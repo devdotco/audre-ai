@@ -75,6 +75,10 @@ describe('narrator', () => {
     expect(await Promise.all(sentences.map(s => narrator.sentence(id, document, s, voice).then(Boolean)))).toEqual([true, false, false])
     library.saveSettings({ readTables: true, readCode: true }); expect(await narrator.sentence(id, document, sentences[1]!, voice)).toBeTruthy()
   })
+  test('a small table is read without being asked for', async () => {
+    const { narrator, id, document, sentences, voice } = setup([['Hi.']], new Tone(), [{ kind: 'table', text: 'Status | Limit\nSingle | $200', header: true, brief: true }])
+    expect(await Promise.all(sentences.map(s => narrator.sentence(id, document, s, voice).then(Boolean)))).toEqual([true, true, true])
+  })
   test('footnotes follow the settings', async () => {
     const { narrator, id, document, sentences, voice, library } = setup([['Hi.']], new Tone(), [{ kind: 'note', text: '1 By Ada.' }]), last = sentences.at(-1)!
     expect(await narrator.sentence(id, document, last, voice)).toBeNull(); library.saveSettings({ skipNotes: false }); expect(await narrator.sentence(id, document, last, voice)).toBeTruthy()

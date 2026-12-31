@@ -3,11 +3,12 @@
 export interface Part { text: string; x: number; right: number; /** Of its letters, where the line has others too. */ size?: number }
 export interface Placed { text: string; x: number; right: number; y: number; size: number; parts?: Part[] }
 interface Column { x: number; right: number }
-export interface Grid<L> { lines: L[]; text: string; header: boolean; x: number; right: number; y: number; low: number; columns: Column[]; /** It goes on with the table that ended the page before. */ goesOn?: boolean }
+export interface Grid<L> { lines: L[]; text: string; header: boolean; x: number; right: number; y: number; low: number; columns: Column[]; /** It goes on with the table that ended the page before. */ goesOn?: boolean; /** Nothing but its numbers says that it is a table. */ bare?: boolean }
 
 export const CAPTION = /^(?:table|tab\.)\s?(?:[A-Z]{0,2}\d|[IVX]+\b)/i, NOTE = /^(?:notes?|sources?|key)\b\s?[:.]/i
-const NUMBER = /^[^\p{L}]*\d[^\p{L}]*(?:[\p{L}%°/]{1,5}[^\p{L}]*)?$|^[-–—−✓✗×•*.]+$|^(?:n\/?a|yes|no)$/iu, YEAR = /^(?:19|20)\d\d$/
+const NUMBER = /^[^\p{L}]*\d[^\p{L}]*(?:[\p{L}%°/]{1,5}[^\p{L}]*)?$|^[-–—−✓✗×•*.]+$|^(?:n\/?a|yes|no)$/iu, YEAR = /^(?:19|20)\d\d$/, ORDER = /^\d+(?:st|nd|rd|th)$/
 const BULLET = /^[•▪◦‣●■]$/, LITTLE = /\b(?:the|an?|is|are|was|and|for|with|of|to|in|by|on|that|this|which|it|or)\b/gi
+const LEADERS = /(?:\s?\.){4,}/g
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length
 const middle = (v: number[]) => [...v].sort((a, b) => a - b)[v.length >> 1] ?? 0
 
@@ -64,6 +65,31 @@ function columnsFrom<L>(rows: Row<L>[], many: Row<L>[], alone: boolean): Column[
   return alone ? better ?? columnsOf(whole) : undefined
 }
 
+/** Without a title, few rows or only two columns are a table when every name has its number and the numbers stand under each other. */
+function bare<L>(filled: string[][], all: number, heads: string[], full: Full[], rows: Row<L>[], columns: Column[]): boolean {
+  const led = filled.some(c => c.join(' ').search(LEADERS) >= 0); filled = filled.map(c => c.map(x => x.replace(LEADERS, '').trim()))
+  const n = columns.length, values = filled.flatMap(c => c.slice(1).filter(Boolean)), named = heads.slice(1).every(h => /\p{L}{2}|%|\$/u.test(h)), amount = values.some(v => /[$€£¥%]|\d[.,]\d/.test(v))
+  // Dots lead to the numbers of pages too.
+  if ((led && !amount) || filled.length < (named && amount ? 2 : 3) || filled.length < all * 0.7 || values.length < filled.length * (n - 1) * 0.8) return false
+  if (values.some(v => !NUMBER.test(v)) || values.filter(v => /\d/.test(v)).length < values.length * 0.8 || values.every(v => YEAR.test(v))) return false
+  // Numbers among the names of columns are a row without a name, and rows that begin small go on from text above.
+  if (heads.some(h => /\d[.,]\d|[$€£¥]\s?\d/.test(h)) || /^\p{Ll}/u.test(filled[0]![0]!) || filled.some(c => NUMBER.test(c[0]!) && !/(?:19|20)\d\d/.test(c[0]!) && !ORDER.test(c[0]!))) return false
+  // A name whose dots lead to nothing has lost its number.
+  if (rows.some(r => r.cells.length === 1 && /^\p{Lu}/u.test(r.cells[0]!.text) && r.cells[0]!.text.search(LEADERS) >= 0)) return false
+  // Years and dates can be the names of rows, where the columns have theirs.
+  const word = (c: string[]) => /\p{L}{2}/u.test(c[0]!), dated = (c: string[]) => /(?:19|20)\d\d/.test(c[0]!)
+  if (!filled.every(c => word(c) || (dated(c) && named))) return false
+  // What to do on a line of a worksheet is text, and so is a sentence that ends in a number.
+  const lengths = filled.map(c => words(c[0]!)); if (middle(lengths) > 7 || Math.max(...lengths) > 16 || filled.some(c => /^(?:\d{1,2}[a-z]?\.|step \d|line \d)/i.test(c[0]!) || /[,;:]$|\p{L}\. \p{Lu}/u.test(c[0]!))) return false
+  // The pages in a list of contents, and things that are only counted.
+  const last = filled.map(c => c.at(-1)!); if (last.every(v => /^(?:\d{1,4}|[ivxl]+)$/.test(v)) && last.every((v, i) => !i || +v >= +last[i - 1]!)) return false
+  // Numbers in a column share an edge or a middle.
+  return columns.slice(1).every(k => {
+    const own = rows.filter(r => full.some(f => r.y <= f.y && r.y >= f.low)).flatMap(r => r.cells.filter(c => NUMBER.test(c.text) && c.x >= k.x - 1 && c.right <= k.right + 1)), wide = (f: (c: Part) => number) => { const v = own.map(f), m = middle(v); return v.filter(x => Math.abs(x - m) < 2.5).length >= v.length * 0.75 }
+    return own.length > 1 && (wide(c => c.right) || wide(c => c.x) || wide(c => (c.x + c.right) / 2))
+  })
+}
+
 function build<L extends Placed>(rows: Row<L>[], captioned: boolean, given?: Column[], /** Nothing else can be beside it. */ alone = false): Omit<Grid<L>, 'lines'> | undefined {
   const many = rows.filter(r => r.cells.length > 1), columns = given ?? (many.length >= (captioned ? 2 : 3) ? columnsFrom(rows, many, alone) : undefined); if (!columns) return
   const n = columns.length; let clashes = 0
@@ -98,7 +124,7 @@ function build<L extends Placed>(rows: Row<L>[], captioned: boolean, given?: Col
       if (up && (small(f.cells[0]!) || above < pitch * 0.85) && above < pitch * 1.2) { join(up, f); full.splice(i--, 1) }
     } else if (up && !f.cells[0] && !f.spans.length && above < pitch * 0.85 && f.cells.every(c => !c || !NUMBER.test(c))) { join(up, f); full.splice(i--, 1) }
   }
-  const data = (f: Full) => { const c = f.cells.slice(1).filter(Boolean); return c.length > 0 && c.filter(x => NUMBER.test(x) && !YEAR.test(x)).length >= c.length / 2 }
+  const data = (f: Full) => { const c = f.cells.slice(1).filter(Boolean); return c.length > 0 && c.filter(x => NUMBER.test(x) && !YEAR.test(x) && !ORDER.test(x)).length >= c.length / 2 }
   // The names of the columns can take several rows, some of them over more than one column.
   let from = full.findIndex((f, i) => data(f) && (!!f.cells[0] || f.cells.filter(c => /^\D?\d+\.\d+\D?$/.test(c)).length > 1) && i < 9); const numbers = from >= 0
   if (from < 0) from = captioned ? 1 : 0
@@ -121,19 +147,22 @@ function build<L extends Placed>(rows: Row<L>[], captioned: boolean, given?: Col
   }
   // Two rows without names of columns are too little to tell.
   if (!given && !heads.some(Boolean) && full.length < 3) return
-  const body = full.slice(from).map(f => { const c = [...f.cells]; for (const [a, , t] of f.spans) c[a] = `${c[a]} ${t.text}`.trim(); return c })
-  const filled = body.filter(c => c.filter(Boolean).length > 1), rest = filled.flatMap(c => c.slice(1).filter(Boolean)), share = rest.filter(c => NUMBER.test(c)).length / Math.max(1, rest.length)
-  if (filled.length < (given ? 1 : captioned ? 2 : 3) || rest.length < filled.length * (n - 1) * 0.5 || filled.length < body.length * 0.5) return
-  if (captioned ? share < 0.3 && rest.reduce((a, c) => a + words(c), 0) / rest.length > 4 : n < 3 || share < 0.6 || !numbers) return
+  let body = full.slice(from).map(f => { const c = [...f.cells]; for (const [a, , t] of f.spans) c[a] = `${c[a]} ${t.text}`.trim(); return c })
+  let filled = body.filter(c => c.filter(Boolean).length > 1), rest = filled.flatMap(c => c.slice(1).filter(Boolean)), share = rest.filter(c => NUMBER.test(c)).length / Math.max(1, rest.length)
+  const small = !captioned && !given && alone && !!numbers && bare(filled, body.length, heads, full.slice(from), rows, columns)
+  const plain = n > 2 && share >= 0.6 && filled.length > 2 && filled.filter(c => /\p{L}{2}/u.test(c[0]!)).length >= filled.length * 0.5
+  if (small) { body = body.map(c => c.map(x => x.replace(LEADERS, '').replace(/(?: \.)+$/, '').trim())); filled = body.filter(c => c.filter(Boolean).length > 1) }
+  if (filled.length < (given ? 1 : captioned || small ? 2 : 3) || rest.length < filled.length * (n - 1) * 0.5 || filled.length < body.length * 0.5) return
+  if (captioned ? share < 0.3 && rest.reduce((a, c) => a + words(c), 0) / rest.length > 4 : !small && (n < 3 || share < 0.6 || !numbers)) return
   if (rest.some(c => words(c) > 25) || body.flat().filter(c => c.includes('=')).length > rest.length * 0.15) return
   if (body.filter(c => c.some(x => /(?:\.\s?){5}/.test(x))).length > body.length * 0.2) return
-  if (filled.filter(c => /\p{L}{2}/u.test(c[0]!)).length < filled.length * (captioned ? 0.2 : 0.5)) return
+  if (!small && filled.filter(c => /\p{L}{2}/u.test(c[0]!)).length < filled.length * (captioned ? 0.2 : 0.5)) return
   // A list of contents, with its page numbers.
   const pages = filled.map(c => c[1]!); if (n === 2 && pages.length > 3 && pages.every(c => /^(?:\d{1,4}|[ivxl]+)$/.test(c)) && pages.filter((c, i) => i && +c < +pages[i - 1]!).length < pages.length * 0.15) return
   // Words among numbers come from something beside the table.
   for (let k = 1; k < n; k++) { const own = filled.map(c => c[k]!).filter(Boolean); if (own.filter(c => NUMBER.test(c)).length > own.length * 0.6 && own.some(c => words(c) > 3 && /\p{L}{3}/u.test(c))) return }
   const named = heads.slice(1).filter(Boolean).length >= (n - 1) / 2, line = (c: string[]) => c.map(x => x.replaceAll('|', '¦')).slice(0, c.findLastIndex(Boolean) + 1).join(' | ')
-  return { text: [...(heads.some(Boolean) ? [line(heads)] : []), ...body.map(line)].join('\n'), header: named, x: columns[0]!.x, right: columns.at(-1)!.right, y: rows[0]!.y, low: rows.at(-1)!.y, columns }
+  return { text: [...(heads.some(Boolean) ? [line(heads)] : []), ...body.map(line)].join('\n'), header: named, x: columns[0]!.x, right: columns.at(-1)!.right, y: rows[0]!.y, low: rows.at(-1)!.y, columns, ...(small && !plain && { bare: true }) }
 }
 
 /** The title of a table and the names of its columns, alone at the bottom of a page. The rest is on the next one. */
@@ -141,6 +170,13 @@ export function stub<L extends Placed>(lines: L[]): { lines: L[]; columns: Colum
   const rows = rowsOf(lines); while (/^[-–—\s]*(?:\d{1,4}|[ivxlc]+)[-–—\s]*$/i.test(rows.at(-1)?.cells.map(c => c.text).join(' ') ?? '')) rows.pop()
   const at = rows.findLastIndex(r => CAPTION.test(r.cells[0]!.text)), under = rows.slice(at + 1)
   return at < 0 || !under.length || under.length > 6 || (under.length > 3 || Math.max(...under.map(r => r.cells.length)) < 3) && under.some(r => r.cells.length < 2) || under.some((r, i) => rows[at + i]!.y - r.y > r.size * 3.3) ? undefined : { lines: rows.slice(at).flatMap(r => r.lines), columns: under.reduce((a, r) => r.cells.length >= a.cells.length ? r : a).cells }
+}
+
+/** Numbers go on beside it, so it is a piece of a wider table that was divided. */
+export function torn<L extends Placed>(g: Grid<L>, all: L[]): boolean {
+  if (!g.bare) return false
+  const own = new Set(g.lines), rows = rowsOf(g.lines), on = rows.filter(r => { const next = all.filter(l => !own.has(l) && Math.abs(l.y - r.y) < 3 && l.x > g.right).sort((a, b) => a.x - b.x)[0]; return next && NUMBER.test((next.parts?.[0]?.text ?? next.text).trim()) })
+  return on.length > rows.length * 0.3
 }
 
 /** The tables on a page or in a column. It would rather miss one than take text for one. */

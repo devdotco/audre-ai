@@ -9,14 +9,14 @@ import { drawn, labels, PICTURE, rules, type Box, type Rules } from './art.ts'
 import { asks, boxes, choices, numbered, settle as inOrder } from './form.ts'
 import { entries } from './entries.ts'
 import { listed, lists } from './lists.ts'
-import { CAPTION, grids, stub, type Grid, type Part } from './grid.ts'
+import { CAPTION, grids, stub, torn, type Grid, type Part } from './grid.ts'
 import { pairs, type Area } from './pairs.ts'
 import { marginal, textEdges } from './margin.ts'
 import { hyphens } from './plain.ts'
 
 export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string; /** In a form: begins a paragraph or does not, and says nothing worth hearing. */ fresh?: boolean; aside?: boolean; choice?: boolean; /** A note in the margin beside a table. */ note?: boolean }
 export interface Page { number: number; width: number; height: number; lines: Line[]; /** Where it is drawn on, for a page with the title of a picture. */ art?: Box[]; /** The lines that divide a form. */ rules?: Rules }
-interface Paragraph { text: string; size: number; page: number; kind?: 'note' | 'formula' | 'table'; header?: boolean }
+interface Paragraph { text: string; size: number; page: number; kind?: 'note' | 'formula' | 'table'; header?: boolean; brief?: boolean }
 
 const MAX_PAGES = 5000
 /** One number, as in a column of them. */
@@ -415,7 +415,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   let ending: { grid: Grid<Line>; table: Paragraph; page: number } | undefined
   for (const page of kept) {
     // The numbered lines of a form are there to be read, however much they look like a table.
-    const asked = (g: Grid<Line>) => !page.rules || !numbered(g.lines)
+    const asked = (g: Grid<Line>) => (!page.rules || !numbered(g.lines)) && !torn(g, page.lines)
     let firstOnPage = true; const from = paragraphs.length ? paragraphs.length - 1 : 0, numbers = new Set<number>()
     // A table across the page is one piece, wherever the columns are. The others are looked for in each column.
     const divided: Area<Line>[] = read || page.rules ? [{ lines: page.lines, side: false }] : areas(page), whole = read ? [] : across(divided, ending?.page === page.number - 1 ? ending.grid : undefined).filter(asked), inWhole = new Set(whole.flatMap(g => g.lines)), stand = whole.map((g): Line => ({ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }))
@@ -456,8 +456,8 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
       let i = 0, piece: Paragraph | undefined
       kept.forEach(line => {
         if (line.grid) {
-          const g = line.grid, table: Paragraph = { text: g.text, size: body, page: page.number, kind: 'table', header: g.header }; piece = undefined
-          if (g.goesOn && ending) { const [names] = ending.table.text.split('\n', 1), rest = g.text.split('\n'); ending.table.text += `\n${(rest[0] === names ? rest.slice(1) : rest).join('\n')}`; ending = { ...ending, grid: g, page: page.number } } else { waiting.push(table); ending = { grid: g, table, page: page.number } }
+          const g = line.grid, table: Paragraph = { text: g.text, size: body, page: page.number, kind: 'table', header: g.header, brief: !!g.bare && g.columns.length < 4 && g.text.split('\n').length * g.columns.length <= 24 }; piece = undefined
+          if (g.goesOn && ending) { const [names] = ending.table.text.split('\n', 1), rest = g.text.split('\n'); ending.table.brief = false; ending.table.text += `\n${(rest[0] === names ? rest.slice(1) : rest).join('\n')}`; ending = { ...ending, grid: g, page: page.number } } else { waiting.push(table); ending = { grid: g, table, page: page.number } }
           // Only a table at the bottom of the page can go on. Small print may stand below it.
           if (page.lines.some(l => l.y < g.low - 2 && l.size > body * 0.92 && !g.lines.includes(l))) ending = undefined
           return
@@ -498,7 +498,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
 
   const isHeading = (p: Paragraph) => !p.kind && p.size >= body * 1.18 && p.text.length < 200
   const headingSizes = [...new Set(paragraphs.filter(isHeading).map(p => Math.round(p.size)))].sort((a, b) => b - a)
-  const blocks: RawBlock[] = paragraphs.map(p => p.kind ? { kind: p.kind, text: p.text, page: p.page, ...(p.header ? { header: true } : {}) } : isHeading(p)
+  const blocks: RawBlock[] = paragraphs.map(p => p.kind ? { kind: p.kind, text: p.text, page: p.page, ...(p.header ? { header: true } : {}), ...(p.brief ? { brief: true } : {}) } : isHeading(p)
     ? { kind: 'heading', text: p.text, level: Math.min(6, headingSizes.indexOf(Math.round(p.size)) + 1), page: p.page }
     : /^[•▪◦‣●■]\s*/.test(p.text) ? { kind: 'listItem', text: p.text.replace(/^[•▪◦‣●■]\s*/, ''), page: p.page } : { kind: 'paragraph', text: p.text, page: p.page })
 
