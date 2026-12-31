@@ -21,7 +21,9 @@ function rowsOf<L extends Placed>(lines: L[]): Row<L>[] {
     if (row && row.y - l.y <= Math.min(2, l.size * 0.25)) { row.cells.push(...cells); row.lines.push(l); row.size = Math.max(row.size, l.size) } else rows.push({ y: l.y, size: l.size, cells: [...cells], lines: [l] })
   }
   for (const r of rows) {
-    r.cells.sort((a, b) => a.x - b.x)
+    r.cells.sort((a, b) => a.x - b.x); const every = r.cells
+    // Dots that lead the eye to a number are not cells. A dot alone can be: some tables print it for what is not known.
+    const dot = (c?: Part) => !!c && /^[.\s]+$/.test(c.text), near = (a?: Part, b?: Part) => dot(a) && dot(b) && b!.x - a!.right < r.size * 2.5, runs = r.cells.map((c, i, all) => near(all[i - 1], c) || near(c, all[i + 1])); if (runs.filter(Boolean).length > 2) r.cells = every.some((_, i) => !runs[i]) ? every.filter((_, i) => !runs[i]) : [{ text: '.', x: every[0]!.x, right: every.at(-1)!.right }]
     // A bullet belongs to what follows it.
     // So does the sign of a currency, which can stand apart at the edge of its column.
     r.cells = r.cells.flatMap((c, i, all) => { const next = all[i + 1], last = all[i - 1], coin = (a?: Part, b?: Part) => !!a && !!b && /^[$€£¥]$/.test(a.text) && /^[(\d]/.test(b.text) && b.x - a.right < r.size * 4; return coin(c, next) ? [] : [coin(last, c) ? { ...c, text: last!.text + c.text, x: last!.x } : c] })
