@@ -7,6 +7,7 @@ import { letterOf, looksLikeWords, looksNumbered, restore } from './glyphs.ts'
 import type { Recognizer } from './ocr.ts'
 import { drawn, labels, PICTURE, rules, type Box, type Rules } from './art.ts'
 import { asks, boxes, choices, numbered, settle as inOrder } from './form.ts'
+import { entries } from './entries.ts'
 import { CAPTION, grids, stub, type Grid, type Part } from './grid.ts'
 import { pairs, type Area } from './pairs.ts'
 import { hyphens } from './plain.ts'
@@ -188,7 +189,7 @@ export function toLines(items: Item[], walls: Rules['down'] = []): Line[] {
 }
 
 /** Left column before right, for any number of columns. Full-width lines divide the page into bands, each with columns of its own or none. */
-export function readingOrder(lines: Line[], width: number, left = 0): Line[][] {
+export function readingOrder(lines: Line[], width: number, left = 0, /** One column of a page. */ inner = false): Line[][] {
   const sorted = [...lines].sort((a, b) => b.y - a.y || a.x - b.x), bands = (x: number) => {
     const out: { lines: Line[]; across: boolean }[] = []
     for (const l of sorted) { const across = l.x < x && l.right > x; if (out.at(-1)?.across === across) out.at(-1)!.lines.push(l); else out.push({ lines: [l], across }) }
@@ -208,13 +209,15 @@ export function readingOrder(lines: Line[], width: number, left = 0): Line[][] {
     else for (const b of bands(x)) if (!b.across) { const l = b.lines.filter(l => l.right <= x), r = b.lines.filter(l => l.x >= x); if (columnsAt(l, r)) score += b.lines.length }
     if (score > (best?.score ?? 0)) best = { x, score, few }
   }
+  // In a column of its own, or where there are no columns, a list in two parts is read entry by entry.
+  const list = !best || inner ? entries(lines) : undefined; if (list && (!best || !best.few || (best.x > list.from - 1 && best.x < list.to + 1))) return list.take().flatMap(e => e.cell ? [e.lines] : readingOrder(e.lines, width, left, inner))
   if (!best) return [sorted]
   const { x, few } = best, columns: Line[][] = []; let whole: Line[] = []
   const flush = () => { if (whole.length) columns.push(whole); whole = [] }
   for (const b of bands(x)) {
     const l = b.lines.filter(l => l.right <= x), r = b.lines.filter(l => l.x >= x)
     if (b.across || (!few && !columnsAt(l, r))) { whole.push(...b.lines); continue }
-    flush(); if (l.length) columns.push(...readingOrder(l, x - left, left)); if (r.length) columns.push(...readingOrder(r, left + width - x, x))
+    flush(); if (l.length) columns.push(...readingOrder(l, x - left, left, true)); if (r.length) columns.push(...readingOrder(r, left + width - x, x, true))
   }
   flush(); return columns
 }
@@ -362,6 +365,8 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
     if (/^[—–_-]{4,}$/.test(l.text)) return false
     // The titles of tables and pictures at the top of several pages are alike but for their numbers, and so are the notes below them.
     if (CAPTION.test(l.text) || PICTURE.test(l.text) || (/^(?:notes?|sources?)\s?:/i.test(l.text) && page.lines.some(o => CAPTION.test(o.text) || PICTURE.test(o.text)))) return true
+    // What stands in a box of a form is not a header, though each copy of the form has it.
+    if (page.rules?.down.some(r => r.to - r.from > 14 && r.from < l.y + l.size * 0.4 && r.to > l.y + l.size * 0.2)) return true
     // The number of a line of a form, near the bottom.
     if (page.rules && /^\d{1,2}[a-z]?$/.test(l.text) && page.lines.some(o => o.x >= l.right && o.x - l.right < l.size * 5 && Math.abs(o.y - l.y) < 2 && /\p{L}{3}/u.test(o.text))) return true
     const drop = !marks(l, page) && (header(l, page) || margin(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text)))
