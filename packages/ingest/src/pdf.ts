@@ -7,7 +7,7 @@ import { letterOf, looksLikeWords, looksNumbered, restore } from './glyphs.ts'
 import type { Recognizer } from './ocr.ts'
 import { drawn, labels, PICTURE, rules, type Box, type Rules } from './art.ts'
 import { asks, boxes, choices, numbered, settle as inOrder } from './form.ts'
-import { entries } from './entries.ts'
+import { entries, stacks } from './entries.ts'
 import { listed, lists } from './lists.ts'
 import { CAPTION, grids, stub, torn, type Grid, type Part } from './grid.ts'
 import { pairs, type Area } from './pairs.ts'
@@ -214,7 +214,7 @@ export function readingOrder(lines: Line[], width: number, left = 0, /** One col
   }
   // In a column of its own, or where there are no columns, a list in two parts is read entry by entry.
   const list = !best || inner ? entries(lines) : undefined; if (list && (!best || !best.few || (best.x > list.from - 1 && best.x < list.to + 1))) return list.take().flatMap(e => e.cell ? [e.lines] : readingOrder(e.lines, width, left, inner))
-  if (!best) return [sorted]
+  if (!best) return stacks(sorted)
   const { x, few } = best, columns: Line[][] = []; let whole: Line[] = []
   const flush = () => { if (whole.length) columns.push(whole); whole = [] }
   for (const b of bands(x)) {
