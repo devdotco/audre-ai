@@ -38,7 +38,7 @@ Academic writing is full of marks made for the eye. By default Audre leaves out 
 
 [[speech]]
 
-Tables and blocks of code are skipped unless you turn them on in Settings. So are formulas on their own line, because PDFs rarely store them in a way that can be read as text. If you turn them on, expect them to sound wrong. Mathematics inside a sentence is read, and long expressions are hard to follow by ear.
+Tables are shown with their rows and columns, also when they go on over a page. A complicated one can come out as plain text or with a cell out of place, so check important numbers on the printed page. While you listen, tables and blocks of code are skipped unless you turn them on in Settings. So are formulas on their own line, because PDFs rarely store them in a way that can be read as text. If you turn them on, expect them to sound wrong. Mathematics inside a sentence is read, and long expressions are hard to follow by ear.
 
 ## When it will not work
 
