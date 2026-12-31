@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { speechText } from '@audre/document-format'
 import { importFile } from '../src/index.ts'
 import { htmlToBlocks } from '../src/html.ts'
-import { layoutToSections, readingOrder, toLines, type Line } from '../src/pdf.ts'
+import { besides, layoutToSections, readingOrder, toLines, type Line } from '../src/pdf.ts'
 import { hyphens } from '../src/plain.ts'
 
 const item = (text: string, x: number, y: number, width = text.length * 5, size = 10) => ({ text, x, y, width, size })
@@ -62,6 +62,47 @@ test('a word that is divided before a hyphen of its own keeps both', () => {
 test('a row of dots is a pause, and a sign for a missing letter is nothing', () => {
   expect(speechText('Methods . . . . . . . 12')).toBe('Methods, twelve'.replace('twelve', speechText('12')))
   expect(speechText('Filing status.......5')).toBe('Filing status, 5'); expect(speechText('Wait... what?')).toBe('Wait... what?'); expect(speechText('a\uFFFDb')).toBe('ab')
+})
+
+describe('labels and notes beside the text', () => {
+  const line = (text: string, x: number, y: number, width: number, size = 10): Line => ({ text, x, y, right: x + width, size })
+  const body = (n: number, x: number, top: number, name: string, width = 400) => Array.from({ length: n }, (_, i) => line(`the ${name} goes on in line ${i}${i === n - 1 ? '.' : ''}`, x, top - i * 12, width))
+  const read = (...pages: Line[][]) => layoutToSections(pages.map((lines, i) => ({ number: i + 1, width: 612, height: 792, lines })), [], 'T').sections.flatMap(s => s.blocks).map(b => `${b.kind}: ${b.text}`)
+  const said = (n: number, name: string) => Array.from({ length: n }, (_, i) => `the ${name} goes on in line ${i}`).join(' ') + '.'
+  test('a label comes whole, before the text it stands beside', () => {
+    expect(read([...body(4, 122, 600, 'first'), line('Step 2:', 36, 601, 34), line('Multiple Jobs', 36, 586, 64), line('or Spouse', 36, 574, 50), ...body(3, 122, 530, 'second'), line('Step 3:', 36, 529, 34)]))
+      .toEqual(['paragraph: Step 2: Multiple Jobs or Spouse', `paragraph: ${said(4, 'first')}`, 'paragraph: Step 3:', `paragraph: ${said(3, 'second')}`])
+  })
+  test('a small note waits for the end of the paragraph, and its number is a mark in the text', () => {
+    expect(read([...body(5, 72, 600, 'story', 300), line('2 This is said in the margin,', 407, 588, 120, 8), line('and it has two lines.', 407, 578, 100, 8), ...body(3, 72, 510, 'rest', 300)]))
+      .toEqual([`paragraph: ${said(5, 'story')}`, 'note: 2 This is said in the margin, and it has two lines.', `paragraph: ${said(3, 'rest')}`])
+  })
+  test('a margin that is known from other pages also counts beside a heading or a short line', () => {
+    const page = (n: number) => [...body(4, 72, 600, `page ${'abcd'[n]}`, 340), line('Definition.', 439, 588, 50, 8)]
+    expect(read(page(0), page(1), page(2), [line('SEC. 3. COMMISSION RULES.', 72, 640, 160), line('15 USC 7202.', 439, 640, 50, 8), ...body(4, 72, 600, 'last', 340)]).slice(-3)).toEqual(['paragraph: SEC. 3. COMMISSION RULES.', 'note: 15 USC 7202.', `paragraph: ${said(4, 'last')}`])
+  })
+  test('a short line in one of two columns is not a label', () => {
+    const two = [...body(6, 40, 600, 'left', 250), line('A short end', 40, 528, 60), line('Heading', 40, 490, 50), ...body(4, 40, 460, 'more', 250), ...body(16, 320, 600, 'right', 250)]
+    expect(besides(two, 612).sides).toEqual([])
+  })
+  test('the names of the rows of a table, the rest of a broken line, and a formula are not labels', () => {
+    const rows = body(6, 200, 600, 'row')
+    expect(besides([...rows, ...rows.map((l, i) => line(`Name ${i}`, 60, l.y, 50))], 612).sides).toEqual([])
+    expect(besides([...rows, line('parameters', 140, 588, 48)], 612).sides).toEqual([])
+    expect(besides([...rows, line('log x = max y', 60, 591, 60)], 612).sides).toEqual([])
+  })
+  test('small text in the names of a table is read, not taken for a note', () => {
+    const small = body(4, 200, 560, 'cell').map(l => ({ ...l, size: 8 }))
+    expect(read([...body(12, 40, 780 - 80, 'text', 520), ...small, line('Banking', 40, 560, 50, 8)])).toContain('paragraph: Banking')
+  })
+  test('a large bullet does not make a heading of its text, and begins a new item', () => {
+    const items = toLines([0, 1, 2].flatMap(i => [item('•', 50, 600 - i * 12, 5, 13), item(`Bring the thing ${i}`, 62, 600 - i * 12, 200)]))
+    expect(read([...items, ...body(8, 50, 540, 'text')]).slice(0, 3)).toEqual([0, 1, 2].map(i => `listItem: Bring the thing ${i}`))
+  })
+  test('a page with a great many short lines does not take long', () => {
+    const started = Date.now(), many = Array.from({ length: 1500 }, (_, i) => line('and the word', (i % 4) * 150, 780 - i * 0.5, i % 5 ? 100 : 220))
+    besides(many, 612); expect(Date.now() - started).toBeLessThan(1500)
+  })
 })
 
 describe('articles', () => {

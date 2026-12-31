@@ -91,6 +91,7 @@ const RAISED = ['\uE000', '\uE001'] as const
 /** "m²" and "sin²" are powers. After any other word, a raised number names a note or a source. */
 const settle = (text: string, notes: ReadonlySet<number>) => text.replace(/(\p{L}*)\s?\uE000([^\uE001]*)\uE001/gu, (_, word: string, n: string) => word + (!notes.has(+n) && /^(?:[kcdmnµμ]?m|ft|in|mi|yd|sec|sin|cos|tan|sinh|cosh|tanh|log|ln|exp|dist)$/.test(word) && /^\d$/.test(n) ? power(n) : `[${n}]`))
 
+const BULLET = /^\s*[•▪◦‣●■]\s*$/
 type Item = { text: string; x: number; y: number; width: number; size: number }
 /** Raised and lowered characters, each with the larger one it belongs to. They sit on a line of their own, a little above or below. */
 function scripts(items: Item[]): Map<Item, Item> {
@@ -146,20 +147,25 @@ export function toLines(items: Item[]): Line[] {
     rowOf.set(item, row ?? rows.at(-1)!)
   }
   for (const [item, base] of small) rowOf.get(base)!.push(item)
-  const lines: Line[] = [], ends = gutters(rows)
+  const lines: Line[] = [], ends = gutters(rows), starts = new Map<string, number>(), spot = (i: Item, d = 0) => `${Math.round(i.x / 2) + d} ${Math.round(i.size * 2)}`
+  // Small text that begins at the same place in several rows is a note in the margin.
+  for (const i of items) starts.set(spot(i), (starts.get(spot(i)) ?? 0) + 1)
+  const aligned = (i: Item) => [-1, 0, 1].reduce((n, d) => n + (starts.get(spot(i, d)) ?? 0), 0) >= 3
   for (const [r, row] of rows.entries()) {
     const divided = (from: number, to: number) => { for (let x = Math.max(0, Math.ceil(from / 2)); x <= to / 2 && x < ends[r]!.length; x++) if (ends[r]![x]) return true; return false }
     let line: Line | undefined, before: Item | undefined
     for (const item of row.sort((a, b) => a.x - b.x)) {
       const gap = line ? item.x - line.right : 0
-      if (!line || gap > Math.max(line.size, item.size) * 1.4 || (gap > 4 && divided(line.right, item.x))) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size })
+      if (!line || gap > Math.max(line.size, item.size) * 1.4 || (gap > 4 && divided(line.right, item.x)) || (gap > Math.max(line.size, item.size) * 0.7 && item.size < line.size * 0.87 && !small.has(item) && !BULLET.test(line.text) && aligned(item))) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size })
       else {
+        // A bullet is often larger than its text, which is not a heading for that.
+        const bullet = BULLET.test(line.text)
         // The number of a footnote after a word. After a number or a single letter it is more likely a power.
         const own = item.text.trim(), up = item.size <= line.size * 0.8 && item.y - line.y > line.size * 0.15
         // After a lowered letter it is a power too: the square of g with a small t.
         const raised = up && !(before && small.has(before)) && /^\d{1,3}(?:\s?[,–-]\s?\d{1,3})*$/.test(own) && /(?:\p{L}{2}|[.,;:!?”"’])\s?$/u.test(line.text)
         line.text += raised ? RAISED[0] + own + RAISED[1] : up && /^[-−–]?\d{1,3}$/.test(own) && /[\p{L}\p{N})\]}|‖]$/u.test(line.text) ? power(own) : small.has(item) ? own : (gap > item.size * 0.15 && !/\s$/.test(line.text) && !/^\s/.test(item.text) ? ' ' : '') + item.text
-        line.right = Math.max(line.right, item.x + item.width); line.size = Math.max(line.size, item.size)
+        line.size = bullet ? item.size : Math.max(line.size, item.size); line.right = Math.max(line.right, item.x + item.width)
       }
       before = item
     }
@@ -197,6 +203,46 @@ export function readingOrder(lines: Line[], width: number, left = 0): Line[][] {
     flush(); if (l.length) columns.push(...readingOrder(l, x - left, left)); if (r.length) columns.push(...readingOrder(r, left + width - x, x))
   }
   flush(); return columns
+}
+
+export interface Side { lines: Line[]; at: Line; left: boolean; /** In a strip that is known. */ sure: boolean }
+/** Where a strip begins, and on which side. */
+const stripOf = (x: number, left: boolean) => `${left}${Math.round(x / 4)}`
+/**
+ * Labels and notes that stand in a narrow strip beside the text, as in forms, laws and textbooks.
+ * Each goes with the line it stands next to. What is left is the text, without them.
+ */
+export function besides(lines: Line[], width: number, strips: ReadonlySet<string> = new Set()): { text: Line[]; sides: Side[] } {
+  if (lines.length > 1500) return { text: lines, sides: [] }
+  const sorted = [...lines].sort((a, b) => b.y - a.y || a.x - b.x), narrow = (l: Line) => l.right - l.x <= width * 0.26, prose = sorted.filter(l => l.right - l.x >= width * 0.3 && l.text.match(PROSE))
+  if (prose.length < 3 && !strips.size) return { text: lines, sides: [] }
+  const over = (a: Line, x: number, right: number) => a.x < right && a.right > x
+  const blocks: Line[][] = []
+  for (const l of sorted) if (narrow(l)) {
+    const block = blocks.findLast(b => { const last = b.at(-1)!; return last.y - l.y <= Math.max(last.size, l.size) * 1.65 && (Math.abs(b[0]!.x - l.x) < l.size * 2 || (last.y - l.y < l.size && last.right <= l.x && l.x - last.right < l.size)) })
+    if (block) block.push(l); else blocks.push([l])
+  }
+  const sides: Side[] = [], taken = new Set<Line>()
+  for (const block of blocks) {
+    const x = Math.min(...block.map(l => l.x)), right = Math.max(...block.map(l => l.right)), size = Math.max(...block.map(l => l.size)), top = block[0]!.y, bottom = block.at(-1)!.y
+    if (right - x > width * 0.26 || !block.some(l => /\p{L}{3}/u.test(l.text))) continue
+    const own = new Set(block), near = sorted.filter(l => !own.has(l) && l.y < top + size * 0.9 && l.y > bottom - size * 0.9)
+    const known = [true, false].find(l => [-1, 0, 1].some(d => strips.has(stripOf(x + d * 4, l)))), beside = near.filter(l => prose.includes(l)), next = beside.length || known === undefined ? beside : near, left = !!next[0] && next[0].x > right
+    // It is alone in its strip, at the outside, and all the text is on the other side.
+    if (!next.length || near.some(l => over(l, x - 2, right + 2) || (left ? l.right <= x : l.x >= right)) || !next.every(l => left ? l.x >= right + 4 : l.right <= x - 4)) continue
+    // The rest of a line that a missing sign or a wide space has broken.
+    if (block.length === 1 && near.some(l => Math.abs(l.y - top) < 1 && l.size < size * 1.1 && (left ? l.x - right : x - l.right) < size * 3)) continue
+    // A piece of a formula.
+    if (known !== left && block.some(l => SIGNS.test(l.text))) continue
+    // A strip that also holds lines of text, which end where the other text begins, is a column.
+    const from = Math.min(...next.map(l => l.x)), to = Math.max(...next.map(l => l.right))
+    if (sorted.some(l => !own.has(l) && !narrow(l) && over(l, x, right) && !over(l, from + 4, to - 4))) continue
+    // The names of the rows of a table, one for each line beside them.
+    if (left && block.length > 1 && block.filter(l => near.some(n => Math.abs(n.y - l.y) < 0.5)).length > block.length * 0.7 && !block.slice(1).every(l => /^[\p{Ll}(]/u.test(l.text))) continue
+    const at = near.find(l => l.y <= top + size * 0.7 && next.includes(l)) ?? next.at(-1)!
+    sides.push({ lines: block, at, left, sure: known === left }); block.forEach(l => taken.add(l))
+  }
+  return { text: lines.filter(l => !taken.has(l)), sides: sides.filter(s => !taken.has(s.at)) }
 }
 
 /** Signs that text does not have. */
@@ -294,12 +340,26 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   const body = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10
 
   const joined = hyphens(function* () { for (const p of kept) for (const l of p.lines) yield l.text }(), false)
+  // Notes in a margin stand in the same place on many pages, also next to a heading or a short line. The last column of a table is as large as the rest of it.
+  const counts = new Map<string, number>()
+  for (const p of kept) for (const s of besides(p.lines, p.width).sides) if (s.left || s.lines[0]!.size <= s.at.size * 0.92) { const key = stripOf(Math.min(...s.lines.map(l => l.x)), s.left); counts.set(key, (counts.get(key) ?? 0) + 1) }
+  const strips = new Set([...counts].filter(([, n]) => n >= 3).map(([key]) => key))
   const paragraphs: Paragraph[] = []
   // A note waits for the end of the paragraph that runs around it, often on the next page.
   const waiting: Paragraph[] = []; let noted = 0, before: Paragraph | undefined
   for (const page of kept) {
     let firstOnPage = true; const from = paragraphs.length ? paragraphs.length - 1 : 0, numbers = new Set<number>()
-    for (const all of readingOrder(page.lines, page.width)) {
+    const { text, sides } = besides(page.lines, page.width, strips), standing = new Map<Line, Side[]>()
+    for (const s of sides) standing.set(s.at, [...standing.get(s.at) ?? [], s])
+    // Labels in the size of the text come before what they stand next to. Notes in small type wait for the end of the paragraph, like footnotes.
+    const place = (side: Side, starts: boolean) => {
+      const said = side.lines.map(l => l.text).reduce((a, b) => joined(a, b)), size = Math.max(...side.lines.map(l => l.size)), small = size <= body * 0.92 && (size <= side.at.size * 0.92 || (side.sure && !side.left)), digits = small ? /^(\d{1,3})\s?(?=[\p{L}“"‘(])/u.exec(said)?.[1] : undefined
+      if (digits) numbers.add(+digits)
+      const p: Paragraph = { text: said, size, page: page.number, ...(small ? { kind: 'note' as const } : {}) }
+      if (side.left && starts && !small) { paragraphs.push(...waiting.splice(0), p); return true }
+      waiting.push(p); return false
+    }
+    for (const all of readingOrder(text, page.width)) {
       const { text: kept, notes, numbers: found, last: counted } = footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined, joined); noted = counted; found.forEach(n => numbers.add(n))
       // A scan has specks and misread letters, which look much the same.
       const aside = read ? [] : loose(kept, body), column = kept.filter((_, i) => !aside[i])
@@ -308,7 +368,8 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
       const leading = gaps[Math.floor(gaps.length / 3)] ?? body * 1.2
       let i = 0, piece: Paragraph | undefined
       kept.forEach((line, k) => {
-        if (aside[k]) { if (piece && waiting.at(-1) === piece) piece.text += ` ${line.text}`; else waiting.push(piece = { text: line.text, size: body, page: page.number, kind: 'formula' }); return }
+        const beside = standing.get(line) ?? []; standing.delete(line)
+        if (aside[k]) { for (const s of beside) place(s, false); if (piece && waiting.at(-1) === piece) piece.text += ` ${line.text}`; else waiting.push(piece = { text: line.text, size: body, page: page.number, kind: 'formula' }); return }
         piece = undefined
         const previous = column[i++ - 1], last = paragraphs.at(-1)
         const sameSize = last && Math.abs(last.size - line.size) < body * 0.12
@@ -323,13 +384,18 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
           join = !!sameSize && !ended && (/^[\p{Ll}\d(“"‘']/u.test(line.text) || /-$/.test(last!.text)) && (last!.size <= body * 1.15)
           if (firstOnPage && last && page.number - last.page > 40) join = false
         }
+        if (/^[•▪◦‣●■]\s/.test(line.text)) join = false
+        const labels = beside.filter(s => s.left && (!join || ended)), later = beside.filter(s => !labels.includes(s))
+        if (labels.map(s => place(s, true)).some(Boolean)) join = false
         if (join && last) last.text = joined(last.text, line.text)
         else { paragraphs.push(...waiting.splice(0), { text: line.text, size: line.size, page: page.number }) }
+        for (const s of later) place(s, false)
         firstOnPage = false
       })
       waiting.push(...notes.map(text => ({ text, size: body, page: page.number, kind: 'note' as const })))
       if (notes.length) before = waiting.at(-1)
     }
+    for (const s of [...standing.values()].flat()) place(s, false)
     for (const p of paragraphs.slice(from)) p.text = settle(p.text, numbers)
   }
 
@@ -339,7 +405,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   const headingSizes = [...new Set(paragraphs.filter(isHeading).map(p => Math.round(p.size)))].sort((a, b) => b - a)
   const blocks: RawBlock[] = paragraphs.map(p => p.kind ? { kind: p.kind, text: p.text, page: p.page } : isHeading(p)
     ? { kind: 'heading', text: p.text, level: Math.min(6, headingSizes.indexOf(Math.round(p.size)) + 1), page: p.page }
-    : /^[•▪◦‣]\s*/.test(p.text) ? { kind: 'listItem', text: p.text.replace(/^[•▪◦‣]\s*/, ''), page: p.page } : { kind: 'paragraph', text: p.text, page: p.page })
+    : /^[•▪◦‣●■]\s*/.test(p.text) ? { kind: 'listItem', text: p.text.replace(/^[•▪◦‣●■]\s*/, ''), page: p.page } : { kind: 'paragraph', text: p.text, page: p.page })
 
   const starts = new Map<number, string>()
   const simple = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')

@@ -77,7 +77,8 @@ test.describe('the free library', () => {
     await box.fill('bronte'); await expect(shown).toHaveText([/Wuthering Heights/]); await box.fill('ALICES  carroll'); await expect(shown).toHaveText([/Wonderland/]); await expect(page.getByRole('status')).toHaveText(`1 of ${all} books`)
     await box.fill('zzz'); await expect(page.getByText('No book here matches that.')).toBeVisible(); await page.getByRole('button', { name: 'Show all books' }).click(); await expect(shown).toHaveCount(all); await expect(page).toHaveURL('/books')
     await page.getByLabel('Subject').selectOption('Philosophy'); await expect(shown.filter({ hasText: 'Meditations' })).toHaveCount(1); await page.getByLabel('Length').selectOption('long'); await expect(shown.filter({ hasText: 'Meditations' })).toHaveCount(0)
-    await page.goto('/books#q=dracula'); await page.reload(); await expect(box).toHaveValue('dracula'); await expect(shown).toHaveCount(1); await shown.getByRole('link').click(); await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dracula')
+    // From another page, as a shared link is. Next writes the address once more just after a choice, which would undo a jump made within the same moment.
+    await page.goto('about:blank'); await page.goto('/books#q=dracula'); await expect(box).toHaveValue('dracula'); await page.reload(); await expect(box).toHaveValue('dracula'); await expect(shown).toHaveCount(1); await shown.getByRole('link').click(); await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dracula')
   })
   test('reads from the first chapter to the next, downloads the file and copies its address', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']); await page.goto('/books/lewis-carroll-alices-adventures-in-wonderland')
