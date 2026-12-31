@@ -128,7 +128,7 @@ export function labels<L extends Spot>(lines: L[], art: readonly Box[], body: nu
     const inside = lines.filter(l => l.x > box.x - 6 && l.right < box.right + 6 && l.y > box.y - 2 && l.y < box.top), size = (all: L[]) => all.reduce((n, l) => n + l.text.length, 0)
     // It can be a table too, with its own title.
     const title = lines.find(l => CAPTION.test(l.text) && over(l, box.x, box.right) > 0 && Math.min(Math.abs(l.y - box.top), Math.abs(box.y - l.y)) < 40)
-    if (title && grids([title, ...inside.filter(l => l !== title)]).some(g => g.lines.length > inside.length * 0.6)) continue
+    if (title && grids([title, ...inside.filter(l => l !== title)]).some(g => !g.bare && g.lines.length > inside.length * 0.6)) continue
     if (size(inside.filter(l => text.has(l))) > size(inside) * 0.35) continue
     // Names of axes stand just outside, and others just outside those.
     const area = { ...box }, own: L[] = []

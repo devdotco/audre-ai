@@ -51,6 +51,7 @@ describe('sentences', () => {
 test.each([
   ['Mr. Ito paid $1.', 'Mister Ito paid 1 dollar.'],
   ['It was $1,250.75 then.', 'It was 1250 dollars and 75 cents then.'],
+  ['From $5, then $1,650, or £3,300, to $1,234,567.', 'From 5 dollars, then 1650 dollars, or 3300 pounds, to 1234567 dollars.'],
   ['About 10⁶ tokens, 5 m² and 10⁻³ of x³.', 'About 10 to the power of 6 tokens, 5 m squared and 10 to the power of minus 3 of x cubed.'],
   ['A $1.2 million deal, up 5%.', 'A 1.2 million dollar deal, up 5 percent.'],
   ['From 1914–1918', 'From 19 14 to 19 18'],

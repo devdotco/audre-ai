@@ -25,10 +25,10 @@ export const deviceVoiceName = (uri: string): string => shortName(local().find(v
 export const deviceLanguage = (uri: string): string | undefined => local().find(v => v.voiceURI === uri)?.lang
 export const languageName = (tag: string): string => { try { return new Intl.DisplayNames([navigator.language, 'en'], { type: 'language' }).of(tag.replace('_', '-')) ?? tag } catch { return tag } }
 
-export interface Passage { text: string; kind: string; reference?: boolean; /** Of the columns of its table. */ names?: string | undefined }
+export interface Passage { text: string; kind: string; reference?: boolean; /** A small table, which is read aloud anyway. */ brief?: boolean | undefined; /** Of the columns of its table. */ names?: string | undefined }
 export interface Reading extends SpeechOptions { readTables: boolean; readCode: boolean; skipReferences: boolean; skipNotes: boolean; skipFormulas: boolean }
 /** Passages the settings leave out. The player goes past these without asking for each one. */
-export const leftOut = ({ kind, reference }: Omit<Passage, 'text'>, o: Reading): boolean => (!!reference && o.skipReferences) || (kind === 'note' && o.skipNotes) || (kind === 'formula' && o.skipFormulas) || (kind === 'table' && !o.readTables) || (kind === 'code' && !o.readCode)
+export const leftOut = ({ kind, reference, brief }: Omit<Passage, 'text'>, o: Reading): boolean => (!!reference && o.skipReferences) || (kind === 'note' && o.skipNotes) || (kind === 'formula' && o.skipFormulas) || (kind === 'table' && !brief && !o.readTables) || (kind === 'code' && !o.readCode)
 /** What to say, or nothing for a rule, a picture, or anything the reader leaves out. The rules for English are used only with an English voice. */
 export const toSay = (passage: Passage, language: string, options: Reading): string => {
   if (leftOut(passage, options)) return ''

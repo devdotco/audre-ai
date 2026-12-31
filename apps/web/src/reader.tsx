@@ -15,7 +15,7 @@ import { Dialog, duration, Icon, megabytes, plural, voiceName } from './ui.tsx'
 const Pages = lazy(() => import('./pages.tsx'))
 type Block = AudreDocument['sections'][number]['blocks'][number]
 interface Flat { section: number; block: Block; start: number; text: string; before: number; reference: boolean }
-const unread = (f: Flat, settings: Settings) => leftOut({ kind: f.block.kind, reference: f.reference }, settings)
+const unread = (f: Flat, settings: Settings) => leftOut({ kind: f.block.kind, brief: f.block.brief, reference: f.reference }, settings)
 interface Look { size: number; font: 'serif' | 'sans' | 'clear' | 'dyslexic'; leading: number; width: number; spaced: boolean; theme: 'auto' | 'light' | 'sepia' | 'dark'; follow: boolean; words: boolean }
 const DEFAULT_LOOK: Look = { size: 20, font: 'serif', leading: 1.65, width: 38, spaced: false, theme: 'auto', follow: true, words: true }
 const readLook = (): Look => { try { return { ...DEFAULT_LOOK, ...JSON.parse(localStorage.getItem('audre.look') ?? '{}') } } catch { return DEFAULT_LOOK } }
@@ -37,7 +37,7 @@ function OpenBook({ summary, document: doc, annotations: saved, start, to, statu
   const [player, setPlayer] = useState<Player>()
   useEffect(() => {
     const p = new Player({
-      device: () => { const here = chosenHere(); return here ? { voice: here, text: (n, language) => toSay({ text: flat[n]!.text, kind: flat[n]!.block.kind, reference: flat[n]!.reference, names: columnNames(flat[n]!.block, flat[n]!.start) }, language, voice.current) } : undefined },
+      device: () => { const here = chosenHere(); return here ? { voice: here, text: (n, language) => toSay({ text: flat[n]!.text, kind: flat[n]!.block.kind, brief: flat[n]!.block.brief, reference: flat[n]!.reference, names: columnNames(flat[n]!.block, flat[n]!.start) }, language, voice.current) } : undefined },
       leftOut: n => unread(flat[n]!, voice.current),
       count: flat.length, characters: n => flat[n]!.text.length, sectionEnd: n => (starts.find(s => s > n) ?? flat.length) - 1,
       small: !!status.hosted, url: n => { const { provider, voice: v, generationRate } = voice.current; return `/api/v1/documents/${summary.id}/sentences/${n}/audio?${new URLSearchParams({ provider, voice: v, rate: String(generationRate) })}` },
@@ -147,7 +147,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
     {original && <main className="original" aria-label="Pages"><Suspense fallback={<p className="muted">Opening the pages…</p>}><Pages id={summary.id} title={summary.title} page={pageAt(state.sentence)} onListen={p => { const n = flat.findIndex(f => (f.block.page ?? 0) >= p); if (n >= 0) void player.play(n) }} /></Suspense></main>}
     {!original && <main ref={text} aria-label="Text" className={`text ${look.font}${look.spaced ? ' spaced' : ''}`} lang={doc.language} style={{ fontSize: look.size, lineHeight: look.leading, maxWidth: `${look.width}em` }} onClick={press}>
       {viewing === 0 && doc.warnings.map(w => <p key={w} className="warning">{w}</p>)}
-      {page?.blocks.map((b, i) => <Fragment key={b.id}>{settings.skipReferences && references.has(b.id) && !references.has(page.blocks[i - 1]?.id ?? -1) && <p className="warning">This list of references is not read aloud. You can change that in <a href="#/settings">Settings</a>.</p>}<BlockView block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} quiet={kind => leftOut({ kind }, settings)} /></Fragment>)}
+      {page?.blocks.map((b, i) => <Fragment key={b.id}>{settings.skipReferences && references.has(b.id) && !references.has(page.blocks[i - 1]?.id ?? -1) && <p className="warning">This list of references is not read aloud. You can change that in <a href="#/settings">Settings</a>.</p>}<BlockView block={b} id={summary.id} current={state.sentence} lit={lit} peek={peek} quiet={kind => leftOut({ kind, brief: b.brief }, settings)} /></Fragment>)}
       <nav className="turn" aria-label="Chapters">{viewing > 0 && <button onClick={() => setViewing(viewing - 1)}><Icon name="back" size={16} />{doc.sections[viewing - 1]!.title}</button>}<div className="spacer" />{viewing < doc.sections.length - 1 && <button onClick={() => setViewing(viewing + 1)}>{doc.sections[viewing + 1]!.title}<Icon name="next" size={16} /></button>}</nav>
     </main>}
     <footer className="player" aria-label="Player">
