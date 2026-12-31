@@ -10,9 +10,10 @@ import { asks, boxes, choices, numbered, settle as inOrder } from './form.ts'
 import { entries } from './entries.ts'
 import { CAPTION, grids, stub, type Grid, type Part } from './grid.ts'
 import { pairs, type Area } from './pairs.ts'
+import { marginal, textEdges } from './margin.ts'
 import { hyphens } from './plain.ts'
 
-export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string; /** In a form: begins a paragraph or does not, and says nothing worth hearing. */ fresh?: boolean; aside?: boolean; choice?: boolean }
+export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string; /** In a form: begins a paragraph or does not, and says nothing worth hearing. */ fresh?: boolean; aside?: boolean; choice?: boolean; /** A note in the margin beside a table. */ note?: boolean }
 export interface Page { number: number; width: number; height: number; lines: Line[]; /** Where it is drawn on, for a page with the title of a picture. */ art?: Box[]; /** The lines that divide a form. */ rules?: Rules }
 interface Paragraph { text: string; size: number; page: number; kind?: 'note' | 'formula' | 'table'; header?: boolean }
 
@@ -169,7 +170,7 @@ export function toLines(items: Item[], walls: Rules['down'] = []): Line[] {
     let line: Line | undefined, before: Item | undefined
     for (const item of row.sort((a, b) => a.x - b.x)) {
       const gap = line ? item.x - line.right : 0
-      if (!line || gap > Math.max(line.size, item.size) * 1.4 || walled(line.right, item) || (gap > 4 && divided(line.right, item.x)) || (gap > Math.max(line.size, item.size) * 0.7 && item.size < line.size * 0.87 && !small.has(item) && !BULLET.test(line.text) && aligned(item))) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size, parts: [{ text: item.text, x: item.x, right: item.x + item.width }] })
+      if (!line || gap > Math.max(line.size, item.size) * 1.4 || walled(line.right, item) || (gap > 4 && divided(line.right, item.x)) || (gap > Math.max(line.size, item.size) * 0.7 && item.size < line.size * 0.87 && !small.has(item) && !BULLET.test(line.text) && aligned(item))) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size, parts: [{ text: item.text, x: item.x, right: item.x + item.width, size: item.size }] })
       else {
         // A bullet is often larger than its text, which is not a heading for that.
         const bullet = BULLET.test(line.text)
@@ -179,7 +180,7 @@ export function toLines(items: Item[], walls: Rules['down'] = []): Line[] {
         const raised = up && !(before && small.has(before)) && /^\d{1,3}(?:\s?[,–-]\s?\d{1,3})*$/.test(own) && /(?:\p{L}{2}|[.,;:!?”"’])\s?$/u.test(line.text)
         const add = raised ? RAISED[0] + own + RAISED[1] : up && /^[-−–]?\d{1,3}$/.test(own) && /[\p{L}\p{N})\]}|‖]$/u.test(line.text) ? power(own) : small.has(item) ? own : (gap > item.size * 0.15 && !/\s$/.test(line.text) && !/^\s/.test(item.text) ? ' ' : '') + item.text
         const part = line.parts!.at(-1)!; line.text += add
-        if ((gap > item.size * 0.5 || (gap > item.size * 0.35 && FIGURE.test(own) && FIGURE.test(part.text))) && add.startsWith(' ')) line.parts!.push({ text: add.trim(), x: item.x, right: item.x + item.width }); else { part.text += add; part.right = Math.max(part.right, item.x + item.width) }
+        if ((gap > item.size * 0.5 || (gap > item.size * 0.35 && FIGURE.test(own) && FIGURE.test(part.text))) && add.startsWith(' ')) line.parts!.push({ text: add.trim(), x: item.x, right: item.x + item.width, size: item.size }); else { part.text += add; part.right = Math.max(part.right, item.x + item.width) }
         line.size = bullet ? item.size : Math.max(line.size, item.size); line.right = Math.max(line.right, item.x + item.width)
       }
       before = item
@@ -232,17 +233,22 @@ const stripOf = (x: number, left: boolean) => `${left}${Math.round(x / 4)}`
 export function besides(lines: Line[], width: number, strips: ReadonlySet<string> = new Set()): { text: Line[]; sides: Side[] } {
   if (lines.length > 1500) return { text: lines, sides: [] }
   const sorted = [...lines].sort((a, b) => b.y - a.y || a.x - b.x), narrow = (l: Line) => !l.grid && l.right - l.x <= width * 0.26, prose = sorted.filter(l => !l.grid && l.right - l.x >= width * 0.3 && l.text.match(PROSE))
-  if (prose.length < 3 && !strips.size) return { text: lines, sides: [] }
+  if (prose.length < 3 && !strips.size && !lines.some(l => l.note)) return { text: lines, sides: [] }
   const over = (a: Line, x: number, right: number) => a.x < right && a.right > x
   const blocks: Line[][] = []
   for (const l of sorted) if (narrow(l)) {
-    const block = blocks.findLast(b => { const last = b.at(-1)!; return last.y - l.y <= Math.max(last.size, l.size) * 1.65 && (Math.abs(b[0]!.x - l.x) < l.size * 2 || (last.y - l.y < l.size && last.right <= l.x && l.x - last.right < l.size)) })
+    const block = blocks.findLast(b => { const last = b.at(-1)!; return !!last.note === !!l.note && last.y - l.y <= Math.max(last.size, l.size) * 1.65 && (Math.abs(b[0]!.x - l.x) < l.size * 2 || (last.y - l.y < l.size && last.right <= l.x && l.x - last.right < l.size)) })
     if (block) block.push(l); else blocks.push([l])
   }
   const sides: Side[] = [], taken = new Set<Line>()
   for (const block of blocks) {
     const x = Math.min(...block.map(l => l.x)), right = Math.max(...block.map(l => l.right)), size = Math.max(...block.map(l => l.size)), top = block[0]!.y, bottom = block.at(-1)!.y
     if (right - x > width * 0.26 || !block.some(l => /\p{L}{3}/u.test(l.text))) continue
+    if (block[0]!.note) {
+      const rest = sorted.filter(l => !l.note), at = rest.find(l => l.grid && l.y > bottom - size && l.grid.low < top + size) ?? rest.find(l => l.y <= top + size * 0.7) ?? rest.at(-1)
+      if (at) { sides.push({ lines: block, at, left: right < at.x + 1, sure: true }); block.forEach(l => taken.add(l)) }
+      continue
+    }
     const own = new Set(block), near = sorted.filter(l => !own.has(l) && l.y < top + size * 0.9 && l.y > bottom - size * 0.9)
     const known = [true, false].find(l => [-1, 0, 1].some(d => strips.has(stripOf(x + d * 4, l)))), beside = near.filter(l => prose.includes(l)), next = beside.length || known === undefined ? beside : near, left = !!next[0] && next[0].x > right
     // It is alone in its strip, at the outside, and all the text is on the other side.
@@ -320,8 +326,8 @@ export function footnotes(column: Line[], body: number, height: number, last: nu
 }
 
 /** Parts of a page that stand beside each other, each with its title. A pair inside one column is found when that column is read. */
-function areas(page: Page): Area<Line>[] {
-  const found = pairs(page.lines); if (found.length < 2) return found
+function areas(all: Page): Area<Line>[] {
+  const page = { ...all, lines: all.lines.filter(l => !l.note) }, found = pairs(page.lines); if (found.length < 2) return found
   const whole = [{ lines: page.lines, side: false }], columns = readingOrder(page.lines, page.width), wide = (all: Line[]) => Math.max(...all.map(l => l.right)) - Math.min(...all.map(l => l.x))
     if (columns.some(c => wide(c) < wide(page.lines) * 0.6 && pairs(c).length > 1)) return whole
   // Where the columns of the page part them already, nothing else is needed, unless a table in one of them would be taken for one across the page.
@@ -337,6 +343,11 @@ const across = (parts: Area<Line>[], before?: Pick<Grid<Line>, 'columns'>) => pa
 
 export function layoutToSections(pages: Page[], outline: { title: string; page: number }[], title: string, tried = false, read = 0): { sections: RawSection[]; warnings: string[]; unread?: number } {
   const warnings: string[] = []
+  if (!read) {
+    // Books for two sides have the margin on the left of one page and on the right of the next.
+    const plain = pages.filter(p => !p.rules), sides = [0, 1].map(k => textEdges(plain.filter(p => p.number % 2 === k)))
+    for (const p of plain) { const at = textEdges([p]) ?? sides[p.number % 2]; if (!at) continue; const { lines, notes } = marginal(p.lines, p.width, at); if (notes.size || lines.length > p.lines.length) p.lines = lines.map(l => notes.has(l) ? { ...l, note: true } : l) }
+  }
   // Running headers and footers: same words, ignoring digits, in the margins of several pages.
   const margin = (l: Line, p: Page) => l.y > p.height * 0.9 || l.y < p.height * 0.1
   // Some pages have wide margins, and the header is only the first rows.
@@ -409,8 +420,10 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
     const flat = page.lines.filter(l => !inWhole.has(l)), named = read || !page.art ? new Map<Line, Line[]>() : labels(flat, page.art, body), inPicture = new Set([...named.values()].flat())
     for (const [title, own] of named) title.labels = own.map(l => l.text).join(' ')
     const text: Line[] = [], sides: Side[] = [], standing = new Map<Line, Side[]>(), columns: Line[][] = [], form = page.rules && boxes([...flat.filter(l => !inPicture.has(l)), ...stand], page.rules)
+    // A note in the margin goes with the part it is next to.
+    const nearest = (n: Line) => divided.map(({ lines }, k) => [Math.min(...lines.map(l => Math.abs(l.y - n.y) + Math.max(0, l.x - n.right, n.x - l.right) / 10)), k] as const).sort((a, b) => a[0] - b[0])[0]![1]
     // Each box of a form is read by itself.
-    const order = divided.length > 1 && !form ? divided.map(({ lines }) => { const own = new Set(lines); return { lines: [...flat.filter(l => own.has(l) && !inPicture.has(l)), ...stand.filter((_, i) => own.has(whole[i]!.lines[0]!))], pictured: [...inPicture].filter(l => own.has(l)), label: false } }) : undefined
+    const order = divided.length > 1 && !form ? divided.map(({ lines }, k) => { const own = new Set([...lines, ...flat.filter(l => l.note && nearest(l) === k)]); return { lines: [...flat.filter(l => own.has(l) && !inPicture.has(l)), ...stand.filter((_, i) => own.has(whole[i]!.lines[0]!))], pictured: [...inPicture].filter(l => own.has(l)), label: false } }) : undefined
     for (const part of form ?? order ?? [{ lines: [...flat.filter(l => !inPicture.has(l)), ...stand], label: false }]) {
       const into = new Map<Line, Line>(), rowed = !!form && !part.label && numbered(part.lines); if (form && !part.label) part.lines = choices(part.lines, page.rules!, into)
       const own = part.label || rowed || part.lines.some(l => l.choice) ? { text: part.lines, sides: [] } : besides(part.lines, page.width, strips)

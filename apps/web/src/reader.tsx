@@ -180,7 +180,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
 }
 
 /** Each paragraph finds its own direction, so an Arabic quotation in an English book reads from the right, and the other way round. */
-function BlockView({ block, id, current, lit, peek, quiet }: { /** Whether footnotes, formulas or tables are left out. */ quiet: (kind: Block['kind']) => boolean; block: Block; id: string; current: number; lit: Set<number>; peek: Peek | undefined }) {
+function BlockView({ block, id, current, lit, peek, quiet }: { /** Whether notes, formulas or tables are left out. */ quiet: (kind: Block['kind']) => boolean; block: Block; id: string; current: number; lit: Set<number>; peek: Peek | undefined }) {
   if (block.kind === 'image') return <figure><img src={`/api/v1/documents/${id}/assets/${encodeURIComponent(block.asset!)}`} alt={block.text} loading="lazy" /></figure>
   const marks = (id: number) => ({ 'data-s': id, className: `${id === current ? 'current' : ''}${lit.has(id) ? ' lit' : ''}${peek && id >= peek.from && id <= peek.to ? ' found' : ''}`, 'aria-current': id === current || undefined })
   const rows = block.kind === 'table' && tableRows(block)
@@ -200,7 +200,7 @@ function BlockView({ block, id, current, lit, peek, quiet }: { /** Whether footn
     case 'quote': return <blockquote dir="auto">{parts}</blockquote>
     case 'listItem': return <p dir="auto" className={/^(?:\(?(?:\d{1,6}|[a-z]|[ivxlc]{1,8})[.)]|\d{1,4}(?:\.\d{1,4})+\.?)\s/i.test(block.text) ? 'numbered' : 'item'}>{parts}</p>
     case 'code': case 'table': return <pre dir="auto">{parts}</pre>
-    case 'note': return <div className="footnote"><small>{quiet('note') ? 'Footnote, not read aloud' : 'Footnote'}</small><p dir="auto">{parts}</p></div>
+    case 'note': return <div className="footnote"><small>{quiet('note') ? 'Note, not read aloud' : 'Note'}</small><p dir="auto">{parts}</p></div>
     case 'formula': return <div className="footnote"><small>{quiet('formula') ? 'Formula or chart, not read aloud' : 'Formula or chart'}</small><p dir="ltr">{parts}</p></div>
     default: return <p dir="auto">{parts}</p>
   }
