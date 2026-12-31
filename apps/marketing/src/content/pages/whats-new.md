@@ -10,6 +10,10 @@ Audre Cloud always has the newest version. For the free app, get the [latest sou
 
 **Listening on a phone should no longer stop after a minute.** In Audre Cloud, each sentence was a separate sound. Between two of them a phone with a locked screen could decide that nothing was playing, and stop the page until you pressed play again. Now a book is one continuous sound that sentences are added to, and it keeps about two minutes ready. If your connection drops, Audre waits and tries again by itself. We tested this in a browser on a computer, not yet on many phones. If it still stops on yours, please [tell us](/contact) which phone and browser you use. Firefox still plays sentence by sentence.
 
+**Notes in the margin next to a table.** Textbooks and reports often put a small note at the side of a table. Audre could take its words for part of the table, or read a few of them in the middle of a row. The table now keeps its own columns, and the note comes whole after it. In laws, words such as "Deadline." at the side no longer land in the middle of a sentence. Audre used to call every such note a footnote. It now says "Note". Two notes set close under each other can still come out as one.
+
+**Tables with names on two lines.** When the name of a row took two lines, the number beside it could end up between the two words: "Winter $73,090 Creek". Now the name and the number each have their place.
+
 **Lists in two parts without lines between them.** Some pages set a list in two parts side by side, such as a kind of account and whose name to give, or states and the address to write to. Audre read straight across, so the words of both were mixed. It now reads each entry to its end, then what stands beside it. This also helps reports with tables of terms.
 
 **Words that were left out of forms.** We found two mistakes of ours. Boxes at the top of each copy of a form, such as "Wages, tips, other compensation" on Form W-2, were taken for a page header and not read. And on some pages, such as page 5 of Form 1120, the dots that lead to an answer were taken for a table, so the questions were passed over while listening. Both are now read.

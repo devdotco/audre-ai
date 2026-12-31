@@ -81,14 +81,14 @@ test('a footnote and a formula are passed over while listening, and can be turne
   const { document } = await (await request.post('/api/v1/documents?name=note.html', { data: Buffer.from(html) })).json() as { document: { id: string } }, asked: number[] = []
   page.on('request', r => { const n = /sentences\/(\d+)\/audio/.exec(r.url())?.[1]; if (n) asked.push(+n) })
   try {
-    await page.goto(`/#/book/${document.id}`); await expect(page.getByText('Footnote, not read aloud')).toBeVisible()
+    await page.goto(`/#/book/${document.id}`); await expect(page.getByText('Note, not read aloud')).toBeVisible()
     const note = +(await page.getByText('Mostly, that is.').getAttribute('data-s'))!; expect(note).toBeGreaterThan(0); await expect(page.getByText('Formula or chart, not read aloud')).toBeVisible()
     await page.getByRole('button', { name: 'Play', exact: true }).click()
     await expect(page.locator('.current')).toContainText('Good night.', { timeout: 30_000 }); await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible({ timeout: 15_000 })
     expect(asked, `asked for ${asked.join()}`).not.toContain(note); expect(asked).not.toContain(note + 1)
     await page.keyboard.press('ArrowLeft'); await expect(page.locator('.current')).toContainText('Lamps are warm.')
-    await page.goto('/#/settings'); const box = page.getByLabel('Skip footnotes'); await expect(box).toBeChecked(); await box.click(); await page.getByLabel('Skip formulas and the text of charts').click(); await expect(page.getByLabel('Skip formulas and the text of charts')).not.toBeChecked(); await expect(page.getByText('Saved.')).toBeVisible()
-    await page.goto(`/#/book/${document.id}`); await page.getByText('Lamps are warm.').click(); await expect.poll(() => asked.includes(note) && asked.includes(note + 1), { timeout: 30_000 }).toBe(true); await expect(page.getByText('Footnote, not read aloud')).toHaveCount(0)
+    await page.goto('/#/settings'); const box = page.getByLabel('Skip footnotes and side notes'); await expect(box).toBeChecked(); await box.click(); await page.getByLabel('Skip formulas and the text of charts').click(); await expect(page.getByLabel('Skip formulas and the text of charts')).not.toBeChecked(); await expect(page.getByText('Saved.')).toBeVisible()
+    await page.goto(`/#/book/${document.id}`); await page.getByText('Lamps are warm.').click(); await expect.poll(() => asked.includes(note) && asked.includes(note + 1), { timeout: 30_000 }).toBe(true); await expect(page.getByText('Note, not read aloud')).toHaveCount(0)
   } finally { await request.patch('/api/v1/settings', { data: { skipNotes: true, skipFormulas: true } }); await request.delete(`/api/v1/documents/${document.id}`) }
 })
 test('search, contents, voice change and seeking', async ({ page, request }) => {

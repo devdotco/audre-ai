@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** A stretch of a line without a wide gap in it: a word, a few words, or what one cell of a table holds. */
-export interface Part { text: string; x: number; right: number }
+export interface Part { text: string; x: number; right: number; /** Of its letters, where the line has others too. */ size?: number }
 export interface Placed { text: string; x: number; right: number; y: number; size: number; parts?: Part[] }
 interface Column { x: number; right: number }
 export interface Grid<L> { lines: L[]; text: string; header: boolean; x: number; right: number; y: number; low: number; columns: Column[]; /** It goes on with the table that ended the page before. */ goesOn?: boolean }
@@ -56,8 +56,16 @@ function closed<L>(rows: Row<L>[]): Row<L>[] {
   return out
 }
 
+/** Where names take two lines and the numbers stand in the middle of them, no line has all the cells, but the rows do. */
+function columnsFrom<L>(rows: Row<L>[], many: Row<L>[], alone: boolean): Column[] | undefined {
+  const plain = columnsOf(many); if (plain && many.length > rows.length * 0.6) return plain
+  const whole = closed(rows), better = whole.length > 2 && whole.length < rows.length * 0.7 ? columnsOf(whole) : undefined
+  if (plain) return alone && better && better.length === plain.length + 1 && whole.filter(r => r.cells.length === better.length).length >= whole.length * 0.7 ? better : plain
+  return alone ? better ?? columnsOf(whole) : undefined
+}
+
 function build<L extends Placed>(rows: Row<L>[], captioned: boolean, given?: Column[], /** Nothing else can be beside it. */ alone = false): Omit<Grid<L>, 'lines'> | undefined {
-  const many = rows.filter(r => r.cells.length > 1), columns = given ?? (many.length >= (captioned ? 2 : 3) ? columnsOf(many) ?? (alone ? columnsOf(closed(rows)) : undefined) : undefined); if (!columns) return
+  const many = rows.filter(r => r.cells.length > 1), columns = given ?? (many.length >= (captioned ? 2 : 3) ? columnsFrom(rows, many, alone) : undefined); if (!columns) return
   const n = columns.length; let clashes = 0
   // Rows whose lines are closer than lines of text can be are one row, with its cells set at different heights.
   const full: Full[] = []
@@ -156,11 +164,11 @@ export function grids<L extends Placed>(lines: L[], /** The lines are of a whole
     // Names of columns that begin higher than the others.
     while (i > 0 && !stops(rows[i - 1]!) && rows[i - 1]!.cells.length === 1 && words(rows[i - 1]!.cells[0]!.text) < 5 && rows[i - 1]!.y - rows[i]!.y < rows[i]!.size * 1.3 && !(rows[i - 2] && stops(rows[i - 2]!) && rows[i - 2]!.y - rows[i - 1]!.y < rows[i - 1]!.size * 1.5) && !found.at(-1)?.lines.includes(rows[i - 1]!.lines[0]!)) i--
     let end = j; while (end > i && rows[end - 1]!.cells.length < 2) end--
-    // The last name can go on below.
-    while (end < j && /^[\p{Ll}(]/u.test(rows[end]!.cells[0]!.text) && rows[end - 1]!.y - rows[end]!.y < rows[end]!.size * 1.5) end++
-    const captioned = titled || [...rows.slice(Math.max(0, i - 7), i), ...rows.slice(j, j + 3)].some(r => r.cells.some(c => CAPTION.test(c.text))), run = rows.slice(i, end)
     // With nothing beside its title, there is nothing beside the table either.
     const above = rows[i - 1], alone = !!above && above.cells.length === 1 && CAPTION.test(above.cells[0]!.text)
+    // The last name can go on below. Closer than lines of text can be, it is of the same row.
+    while (end < j && rows[end - 1]!.y - rows[end]!.y < rows[end]!.size * (/^[\p{Ll}(]/u.test(rows[end]!.cells[0]!.text) ? 1.5 : alone || !page ? 0.75 : 0)) end++
+    const captioned = titled || [...rows.slice(Math.max(0, i - 7), i), ...rows.slice(j, j + 3)].some(r => r.cells.some(c => CAPTION.test(c.text))), run = rows.slice(i, end)
     // The names of the rows may be long. Text at every height may not.
     const from = Math.min(...run.map(r => r.cells[0]!.x)), text = page ? run.flatMap(r => r.cells).filter((c, i, all) => words(c.text) > 4 && c.text.match(LITTLE) && all.findIndex(o => o.text === c.text) === i) : [], inside = text.filter(c => c.x > from + 12).length
     const grid = first(i, run) ?? (inside > Math.max(1, run.length * 0.06) || (!alone && text.length > run.length * 0.3) ? undefined : build(run, captioned, undefined, alone || !page))

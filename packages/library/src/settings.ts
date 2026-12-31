@@ -37,7 +37,7 @@ export const Settings = z.object({
   skipUrls: z.boolean().default(true),
   /** The list of works at the end of a paper or chapter. */
   skipReferences: z.boolean().default(true),
-  /** Footnotes and endnotes. */
+  /** Footnotes, endnotes and notes in the margin. */
   skipNotes: z.boolean().default(true),
   /** Formulas on lines of their own, and the loose text of charts and tables in a PDF. */
   skipFormulas: z.boolean().default(true),

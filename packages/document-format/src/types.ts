@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Bump when the meaning of stored documents changes; importers must migrate. */
 export const FORMAT_VERSION = 1
-/** Raise when files are read better than before. People are then offered to have their older books read again. 2: footnotes, formulas and powers, December 30, 2026. 3: tables with their columns, and dialogue set as a table. 4: poems in lines, numbered lists, chapters in more books, plain text, and no printed page numbers. 7: tables in PDFs. 8: the words of charts and diagrams. */
-export const READER_VERSION = 12
+/** Raise when files are read better than before. People are then offered to have their older books read again. 2: footnotes, formulas and powers, December 30, 2026. 3: tables with their columns, and dialogue set as a table. 4: poems in lines, numbered lists, chapters in more books, plain text, and no printed page numbers. 7: tables in PDFs. 8: the words of charts and diagrams. 13: notes in the margin beside tables. */
+export const READER_VERSION = 13
 
-/** A `note` is a footnote or endnote. */
+/** A `note` is a footnote, an endnote or a note in the margin. */
 export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'quote' | 'code' | 'table' | 'image' | 'note' | 'formula'
 
 /** What an importer produces: exact source text, no speech changes. */
