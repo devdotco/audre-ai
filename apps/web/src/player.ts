@@ -14,20 +14,33 @@ import { canStream, Stream } from './stream.ts'
 
 /** `device` names a voice of this phone or computer, and what it should say. An empty passage is passed over. */
 export interface PlayerSource { /** Passages the settings leave out, which are passed over without asking for them. */ leftOut?: (n: number) => boolean; /** Over the internet, an MP3 an eighth of the size is asked for. */ small?: boolean; device?: () => { voice: string; text: (n: number, language: string) => string } | undefined; count: number; characters: (n: number) => number; url: (n: number) => string; sectionEnd: (n: number) => number }
-export interface PlayerState { sentence: number; playing: boolean; waiting: boolean; error: string | undefined; rate: number; sleepAt: number | 'chapter' | undefined; finished: boolean }
+export interface PlayerState { sentence: number; playing: boolean; waiting: boolean; error: string | undefined; rate: number; /** How fast it plays for now, where that is less than `rate`, because the voice is not made as fast as that. */ pace?: number | undefined; sleepAt: number | 'chapter' | undefined; finished: boolean }
 
 const AHEAD = 3
 /**
  * Seconds of listening to have ready, so that a slow server or a tunnel is not heard. It begins small and grows while
  * someone listens: what is made counts toward their hours, and who is only looking around should not pay for much.
  */
-const FIRST = 30, READY = 120
+const FIRST = 30, READY = 120, READY_FAST = 300
+/** How a sound that is made more slowly than it is heard lasts: it is played so that this many seconds go by before less than the last few are left. */
+const HORIZON = 40, LAST = 25
+/**
+ * The speed that does not run dry. `supply` is how many seconds of sound come in each second, `left` how many are ready,
+ * and `next` how many the sentence has that is being made.
+ * It goes up from `now` only when there is a good deal to gain, as each change can be heard. Never slower than speech is, or than was asked for.
+ */
+export function paceFor(rate: number, supply: number | undefined, left: number, next = 0, now = rate): number {
+  if (supply === undefined || rate <= 1) return rate
+  // A long sentence must be there before the ones before it end.
+  const steady = supply + (left - LAST) / HORIZON, until = next ? (left - 1) / (next / supply) : Infinity
+  const best = Math.min(rate, Math.max(1, Math.floor(Math.min(steady, until) * 20) / 20)); return best > now && best < Math.min(rate, now + 0.2) ? now : best
+}
 /** How long to wait before asking again, in seconds. About two minutes in all, then something is really wrong. */
 const AGAIN = [1, 2, 4, 8, 15, 15, 20, 25, 30]
 export { CHARACTERS_PER_SECOND }
 type Clip = { url: string; words: WordTime[] } | null
 type Sound = { blob: Blob; words: WordTime[] } | null
-interface Asked { n: number; stop: AbortController; got?: Sound; error?: unknown }
+interface Asked { n: number; since: number; stop: AbortController; got?: Sound; came?: number; error?: unknown }
 
 /** One for the whole app. A phone lets the next book start by itself only through sound a person already started. */
 let shared: HTMLAudioElement | undefined
@@ -49,6 +62,8 @@ export class Player {
   /** The sentences joined into one sound, and what is on its way to it. */
   #stream: Stream | undefined; #asked: Asked[] = []; #next = 0; #offset: number | undefined; #adding = false; #plain = false
   readonly #said = new Map<number, WordTime[]>()
+  /** Sound that came lately, and the time it took, in seconds. What was longer ago counts for less. */
+  #came = { sound: 0, time: 0, at: 0 }
   #watch: ReturnType<typeof setInterval> | undefined
 
   constructor(source: PlayerSource, sentence: number, rate: number) {
@@ -107,7 +122,7 @@ export class Player {
       if (!goesOn) this.audio.currentTime = offset === undefined ? piece.start : offset < 0 ? Math.max(piece.start, piece.end + offset) : piece.start + Math.min(offset, Math.max(0, piece.end - piece.start - 0.05))
     } else {
       this.#leave(); const s = this.#stream = new Stream(this.audio); this.#next = sentence; this.#offset = offset
-      this.audio.src = s.url; this.audio.defaultPlaybackRate = this.audio.playbackRate = this.state.rate
+      this.audio.src = s.url; this.#keepPace()
     }
     this.#loaded = sentence; this.#set({ sentence, playing: true, waiting: !piece, error: undefined, finished: false }); this.#guard(); this.#pump()
     // Asked for at once, while the press that caused it still counts.
@@ -119,22 +134,22 @@ export class Player {
   /** Keeps enough on its way, and adds what has come in the order of the book. */
   #pump(): void {
     const s = this.#stream; if (!s || s.closed) return
-    const at = this.audio.currentTime, left = s.end - at, far = Math.min(READY, FIRST + at) * Math.max(1, this.state.rate)
+    const at = this.audio.currentTime, left = s.end - at, far = Math.min(this.state.rate > 1 ? READY_FAST : READY, FIRST + at) * Math.max(1, this.state.rate)
     let ahead = left + this.#asked.reduce((n, a) => n + this.#seconds(a.n), 0)
     while (this.#asked.length < 3 && ahead < far && (this.#next = this.#heard(this.#next, 1)) < this.#source.count) {
-      const mine: Asked = { n: this.#next++, stop: new AbortController() }; this.#asked.push(mine); ahead += this.#seconds(mine.n)
-      this.#load(mine.n, mine.stop.signal, s.pieces.length > 0).then(got => { mine.got = got }, error => { mine.error = error }).finally(() => { if (this.#stream === s) this.#pump() })
+      const mine: Asked = { n: this.#next++, since: performance.now(), stop: new AbortController() }; this.#asked.push(mine); ahead += this.#seconds(mine.n)
+      this.#load(mine.n, mine.stop.signal, s.pieces.length > 0).then(got => { mine.got = got; mine.came = performance.now() }, error => { mine.error = error }).finally(() => { if (this.#stream === s) this.#pump() })
     }
     if (this.#adding) return
     const first = this.#asked[0]
-    if (first?.got !== undefined) { this.#asked.shift(); void this.#put(s, first.n, first.got) }
+    if (first?.got !== undefined) { this.#asked.shift(); void this.#put(s, first.n, first.got, first) }
     // What is ready is still heard to its end before anything is said about what is missing.
     else if (first?.error !== undefined) { if (left < 0.4) { const text = first.error instanceof Error ? first.error.message : 'This passage could not be read aloud.'; this.#leave(); this.#turn++; this.#loaded = -1; this.#set({ sentence: first.n, playing: false, waiting: false, error: text }) } }
     else if (!first && this.#next >= this.#source.count) { if (s.pieces.length) void s.finish(); else { this.#leave(); this.#finish() } }
     // The sound must not stop, or a locked phone puts the page to sleep.
     else if (this.state.playing && s.pieces.length && left < 1.2) void this.#put(s, -1, undefined)
   }
-  async #put(s: Stream, n: number, sound: Sound | undefined): Promise<void> {
+  async #put(s: Stream, n: number, sound: Sound | undefined, asked?: Asked): Promise<void> {
     if (sound === null) { this.#pump(); return }
     if (sound && sound.blob.type !== 'audio/mpeg') { this.#separate(); return }
     this.#adding = true
@@ -144,8 +159,17 @@ export class Player {
       if (s !== this.#stream) return
       if (piece && began && this.#offset) { const o = this.#offset; this.audio.currentTime = o < 0 ? Math.max(piece.start, piece.end + o) : Math.min(piece.start + o, piece.end - 0.05) }
       if (began) this.#offset = undefined
+      if (piece && asked?.came) { const c = this.#came, time = Math.max(0, asked.came - Math.max(asked.since, c.at)) / 1000; this.#came = { sound: c.sound * 0.8 + piece.end - piece.start, time: c.time * 0.8 + time, at: asked.came } }
+      if (piece) this.#keepPace()
     } catch { if (s === this.#stream) { this.#adding = false; this.#separate() } return } finally { if (s === this.#stream) this.#adding = false }
     this.#follow(); this.#pump()
+  }
+  /** Plays a little slower rather than stop, when the voice is made more slowly than it is heard. */
+  #keepPace(): void {
+    const s = this.#stream, { sound, time } = this.#came, all = this.#next >= this.#source.count && !this.#asked.length
+    const pace = s && !all && time > 0 ? paceFor(this.state.rate, sound / time, s.end - this.audio.currentTime, this.#asked[0] && this.#seconds(this.#asked[0].n), this.state.pace) : this.state.rate
+    if (this.audio.playbackRate !== pace) this.audio.defaultPlaybackRate = this.audio.playbackRate = pace
+    const shown = pace < this.state.rate ? pace : undefined; if (shown !== this.state.pace) this.#set({ pace: shown })
   }
   /** Where in the book the sound is now. */
   #follow(): void {
@@ -154,7 +178,7 @@ export class Player {
     else if (this.state.waiting) this.#set({ waiting: false })
     if (piece.sentence === this.#loaded) return
     if (this.state.sleepAt === 'chapter' && piece.sentence > this.#sleepSection) { this.sleep(undefined); this.#move(piece.sentence); this.audio.currentTime = piece.start; return }
-    this.#loaded = piece.sentence; this.#set({ sentence: piece.sentence }); void s.forget(this.audio.currentTime - 90).catch(() => {})
+    this.#loaded = piece.sentence; this.#set({ sentence: piece.sentence }); this.#keepPace(); void s.forget(this.audio.currentTime - 90).catch(() => {})
     if (this.#said.size > 400) for (const n of this.#said.keys()) if (!s.of(n)) this.#said.delete(n)
   }
   /** If the joined sound will not play, although there is some, each sentence becomes a sound of its own again. */
@@ -168,7 +192,7 @@ export class Player {
   }
   #separate(): void { const { playing, sentence } = this.state; this.#plain = true; this.#leave(); this.#loaded = -1; if (playing) void this.play(sentence) }
   /** Lets go of the joined sound and of what was on its way to it. */
-  #leave(): void { clearInterval(this.#watch); const s = this.#stream; this.#stream = undefined; this.#adding = false; for (const a of this.#asked.splice(0)) a.stop.abort(); this.#said.clear(); s?.close() }
+  #leave(): void { clearInterval(this.#watch); const s = this.#stream; this.#stream = undefined; this.#adding = false; for (const a of this.#asked.splice(0)) a.stop.abort(); this.#said.clear(); s?.close(); if (this.state.pace) this.#set({ pace: undefined }) }
 
   #finish() { this.#aloud = false; this.#loaded = -1; this.#set({ sentence: Math.max(0, this.#source.count - 1), playing: false, waiting: false, finished: true }) }
 
@@ -256,7 +280,7 @@ export class Player {
     if (n >= this.#source.count) { n = Math.max(0, this.#heard(this.#source.count - 1, -1)); at = 0 }
     if (this.state.playing) void this.play(n, at || undefined); else this.goTo(n)
   }
-  setRate(rate: number) { this.audio.defaultPlaybackRate = this.audio.playbackRate = rate; this.#set({ rate }); if (this.#aloud && this.state.playing) void this.play() }
+  setRate(rate: number) { this.#set({ rate }); if (this.#stream) this.#keepPace(); else this.audio.defaultPlaybackRate = this.audio.playbackRate = rate; if (this.#aloud && this.state.playing) void this.play() }
   sleep(value: number | 'chapter' | undefined) {
     clearTimeout(this.#sleepTimer)
     if (typeof value === 'number') this.#sleepTimer = setTimeout(() => { this.pause(); this.#set({ sleepAt: undefined }) }, value * 60_000)
@@ -264,6 +288,6 @@ export class Player {
     this.#set({ sleepAt: typeof value === 'number' ? Date.now() + value * 60_000 : value })
   }
   /** The voice or reading settings changed, so fetched audio is out of date. */
-  refresh() { const { playing, sentence } = this.state; this.#quiet(); this.audio.pause(); this.#leave(); this.#drop(() => false); this.#loaded = -1; if (playing) void this.play(sentence); else this.audio.removeAttribute('src') }
+  refresh() { const { playing, sentence } = this.state; this.#came = { sound: 0, time: 0, at: 0 }; this.#quiet(); this.audio.pause(); this.#leave(); this.#drop(() => false); this.#loaded = -1; if (playing) void this.play(sentence); else this.audio.removeAttribute('src') }
   destroy() { this.#gone.abort(); this.#turn++; this.#quiet(); clearTimeout(this.#sleepTimer); this.audio.pause(); this.#leave(); this.#drop(() => false); this.audio.removeAttribute('src'); this.#listeners.clear() }
 }
