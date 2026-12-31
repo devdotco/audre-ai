@@ -10,7 +10,7 @@ A PDF does not store paragraphs. It stores letters and where to put them on the 
 
 Audre rebuilds the text first:
 
-1. **It groups letters into lines, and lines into paragraphs,** using their size and position. Pages with columns are read one column at a time, and text beside a table or chart is kept apart from it. This goes wrong on some pages, mostly those with many charts, and in the boxes of forms.
+1. **It groups letters into lines, and lines into paragraphs,** using their size and position. Pages with columns are read one column at a time, and text beside a table or chart is kept apart from it. This goes wrong on some pages, mostly those with many charts. Forms are read box by box, along the lines drawn on the page.
 2. **It removes what repeats.** Page numbers and running headers or footers are dropped, and Audre tells you how many it left out.
 3. **It joins split words.** A word broken by a hyphen at the end of a line becomes one word again.
 4. **It finds chapters** from the PDF's own outline, or from the larger type used for headings.

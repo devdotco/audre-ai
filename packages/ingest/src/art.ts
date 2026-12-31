@@ -8,33 +8,40 @@ interface Spot { text: string; x: number; right: number; y: number; size: number
 export const PICTURE = /^(?:F(?:ig(?:ure|\.)?|IG(?:URE|\.)?)|C(?:hart|HART)|G(?:raph|RAPH)|E(?:xhibit|XHIBIT)|D(?:iagram|IAGRAM)|M(?:ap|AP)|P(?:late|LATE)|I(?:llustration|LLUSTRATION)|S(?:cheme|CHEME))\s?(?:[A-Z]{0,2}[-–.]?\d+(?:[-–.]\d+)*|[IVX]+)\s?(?:[A-Za-z]\b)?(?:[.:|–—-]|\s(?=[\p{Lu}(“"])|$)/u
 const CELL = 6
 
-/** Where a page is drawn on: lines, shapes and pictures that are close together count as one place. Rules and frames of the whole page do not count. */
-export function drawn(ops: ArrayLike<number>, args: ArrayLike<unknown>, OPS: Record<string, number>, view: readonly number[]): Box[] {
-  const [left, bottom] = view as [number, number], width = view[2]! - left, height = view[3]! - bottom, cols = Math.ceil(width / CELL) + 1, rows = Math.ceil(height / CELL) + 1
-  if (!(cols > 1 && rows > 1 && cols * rows < 250_000)) return []
-  const map = new Uint8Array(cols * rows), stack: number[][] = []; let at = [1, 0, 0, 1, 0, 0], work = 0
+type Mark = (box: Box, picture: boolean, path?: { points: ArrayLike<number>; filled: boolean; place: (x: number, y: number) => [number, number] }) => void
+/** Goes through what is painted on a page, with its place on the page. */
+function painted(ops: ArrayLike<number>, args: ArrayLike<unknown>, OPS: Record<string, number>, view: readonly number[], mark: Mark): void {
+  const [left, bottom] = view as [number, number], stack: number[][] = []; let at = [1, 0, 0, 1, 0, 0]
   const by = (m: number[]) => { const [a, b, c, d, e, f] = at as [number, number, number, number, number, number]; at = [a * m[0]! + c * m[1]!, b * m[0]! + d * m[1]!, a * m[2]! + c * m[3]!, b * m[2]! + d * m[3]!, a * m[4]! + c * m[5]! + e, b * m[4]! + d * m[5]! + f] }
-  const mark = (x0: number, y0: number, x1: number, y1: number) => {
-    const xs = [x0, x1].flatMap(x => [y0, y1].map(y => at[0]! * x + at[2]! * y + at[4]! - left)), ys = [x0, x1].flatMap(x => [y0, y1].map(y => at[1]! * x + at[3]! * y + at[5]! - bottom))
-    const a = Math.max(0, Math.min(...xs)), b = Math.min(width, Math.max(...xs)), c = Math.max(0, Math.min(...ys)), d = Math.min(height, Math.max(...ys))
-    if (!(b >= a && d >= c) || (b - a > width * 0.9 && d - c > height * 0.6)) return
-    // A line down the whole page divides columns.
-    if (b - a < 3 && d - c > height * 0.6) return
-    const i0 = Math.floor(a / CELL), i1 = Math.min(cols - 1, Math.floor(b / CELL)), j1 = Math.min(rows - 1, Math.floor(d / CELL))
-    for (let j = Math.floor(c / CELL); j <= j1 && work < 4e6; j++) { map.fill(1, j * cols + i0, j * cols + i1 + 1); work += 20 + (i1 - i0) / 8 }
-  }
-  const { save, restore, transform, constructPath, paintFormXObjectBegin, paintFormXObjectEnd, endPath, clip, eoClip } = OPS, images = new Set(['paintImageXObject', 'paintInlineImageXObject', 'paintImageMaskXObject', 'paintSolidColorImageMask'].map(n => OPS[n]))
+  const place = (x: number, y: number): [number, number] => [at[0]! * x + at[2]! * y + at[4]! - left, at[1]! * x + at[3]! * y + at[5]! - bottom]
+  const box = (x0: number, y0: number, x1: number, y1: number): Box => { const all = [x0, x1].flatMap(x => [y0, y1].map(y => place(x, y))), xs = all.map(p => p[0]), ys = all.map(p => p[1]); return { x: Math.min(...xs), right: Math.max(...xs), y: Math.min(...ys), top: Math.max(...ys) } }
+  const { save, restore, transform, constructPath, paintFormXObjectBegin, paintFormXObjectEnd, endPath, clip, eoClip } = OPS, images = new Set(['paintImageXObject', 'paintInlineImageXObject', 'paintImageMaskXObject', 'paintSolidColorImageMask'].map(n => OPS[n])), fills = new Set(['fill', 'eoFill'].map(n => OPS[n]))
   for (let i = 0; i < ops.length; i++) {
     // A picture that was not opened leaves the place it was meant for: moved there, and nothing done.
-    if (ops[i] === transform && ops[i + 1] === restore) { by(args[i] as number[]); if (Math.abs(at[0]!) + Math.abs(at[1]!) > 24 && Math.abs(at[2]!) + Math.abs(at[3]!) > 24) mark(0, 0, 1, 1); continue }
+    if (ops[i] === transform && ops[i + 1] === restore) { by(args[i] as number[]); if (Math.abs(at[0]!) + Math.abs(at[1]!) > 24 && Math.abs(at[2]!) + Math.abs(at[3]!) > 24) mark(box(0, 0, 1, 1), true); continue }
     const op = ops[i], arg = args[i] as unknown[] | null
     if (op === save) { if (stack.length < 500) stack.push(at) } else if (op === restore) at = stack.pop() ?? at
     else if (op === transform) by(arg as number[])
     else if (op === paintFormXObjectBegin) { stack.push(at); if (arg?.[0]) by(arg[0] as number[]) } else if (op === paintFormXObjectEnd) at = stack.pop() ?? at
     // A path that only cuts something off draws nothing.
-    else if (op === constructPath) { const box = arg?.[2] as ArrayLike<number> | null; if (box && arg![0] !== endPath && arg![0] !== clip && arg![0] !== eoClip) mark(box[0]!, box[1]!, box[2]!, box[3]!) }
-    else if (images.has(op!)) mark(0, 0, 1, 1)
+    else if (op === constructPath) { const b = arg?.[2] as ArrayLike<number> | null, points = (arg?.[1] as ArrayLike<number>[] | undefined)?.[0]; if (b && arg![0] !== endPath && arg![0] !== clip && arg![0] !== eoClip) mark(box(b[0]!, b[1]!, b[2]!, b[3]!), false, points && { points, filled: fills.has(arg![0] as number), place }) }
+    else if (images.has(op!)) mark(box(0, 0, 1, 1), true)
   }
+}
+
+/** Where a page is drawn on: lines, shapes and pictures that are close together count as one place. Rules and frames of the whole page do not count. */
+export function drawn(ops: ArrayLike<number>, args: ArrayLike<unknown>, OPS: Record<string, number>, view: readonly number[]): Box[] {
+  const [left, bottom] = view as [number, number], width = view[2]! - left, height = view[3]! - bottom, cols = Math.ceil(width / CELL) + 1, rows = Math.ceil(height / CELL) + 1
+  if (!(cols > 1 && rows > 1 && cols * rows < 250_000)) return []
+  const map = new Uint8Array(cols * rows); let work = 0
+  painted(ops, args, OPS, view, box => {
+    const a = Math.max(0, box.x), b = Math.min(width, box.right), c = Math.max(0, box.y), d = Math.min(height, box.top)
+    if (!(b >= a && d >= c) || (b - a > width * 0.9 && d - c > height * 0.6)) return
+    // A line down the whole page divides columns.
+    if (b - a < 3 && d - c > height * 0.6) return
+    const i0 = Math.floor(a / CELL), i1 = Math.min(cols - 1, Math.floor(b / CELL)), j1 = Math.min(rows - 1, Math.floor(d / CELL))
+    for (let j = Math.floor(c / CELL); j <= j1 && work < 4e6; j++) { map.fill(1, j * cols + i0, j * cols + i1 + 1); work += 20 + (i1 - i0) / 8 }
+  })
   // Pieces up to two cells apart belong together.
   const seen = new Uint8Array(map.length), found: Box[] = []
   for (let s = 0; s < map.length; s++) {
@@ -48,6 +55,40 @@ export function drawn(ops: ArrayLike<number>, args: ArrayLike<unknown>, OPS: Rec
     if (box.right - box.x >= 36 && box.top - box.y >= 24) found.push(box)
   }
   return found
+}
+
+/** A line that is drawn: `at` is its height or its place from the left, and it goes from `from` to `to`. */
+export interface Rule { at: number; from: number; to: number }
+export interface Rules { across: Rule[]; down: Rule[]; /** Little squares to put a check in. */ checks: Box[]; /** How many places the file has to type in. */ fields?: number }
+/** The straight lines on a page, with pieces that meet put together. */
+export function rules(ops: ArrayLike<number>, args: ArrayLike<unknown>, OPS: Record<string, number>, view: readonly number[]): Rules {
+  const across: Rule[] = [], down: Rule[] = [], checks: Box[] = []; let work = 0
+  const line = (a: readonly [number, number], b: readonly [number, number]) => {
+    if (++work > 20_000) return
+    if (Math.abs(a[1] - b[1]) < 1.5 && Math.abs(a[0] - b[0]) > 3) across.push({ at: (a[1] + b[1]) / 2, from: Math.min(a[0], b[0]), to: Math.max(a[0], b[0]) })
+    else if (Math.abs(a[0] - b[0]) < 1.5 && Math.abs(a[1] - b[1]) > 3) down.push({ at: (a[0] + b[0]) / 2, from: Math.min(a[1], b[1]), to: Math.max(a[1], b[1]) })
+  }
+  painted(ops, args, OPS, view, (box, picture, path) => {
+    if (picture || !path) return
+    const wide = box.right - box.x, high = box.top - box.y
+    if (wide > 4 && wide < 16 && high > 4 && high < 16 && Math.abs(wide - high) < 2.5) { checks.push(box); return }
+    // A thin filled shape is a line. A larger one is shading.
+    if (path.filled) { if (Math.min(wide, high) < 3) line([box.x + (high > wide ? wide / 2 : 0), box.y + (high > wide ? 0 : high / 2)], [box.right - (high > wide ? wide / 2 : 0), box.top - (high > wide ? 0 : high / 2)]); return }
+    // Numbers that say what to do, each with its points: move, line, two kinds of curve, and close.
+    const p = path.points; let start: [number, number] = [0, 0], at = start
+    for (let i = 0; i < p.length;) {
+      const what = p[i++], n = what === 0 || what === 1 ? 2 : what === 2 ? 6 : what === 3 ? 4 : 0
+      const to = n ? path.place(p[i + n - 2]!, p[i + n - 1]!) : start; i += n
+      if (what === 0) start = to; else if (what === 1 || what === 4) line(at, to)
+      at = to
+    }
+  })
+  const join = (all: Rule[]) => {
+    const out: Rule[] = []
+    for (const r of all.sort((a, b) => Math.round(a.at) - Math.round(b.at) || a.from - b.from)) { const last = out.findLast((o, i) => i >= out.length - 4 && Math.abs(o.at - r.at) < 1.6 && r.from <= o.to + 3 && r.to >= o.from - 3); if (last) { last.to = Math.max(last.to, r.to); last.from = Math.min(last.from, r.from) } else out.push({ ...r }) }
+    return out
+  }
+  return { across: join(across), down: join(down), checks }
 }
 
 const LITTLE = /\b(?:the|an?|is|are|was|were|and|for|with|of|to|in|by|on|that|this|which|it|or|as|at|from)\b/gi
