@@ -88,7 +88,16 @@ export function rules(ops: ArrayLike<number>, args: ArrayLike<unknown>, OPS: Rec
     for (const r of all.sort((a, b) => Math.round(a.at) - Math.round(b.at) || a.from - b.from)) { const last = out.findLast((o, i) => i >= out.length - 4 && Math.abs(o.at - r.at) < 1.6 && r.from <= o.to + 3 && r.to >= o.from - 3); if (last) { last.to = Math.max(last.to, r.to); last.from = Math.min(last.from, r.from) } else out.push({ ...r }) }
     return out
   }
-  return { across: join(across), down: join(down), checks }
+  const level = join(across), upright = join(down)
+  return { across: level, down: [...upright, ...edges(level, upright)], checks }
+}
+/** Where many lines begin above each other, there is an edge, though nobody drew it: names stand to its left. */
+function edges(across: Rule[], down: Rule[]): Rule[] {
+  const out: Rule[] = [], left = Math.min(...across.map(r => r.from)); let open: Rule[] = []
+  const close = () => { if (open.length > 3) { const at = open[0]!.from, from = open.at(-1)!.at - 14, to = open[0]!.at + 14; if (at > left + 20 && !down.some(d => Math.abs(d.at - at) < 4 && d.from < to && d.to > from)) out.push({ at: at - 0.5, from, to }) } open = [] }
+  const long = across.filter(r => r.to - r.from > 200)
+  for (const r of long.sort((a, b) => Math.round(a.from) - Math.round(b.from) || b.at - a.at)) { const last = open.at(-1); if (last && (Math.abs(last.from - r.from) > 1.2 || last.at - r.at > 60 || last.at < r.at)) close(); open.push(r) }
+  close(); return out
 }
 
 const LITTLE = /\b(?:the|an?|is|are|was|were|and|for|with|of|to|in|by|on|that|this|which|it|or|as|at|from)\b/gi
