@@ -5,12 +5,13 @@ import { dirname } from 'node:path'
 import { ImportError } from './error.ts'
 import { letterOf, looksLikeWords, looksNumbered, restore } from './glyphs.ts'
 import type { Recognizer } from './ocr.ts'
-import { drawn, labels, PICTURE, type Box } from './art.ts'
+import { drawn, labels, PICTURE, rules, type Box, type Rules } from './art.ts'
+import { asks, boxes, settle as inOrder } from './form.ts'
 import { CAPTION, grids, stub, type Grid, type Part } from './grid.ts'
 import { hyphens } from './plain.ts'
 
-export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string }
-export interface Page { number: number; width: number; height: number; lines: Line[]; /** Where it is drawn on, for a page with the title of a picture. */ art?: Box[] }
+export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string; /** In a form: begins a paragraph or does not, and says nothing worth hearing. */ fresh?: boolean; aside?: boolean }
+export interface Page { number: number; width: number; height: number; lines: Line[]; /** Where it is drawn on, for a page with the title of a picture. */ art?: Box[]; /** The lines that divide a form. */ rules?: Rules }
 interface Paragraph { text: string; size: number; page: number; kind?: 'note' | 'formula' | 'table'; header?: boolean }
 
 const MAX_PAGES = 5000
@@ -31,21 +32,23 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?:
   }
   if (pdf.numPages > MAX_PAGES) throw new ImportError(`This PDF has more than ${MAX_PAGES} pages.`)
   const pages: Page[] = [], fonts = new Map<string, string>()
-  const toPage = (page: Awaited<ReturnType<typeof pdf.getPage>>, items: { str: string; transform: number[]; width: number; height: number }[]): Page => {
+  const toPage = (page: Awaited<ReturnType<typeof pdf.getPage>>, items: { str: string; transform: number[]; width: number; height: number }[], drawn?: Rules): Page => {
     const { width, height } = page.getViewport({ scale: 1 }), [left, bottom] = page.view as [number, number]
-    return { number: page.pageNumber, width, height, lines: toLines(items.flatMap(i => i.str.trim() ? [{
+    return { number: page.pageNumber, width, height, ...(drawn ? { rules: drawn } : {}), lines: toLines(items.flatMap(i => i.str.trim() ? [{
       text: i.str, x: i.transform[4]! - left, y: i.transform[5]! - bottom, width: i.width, size: Math.hypot(i.transform[2]!, i.transform[3]!) || i.height,
       // Rotated text is almost always a watermark or a margin stamp.
       upright: Math.abs(i.transform[1]!) < 0.01 * Math.abs(i.transform[0] || 1),
-    }] : []).filter(i => i.upright)) }
+    }] : []).filter(i => i.upright && !(drawn && /^[{}[\]|]$/.test(i.text.trim()) && i.size > 16)), drawn?.down) }
   }
   const textOf = async (page: Awaited<ReturnType<typeof pdf.getPage>>, raw = false) => (await page.getTextContent({ disableNormalization: raw })).items.flatMap(i => 'str' in i ? [i] : [])
   const suspects = new Map<string, number[]>()
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n), items = await textOf(page)
     for (const i of items) if (i.str.trim()) { fonts.set(i.fontName, (fonts.get(i.fontName) ?? '') + i.str); const on = suspects.get(i.fontName) ?? []; if (on.at(-1) !== n) on.push(n); suspects.set(i.fontName, on) }
-    const read = toPage(page, items)
+    let read = toPage(page, items)
     if (read.lines.some(l => PICTURE.test(l.text))) { const { fnArray, argsArray } = await page.getOperatorList(); read.art = drawn(fnArray, argsArray, pdfjs.OPS as unknown as Record<string, number>, page.view) }
+    const fields = read.lines.length > 5 ? (await page.getAnnotations().catch(() => [])).filter(a => a.fieldType).length : 0
+    if (read.lines.length > 5 && (fields > 2 || asks(read.lines))) { const { fnArray, argsArray } = await page.getOperatorList(), found = { ...rules(fnArray, argsArray, pdfjs.OPS as unknown as Record<string, number>, page.view), fields }, form = toPage(page, items, found); if (boxes(form.lines, found)) read = { ...form, ...(read.art ? { art: read.art } : {}) } }
     pages.push(read); page.cleanup()
   }
   // Fonts that hide their letters. Where the usual order gives words, use it. Otherwise the page has to be read as a picture.
@@ -146,7 +149,7 @@ function gutters(rows: Item[][]): Uint8Array[] {
 }
 
 /** Joins items that share a baseline. A wide gap means a separate column. */
-export function toLines(items: Item[]): Line[] {
+export function toLines(items: Item[], walls: Rules['down'] = []): Line[] {
   const rows: Item[][] = [], small = scripts(items), rowOf = new Map<Item, Item[]>()
   for (const item of items.filter(i => !small.has(i)).sort((a, b) => b.y - a.y || a.x - b.x)) {
     const row = rows.findLast((r, i) => i >= rows.length - 3 && Math.abs(r[0]!.y - item.y) < Math.max(r[0]!.size, item.size) * 0.4)
@@ -159,11 +162,12 @@ export function toLines(items: Item[]): Line[] {
   for (const i of items) starts.set(spot(i), (starts.get(spot(i)) ?? 0) + 1)
   const aligned = (i: Item) => [-1, 0, 1].reduce((n, d) => n + (starts.get(spot(i, d)) ?? 0), 0) >= 3
   for (const [r, row] of rows.entries()) {
+    const walled = (from: number, i: Item) => walls.some(w => w.at > from - 1 && w.at < i.x + 1 && w.from < i.y + i.size * 0.4 && w.to > i.y + i.size * 0.2)
     const divided = (from: number, to: number) => { for (let x = Math.max(0, Math.ceil(from / 2)); x <= to / 2 && x < ends[r]!.length; x++) if (ends[r]![x]) return true; return false }
     let line: Line | undefined, before: Item | undefined
     for (const item of row.sort((a, b) => a.x - b.x)) {
       const gap = line ? item.x - line.right : 0
-      if (!line || gap > Math.max(line.size, item.size) * 1.4 || (gap > 4 && divided(line.right, item.x)) || (gap > Math.max(line.size, item.size) * 0.7 && item.size < line.size * 0.87 && !small.has(item) && !BULLET.test(line.text) && aligned(item))) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size, parts: [{ text: item.text, x: item.x, right: item.x + item.width }] })
+      if (!line || gap > Math.max(line.size, item.size) * 1.4 || walled(line.right, item) || (gap > 4 && divided(line.right, item.x)) || (gap > Math.max(line.size, item.size) * 0.7 && item.size < line.size * 0.87 && !small.has(item) && !BULLET.test(line.text) && aligned(item))) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size, parts: [{ text: item.text, x: item.x, right: item.x + item.width }] })
       else {
         // A bullet is often larger than its text, which is not a heading for that.
         const bullet = BULLET.test(line.text)
@@ -359,7 +363,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   const joined = hyphens(function* () { for (const p of kept) for (const l of p.lines) yield l.text }(), false)
   // Notes in a margin stand in the same place on many pages, also next to a heading or a short line. The last column of a table is as large as the rest of it.
   const counts = new Map<string, number>()
-  for (const p of kept) for (const s of besides(p.lines, p.width).sides) if (s.left || s.lines[0]!.size <= s.at.size * 0.92) { const key = stripOf(Math.min(...s.lines.map(l => l.x)), s.left); counts.set(key, (counts.get(key) ?? 0) + 1) }
+  for (const p of kept) if (!p.rules) for (const s of besides(p.lines, p.width).sides) if (s.left || s.lines[0]!.size <= s.at.size * 0.92) { const key = stripOf(Math.min(...s.lines.map(l => l.x)), s.left); counts.set(key, (counts.get(key) ?? 0) + 1) }
   const strips = new Set([...counts].filter(([, n]) => n >= 3).map(([key]) => key))
   const paragraphs: Paragraph[] = []
   // A note waits for the end of the paragraph that runs around it, often on the next page.
@@ -378,7 +382,13 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
     const whole = read ? [] : grids(page.lines, true, ending?.page === page.number - 1 ? ending.grid : undefined), inWhole = new Set(whole.flatMap(g => g.lines)), stand = whole.map((g): Line => ({ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }))
     const flat = page.lines.filter(l => !inWhole.has(l)), named = read || !page.art ? new Map<Line, Line[]>() : labels(flat, page.art, body), inPicture = new Set([...named.values()].flat())
     for (const [title, own] of named) title.labels = own.map(l => l.text).join(' ')
-    const { text, sides } = besides([...flat.filter(l => !inPicture.has(l)), ...stand], page.width, strips), standing = new Map<Line, Side[]>()
+    const text: Line[] = [], sides: Side[] = [], standing = new Map<Line, Side[]>(), columns: Line[][] = [], form = page.rules && boxes([...flat.filter(l => !inPicture.has(l)), ...stand], page.rules)
+    // Each box of a form is read by itself.
+    for (const part of form ?? [{ lines: [...flat.filter(l => !inPicture.has(l)), ...stand], label: false }]) {
+      const own = part.label ? { text: part.lines, sides: [] } : besides(part.lines, page.width, strips), into = new Map<Line, Line>()
+      if (form) { for (const c of readingOrder(own.text, page.width)) columns.push(inOrder({ lines: c, label: part.label }, page.rules!, into)); for (const s of own.sides) s.at = into.get(s.at) ?? s.at }
+      text.push(...own.text); sides.push(...own.sides)
+    }
     for (const s of sides) standing.set(s.at, [...standing.get(s.at) ?? [], s])
     // Labels in the size of the text come before what they stand next to. Notes in small type wait for the end of the paragraph, like footnotes.
     const place = (side: Side, starts: boolean) => {
@@ -389,13 +399,13 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
       waiting.push(p); return false
     }
     // What stands in a picture still shows where the columns are.
-    for (const every of readingOrder([...text, ...inPicture], page.width)) {
+    for (const every of form ? columns : readingOrder([...text, ...inPicture], page.width)) {
       const lines = every.filter(l => !inPicture.has(l)); if (!lines.length) continue
       const own = read ? [] : grids(lines.filter(l => !l.grid)), inOwn = new Map(own.flatMap(g => g.lines.map((l, i) => [l, i ? undefined : g] as const)))
       const all = lines.flatMap((l): Line[] => { if (!inOwn.has(l)) return [l]; const g = inOwn.get(l); return g ? [{ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }] : [] })
-      const { text: kept, notes, numbers: found, last: counted } = footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined, joined); noted = counted; found.forEach(n => numbers.add(n))
+      const { text: kept, notes, numbers: found, last: counted } = form ? { text: all, notes: [], numbers: [], last: noted } : footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined, joined); noted = counted; found.forEach(n => numbers.add(n))
       // A scan has specks and misread letters, which look much the same.
-      const plain = kept.filter(l => !l.grid), parts = read ? [] : loose(plain, body), odd = new Set(plain.filter((_, i) => parts[i])), column = plain.filter(l => !odd.has(l))
+      const plain = kept.filter(l => !l.grid), parts = read ? [] : loose(plain, body), odd = new Set(plain.filter((l, i) => l.aside ?? parts[i])), column = plain.filter(l => !odd.has(l))
       const edge = Math.min(...column.map(l => l.x)), rightEdge = Math.max(...column.map(l => l.right))
       const gaps = column.slice(1).map((l, i) => column[i]!.y - l.y).filter(g => g > 0).sort((a, b) => a - b)
       const leading = gaps[Math.floor(gaps.length / 3)] ?? body * 1.2
@@ -424,7 +434,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
           join = !!sameSize && !ended && (/^[\p{Ll}\d(“"‘']/u.test(line.text) || /-$/.test(last!.text)) && (last!.size <= body * 1.15)
           if (firstOnPage && last && page.number - last.page > 40) join = false
         }
-        if (/^[•▪◦‣●■]\s/.test(line.text)) join = false
+        if (/^[•▪◦‣●■]\s/.test(line.text) || line.fresh) join = false; else if (line.fresh === false && last) join = true
         const labels = beside.filter(s => s.left && (!join || ended)), later = beside.filter(s => !labels.includes(s))
         if (labels.map(s => place(s, true)).some(Boolean)) join = false
         if (join && last) last.text = joined(last.text, line.text)
