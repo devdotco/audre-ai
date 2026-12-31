@@ -56,6 +56,18 @@ test('stopping, going back and forward, another speed and the end of a chapter',
     await page.waitForTimeout(500); expect((await seen(page)).paused).toBe(true); await play(page).click(); await expect.poll(() => at(page)).toBeGreaterThan(9)
   } finally { await done() }
 })
+test('at twice the speed, a voice that is made more slowly is slowed down and does not stop', async ({ page, request }) => {
+  // One sentence after the other, each in two thirds of the time it lasts, as on a small server.
+  let free = 0; const { done } = await open(page, request, short(24), n => { const began = Math.max(free, Date.now()); free = began + [800, 1200, 2000][n % 3]! / 1.5; return { wait: free - Date.now() } })
+  try {
+    await page.getByLabel('Playback speed').selectOption('2'); await play(page).click(); await expect.poll(() => at(page)).toBeGreaterThan(1)
+    await expect(page.getByText(/× for now/)).toBeVisible(); let quiet = 0, looks = 0, last = -1
+    for (const end = Date.now() + 12_000; Date.now() < end; looks++) { const now = await page.evaluate(() => { const { audio } = (window as unknown as { seen: Seen }).seen; return { rate: audio.playbackRate, dry: !!document.querySelector('.spin') } }); expect(now.rate).toBeGreaterThanOrEqual(1); expect(now.rate).toBeLessThan(2); if (now.dry) quiet++; await page.waitForTimeout(100); last = await at(page) }
+    expect(quiet / looks, 'time without a voice').toBeLessThan(0.05); expect(last).toBeGreaterThan(8); await expect(page.getByLabel('Playback speed')).toHaveValue('2')
+    // Everything is there, so it is heard at the speed that was chosen.
+    await expect.poll(() => page.evaluate(() => (window as unknown as { seen: Seen }).seen.audio.playbackRate), { timeout: 15_000 }).toBe(2); await expect(page.getByText(/× for now/)).toHaveCount(0)
+  } finally { await done() }
+})
 test('what cannot be made is said when it is reached, and not before', async ({ page, request }) => {
   const { done } = await open(page, request, short(8), n => n === 4 ? { status: 402 } : {})
   try {

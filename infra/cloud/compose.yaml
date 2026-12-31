@@ -48,6 +48,7 @@ services:
     cap_add: [CHOWN, DAC_READ_SEARCH, FOWNER, SETGID, SETUID]
     pids_limit: 300
     mem_limit: 1g
+    cpu_shares: 4096
     logging: *logs
     volumes: [database:/var/lib/postgresql, ./database.sh:/docker-entrypoint-initdb.d/audre.sh:ro]
     healthcheck: { test: [CMD-SHELL, "psql -h 127.0.0.1 -U postgres -d audre -c 'SELECT 1'"], interval: 3s, retries: 30 }
@@ -67,13 +68,15 @@ services:
     ports: ["127.0.0.1:4748:4748"]
     volumes: [files:/data, reader:/reader:ro]
     mem_limit: 1g
+    cpu_shares: 4096
     healthcheck: { test: [CMD, node, -e, "fetch('http://localhost:4748/api/v1/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 5s, retries: 12, start_period: 10s }
   worker:
     <<: *audre
     command: [node, apps/cloud/src/main.ts, worker]
     environment: { <<: *env, AUDRE_MODEL_DIR: /data/model, AUDRE_WORK_DIR: /work, AUDRE_THREADS: "${AUDRE_THREADS:-}" }
-    # Speech uses every core. When the web server or database needs one, they go first.
-    cpu_shares: 256
+    # Speech uses every core. When the web server or database needs one, they go first. It has as much as anything else on
+    # this machine, so that building an update does not stop someone's book.
+    cpu_shares: 1024
     volumes: [files:/data, work:/work, reader:/reader:ro]
     mem_limit: 3g
     stop_grace_period: 30s
