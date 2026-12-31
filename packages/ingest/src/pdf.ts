@@ -5,11 +5,12 @@ import { dirname } from 'node:path'
 import { ImportError } from './error.ts'
 import { letterOf, looksLikeWords, looksNumbered, restore } from './glyphs.ts'
 import type { Recognizer } from './ocr.ts'
+import { drawn, labels, PICTURE, type Box } from './art.ts'
 import { CAPTION, grids, stub, type Grid, type Part } from './grid.ts'
 import { hyphens } from './plain.ts'
 
-export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line> }
-export interface Page { number: number; width: number; height: number; lines: Line[] }
+export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string }
+export interface Page { number: number; width: number; height: number; lines: Line[]; /** Where it is drawn on, for a page with the title of a picture. */ art?: Box[] }
 interface Paragraph { text: string; size: number; page: number; kind?: 'note' | 'formula' | 'table'; header?: boolean }
 
 const MAX_PAGES = 5000
@@ -21,7 +22,8 @@ const letters = (lines: { text: string }[]) => lines.reduce((n, l) => n + l.text
 
 export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?: (done: number, total: number) => void): Promise<RawDocument> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0, maxImageSize: 100e6, wasmUrl: `${dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')).replaceAll('\\', '/')}/wasm/` } as Parameters<typeof pdfjs.getDocument>[0])
+  // Large pictures are only opened to read scanned pages. Until then it is enough to know where they are. Small ones can be the letters of an old font.
+  const open = (data: Uint8Array, maxImageSize: number) => pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0, maxImageSize, wasmUrl: `${dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')).replaceAll('\\', '/')}/wasm/` } as Parameters<typeof pdfjs.getDocument>[0]), task = open(data, 250_000)
   let pdf
   try { pdf = await task.promise } catch (error) {
     if ((error as Error).name === 'PasswordException') throw new ImportError('This PDF is password protected. Remove the password and try again.')
@@ -42,7 +44,9 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?:
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n), items = await textOf(page)
     for (const i of items) if (i.str.trim()) { fonts.set(i.fontName, (fonts.get(i.fontName) ?? '') + i.str); const on = suspects.get(i.fontName) ?? []; if (on.at(-1) !== n) on.push(n); suspects.set(i.fontName, on) }
-    pages.push(toPage(page, items)); page.cleanup()
+    const read = toPage(page, items)
+    if (read.lines.some(l => PICTURE.test(l.text))) { const { fnArray, argsArray } = await page.getOperatorList(); read.art = drawn(fnArray, argsArray, pdfjs.OPS as unknown as Record<string, number>, page.view) }
+    pages.push(read); page.cleanup()
   }
   // Fonts that hide their letters. Where the usual order gives words, use it. Otherwise the page has to be read as a picture.
   const numbered = new Map([...fonts].filter(([, t]) => looksNumbered(t)).map(([f, t]) => [f, [...t].map(c => c === ' ' ? c : letterOf(c.codePointAt(0)!)).join('')])), sure = [...numbered.values()].some(t => t.length >= 200 && looksLikeWords(t))
@@ -63,18 +67,18 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?:
   }
   const scanned = onPage ? pages.filter(p => letters(p.lines) < FEW) : []; let read = 0
   if (scanned.length) {
-    let eyes: Recognizer | undefined; onPage!(0, scanned.length)
+    let eyes: Recognizer | undefined; onPage!(0, scanned.length); const whole = open(await pdf.getData(), 100e6)
     try {
       eyes = await (await import('./ocr.ts')).Recognizer.open()
       for (const [i, p] of scanned.entries()) {
-        const page = await pdf.getPage(p.number), scale = Math.min(300 / 72, Math.sqrt(9e6 / (p.width * p.height))), viewport = page.getViewport({ scale })
+        const page = await (await whole.promise).getPage(p.number), scale = Math.min(300 / 72, Math.sqrt(9e6 / (p.width * p.height))), viewport = page.getViewport({ scale })
         const { createCanvas } = await import('@napi-rs/canvas'), canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
         await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport, background: 'white' }).promise.catch(() => {})
         const lines = toLines(eyes.read(await canvas.encode('png'), scale, p.height)); page.cleanup()
         if (letters(lines) > letters(p.lines) * 2) { p.lines = lines; read++ }
         onPage!(i + 1, scanned.length)
       }
-    } finally { eyes?.close() }
+    } finally { eyes?.close(); await whole.destroy() }
   }
   const info = (await pdf.getMetadata().catch(() => null))?.info as { Title?: string; Author?: string } | undefined
   const outline: { title: string; page: number }[] = []
@@ -335,8 +339,8 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   const kept = pages.map(page => ({ ...page, lines: page.lines.filter(l => {
     if (rows.get(page.number)?.has(l)) return true
     if (/^[—–_-]{4,}$/.test(l.text)) return false
-    // The title of a table at the top of several pages is alike but for its number.
-    if (CAPTION.test(l.text)) return true
+    // The titles of tables and pictures at the top of several pages are alike but for their numbers, and so are the notes below them.
+    if (CAPTION.test(l.text) || PICTURE.test(l.text) || (/^(?:notes?|sources?)\s?:/i.test(l.text) && page.lines.some(o => CAPTION.test(o.text) || PICTURE.test(o.text)))) return true
     const drop = !marks(l, page) && (header(l, page) || margin(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text)))
     if (drop) skipped++
     return !drop
@@ -372,7 +376,9 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
     let firstOnPage = true; const from = paragraphs.length ? paragraphs.length - 1 : 0, numbers = new Set<number>()
     // A table across the page is one piece, wherever the columns are. The others are looked for in each column.
     const whole = read ? [] : grids(page.lines, true, ending?.page === page.number - 1 ? ending.grid : undefined), inWhole = new Set(whole.flatMap(g => g.lines)), stand = whole.map((g): Line => ({ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }))
-    const { text, sides } = besides([...page.lines.filter(l => !inWhole.has(l)), ...stand], page.width, strips), standing = new Map<Line, Side[]>()
+    const flat = page.lines.filter(l => !inWhole.has(l)), named = read || !page.art ? new Map<Line, Line[]>() : labels(flat, page.art, body), inPicture = new Set([...named.values()].flat())
+    for (const [title, own] of named) title.labels = own.map(l => l.text).join(' ')
+    const { text, sides } = besides([...flat.filter(l => !inPicture.has(l)), ...stand], page.width, strips), standing = new Map<Line, Side[]>()
     for (const s of sides) standing.set(s.at, [...standing.get(s.at) ?? [], s])
     // Labels in the size of the text come before what they stand next to. Notes in small type wait for the end of the paragraph, like footnotes.
     const place = (side: Side, starts: boolean) => {
@@ -382,7 +388,9 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
       if (side.left && starts && !small) { paragraphs.push(...waiting.splice(0), p); return true }
       waiting.push(p); return false
     }
-    for (const lines of readingOrder(text, page.width)) {
+    // What stands in a picture still shows where the columns are.
+    for (const every of readingOrder([...text, ...inPicture], page.width)) {
+      const lines = every.filter(l => !inPicture.has(l)); if (!lines.length) continue
       const own = read ? [] : grids(lines.filter(l => !l.grid)), inOwn = new Map(own.flatMap(g => g.lines.map((l, i) => [l, i ? undefined : g] as const)))
       const all = lines.flatMap((l): Line[] => { if (!inOwn.has(l)) return [l]; const g = inOwn.get(l); return g ? [{ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }] : [] })
       const { text: kept, notes, numbers: found, last: counted } = footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined, joined); noted = counted; found.forEach(n => numbers.add(n))
@@ -402,7 +410,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
         }
         const beside = standing.get(line) ?? []; standing.delete(line)
         if (odd.has(line)) { for (const s of beside) place(s, false); if (piece && waiting.at(-1) === piece) piece.text += ` ${line.text}`; else waiting.push(piece = { text: line.text, size: body, page: page.number, kind: 'formula' }); return }
-        piece = undefined
+        piece = undefined; if (line.labels) { waiting.push({ text: line.labels, size: body, page: page.number, kind: 'formula' }); named.delete(line) }
         const previous = column[i++ - 1], last = paragraphs.at(-1)
         const sameSize = last && Math.abs(last.size - line.size) < body * 0.12
         const ended = last && /[.!?:;…]["”’)\]]?$/.test(last.text)
@@ -428,6 +436,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
       if (notes.length) before = waiting.at(-1)
     }
     for (const s of [...standing.values()].flat()) place(s, false)
+    for (const l of named.keys()) waiting.push({ text: l.labels!, size: body, page: page.number, kind: 'formula' })
     for (const p of paragraphs.slice(from)) p.text = settle(p.text, numbers)
   }
 
