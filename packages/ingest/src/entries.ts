@@ -62,8 +62,10 @@ function listAt<L extends Spot>(sorted: L[], at: number): List<L> | undefined {
     // Lines that match one to one are rows, each with its own words.
     const rows = groups.flatMap(g => { const a = level(of(g, false)), b = level(of(g, true)); return a.length > 1 && a.length === b.length && a.every((p, i) => Math.abs(p[0]!.y - b[i]![0]!.y) < 2.2 && !SMALL.test(p[0]!.text) && !SMALL.test(b[i]![0]!.text)) ? a.map((p, i) => [...p, ...b[i]!]) : [g] })
     // Words in the middle of a sentence are no entry, and long ones are columns of text.
-    const begins = (right: boolean) => groups.filter(g => !SMALL.test(of(g, right)[0]?.text ?? '')).length >= groups.length * 0.7, long = groups.map(g => Math.max(of(g, false).length, of(g, true).length)); if (!begins(false) || !begins(true) || Math.max(...long) > 18 || long.reduce((a, n) => a + n, 0) > groups.length * 9) continue
-    if (groups.length < 3 && groups.some(g => g.some(p => p.cut))) continue
+    const begins = (right: boolean) => groups.filter(g => !SMALL.test(of(g, right)[0]?.text ?? '')).length >= groups.length * 0.7, long = groups.map(g => Math.max(of(g, false).length, of(g, true).length))
+    // Unless what stands beside them is much shorter, such as the address for twenty states.
+    const uneven = groups.every((g, i) => long[i]! < 10 || Math.min(of(g, false).length, of(g, true).length) < long[i]! * 0.5); if (!begins(false) || !begins(true) || Math.max(...long) > (uneven ? 45 : 18) || long.reduce((a, n) => a + n, 0) > groups.length * (uneven ? 30 : 9)) continue
+    if (groups.length < 3 && !(uneven && Math.max(...long) > 9) && groups.some(g => g.some(p => p.cut))) continue
     if (groups.flat().filter(p => p.cut).length > groups.flat().length * 0.6) continue
     const mixed = groups.filter(g => of(g, false).length > 1 || of(g, true).length > 1).length, worded = (right: boolean) => groups.filter(g => of(g, right).some(p => WORDS.test(p.text) && !/^\[[^\]]*\]$/.test(p.text))).length > groups.length * 0.6
     if (mixed < Math.max(1, groups.length * 0.3) || !worded(false) || !worded(true)) continue
@@ -78,9 +80,40 @@ function listAt<L extends Spot>(sorted: L[], at: number): List<L> | undefined {
     for (const p of groups.flat()) if (p.cut && p.right) { const { of: line, cut } = p, parts = line.parts!, after = parts.slice(cut), first = groups.flat().find(o => o.of === line && !o.right)!; whole.set(p, { ...line, text: p.text, x: after[0]!.x, parts: after }); whole.set(first, line); Object.assign(line, { text: first.text, right: parts[cut - 1]!.right, parts: parts.slice(0, cut) }) }
     // A short name with a sign after it is said together with its words.
     const asks = new Set(rows.flatMap(g => { const a = of(g, false); return a.length === 1 && /[→:]$/.test(a[0]!.text) && a[0]!.text.length < 40 ? of(g, true).slice(0, 1) : [] }))
-    const cells = rows.flatMap(g => [of(g, false), of(g, true)]).filter(c => c.length).map(c => ({ cell: true, lines: c.map((p, i) => { const line = whole.get(p)!; line.fresh = !i ? !(asks.has(p)) : c[i - 1]!.y - p.y > pitch * 1.3; return line }) }))
+    const cells = rows.flatMap(g => [of(g, false), of(g, true)]).filter(c => c.length).map(c => ({ cell: true, lines: c.map((p, i) => { const line = whole.get(p)!; const apart = !!i && c[i - 1]!.y - p.y > pitch * 1.3; if (!i) line.fresh = !asks.has(p); else if (apart || c.length < 10) line.fresh = apart; return line }) }))
+    // Titles and single lines that follow have more white between them than the lines of the list. By themselves they would look like one text.
+    for (const [i, o] of below.entries()) { const last = below[i - 1]; if (last && [last, o].every(q => Math.abs(q.size - groups[0]![0]!.size) < 0.6) && last.y - o.y > pitch * 1.45 && !SMALL.test(o.text)) o.fresh = true }
     return [...(above.length ? [{ lines: above, cell: false }] : []), ...cells, ...(below.length ? [{ lines: below, cell: false }] : [])]
     } }
+  }
+  return undefined
+}
+
+/**
+ * Two short texts beside each other at different heights, such as "If you lived in" on three lines and "Mail to:" in the
+ * middle of them. The left one comes first. What is above and below stays apart. The lines come back whole when there are none.
+ */
+export function stacks<L extends Spot & { choice?: boolean }>(lines: L[]): L[][] {
+  if (lines.length < 3 || lines.length > 400) return [lines]
+  const groups: L[][] = []; let low = 0, size = 0
+  for (const l of [...lines].sort((a, b) => b.y - a.y || a.x - b.x)) { if (groups.length && low - l.y < Math.min(size, l.size) * 1.6 && Math.abs(size - l.size) < 1.5) groups.at(-1)!.push(l); else groups.push([l]); low = l.y; size = l.size }
+  const out: L[][] = []; let open: L[] = [], tabled: Set<L> | undefined
+  for (const g of groups) { const sides = beside(g); if (!sides || (tabled ??= new Set(grids(lines).flatMap(t => t.lines))).has(g[0]!)) { open.push(...g); continue } if (open.length) out.push(open); out.push(...sides); open = [] }
+  if (!out.length) return [lines]
+  return open.length ? [...out, open] : out
+}
+
+function beside<L extends Spot & { choice?: boolean }>(group: L[]): [L[], L[]] | undefined {
+  if (group.length < 3 || group.length > 8 || group.some(l => l.grid || l.choice || !WORDS.test(l.text) && !SMALL.test(l.text) || /:\/\/|www\.|\d$|^\W|^\(?(?:\d|[a-z]\b)/.test(l.text))) return undefined
+  const sorted = [...group].sort((a, b) => a.x - b.x); let end = -Infinity
+  for (const [i, l] of sorted.entries()) {
+    if (i && l.x - end > l.size) {
+      const down = (s: L[]) => s.sort((a, b) => b.y - a.y), left = down(sorted.slice(0, i)), right = down(sorted.slice(i)), long = left.length > right.length ? left : right, short = long === left ? right : left
+      // The longer one is a single text, whose lines begin small, and the other stands within its height.
+      const one = (s: L[]) => s.every((o, k) => !k || (s[k - 1]!.y - o.y > o.size * 0.7 && s[k - 1]!.y - o.y < o.size * 1.6 && Math.abs(s[k - 1]!.size - o.size) < 0.6))
+      if (long.length > short.length && one(long) && one(short) && !SMALL.test(long[0]!.text) && !SMALL.test(short[0]!.text) && long.slice(1).every(o => SMALL.test(o.text)) && short.slice(1).every(o => SMALL.test(o.text)) && short[0]!.y < long[0]!.y + 1 && short.at(-1)!.y > long.at(-1)!.y - 1) return [left, right]
+    }
+    end = Math.max(end, l.right)
   }
   return undefined
 }
