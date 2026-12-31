@@ -6,12 +6,12 @@ import { ImportError } from './error.ts'
 import { letterOf, looksLikeWords, looksNumbered, restore } from './glyphs.ts'
 import type { Recognizer } from './ocr.ts'
 import { drawn, labels, PICTURE, rules, type Box, type Rules } from './art.ts'
-import { asks, boxes, settle as inOrder } from './form.ts'
+import { asks, boxes, choices, numbered, settle as inOrder } from './form.ts'
 import { CAPTION, grids, stub, type Grid, type Part } from './grid.ts'
 import { pairs, type Area } from './pairs.ts'
 import { hyphens } from './plain.ts'
 
-export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string; /** In a form: begins a paragraph or does not, and says nothing worth hearing. */ fresh?: boolean; aside?: boolean }
+export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string; /** In a form: begins a paragraph or does not, and says nothing worth hearing. */ fresh?: boolean; aside?: boolean; choice?: boolean }
 export interface Page { number: number; width: number; height: number; lines: Line[]; /** Where it is drawn on, for a page with the title of a picture. */ art?: Box[]; /** The lines that divide a form. */ rules?: Rules }
 interface Paragraph { text: string; size: number; page: number; kind?: 'note' | 'formula' | 'table'; header?: boolean }
 
@@ -362,6 +362,8 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
     if (/^[—–_-]{4,}$/.test(l.text)) return false
     // The titles of tables and pictures at the top of several pages are alike but for their numbers, and so are the notes below them.
     if (CAPTION.test(l.text) || PICTURE.test(l.text) || (/^(?:notes?|sources?)\s?:/i.test(l.text) && page.lines.some(o => CAPTION.test(o.text) || PICTURE.test(o.text)))) return true
+    // The number of a line of a form, near the bottom.
+    if (page.rules && /^\d{1,2}[a-z]?$/.test(l.text) && page.lines.some(o => o.x >= l.right && o.x - l.right < l.size * 5 && Math.abs(o.y - l.y) < 2 && /\p{L}{3}/u.test(o.text))) return true
     const drop = !marks(l, page) && (header(l, page) || margin(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text)))
     if (drop) skipped++
     return !drop
@@ -394,17 +396,20 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   }
   let ending: { grid: Grid<Line>; table: Paragraph; page: number } | undefined
   for (const page of kept) {
+    // The numbered lines of a form are there to be read, however much they look like a table.
+    const asked = (g: Grid<Line>) => !page.rules || !numbered(g.lines)
     let firstOnPage = true; const from = paragraphs.length ? paragraphs.length - 1 : 0, numbers = new Set<number>()
     // A table across the page is one piece, wherever the columns are. The others are looked for in each column.
-    const divided: Area<Line>[] = read || page.rules ? [{ lines: page.lines, side: false }] : areas(page), whole = read ? [] : across(divided, ending?.page === page.number - 1 ? ending.grid : undefined), inWhole = new Set(whole.flatMap(g => g.lines)), stand = whole.map((g): Line => ({ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }))
+    const divided: Area<Line>[] = read || page.rules ? [{ lines: page.lines, side: false }] : areas(page), whole = read ? [] : across(divided, ending?.page === page.number - 1 ? ending.grid : undefined).filter(asked), inWhole = new Set(whole.flatMap(g => g.lines)), stand = whole.map((g): Line => ({ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }))
     const flat = page.lines.filter(l => !inWhole.has(l)), named = read || !page.art ? new Map<Line, Line[]>() : labels(flat, page.art, body), inPicture = new Set([...named.values()].flat())
     for (const [title, own] of named) title.labels = own.map(l => l.text).join(' ')
     const text: Line[] = [], sides: Side[] = [], standing = new Map<Line, Side[]>(), columns: Line[][] = [], form = page.rules && boxes([...flat.filter(l => !inPicture.has(l)), ...stand], page.rules)
     // Each box of a form is read by itself.
     const order = divided.length > 1 && !form ? divided.map(({ lines }) => { const own = new Set(lines); return { lines: [...flat.filter(l => own.has(l) && !inPicture.has(l)), ...stand.filter((_, i) => own.has(whole[i]!.lines[0]!))], pictured: [...inPicture].filter(l => own.has(l)), label: false } }) : undefined
     for (const part of form ?? order ?? [{ lines: [...flat.filter(l => !inPicture.has(l)), ...stand], label: false }]) {
-      const own = part.label ? { text: part.lines, sides: [] } : besides(part.lines, page.width, strips), into = new Map<Line, Line>()
-      if (form) { for (const c of readingOrder(own.text, page.width)) columns.push(inOrder({ lines: c, label: part.label }, page.rules!, into)); for (const s of own.sides) s.at = into.get(s.at) ?? s.at }
+      const into = new Map<Line, Line>(), rowed = !!form && !part.label && numbered(part.lines); if (form && !part.label) part.lines = choices(part.lines, page.rules!, into)
+      const own = part.label || rowed || part.lines.some(l => l.choice) ? { text: part.lines, sides: [] } : besides(part.lines, page.width, strips)
+      if (form) { for (const c of rowed ? [own.text] : readingOrder(own.text, page.width)) columns.push(inOrder({ lines: c, label: part.label }, page.rules!, into)); for (const s of own.sides) s.at = into.get(s.at) ?? s.at }
       else if ('pictured' in part) columns.push(...readingOrder([...own.text, ...part.pictured as Line[]], page.width))
       text.push(...own.text); sides.push(...own.sides)
     }
@@ -420,7 +425,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
     // What stands in a picture still shows where the columns are.
     for (const every of (form ? columns : order ? columns : readingOrder([...text, ...inPicture], page.width)).flatMap(c => read || form ? [c] : pairs(c).map(a => a.lines))) {
       const lines = every.filter(l => !inPicture.has(l)); if (!lines.length) continue
-      const own = read ? [] : grids(lines.filter(l => !l.grid)), inOwn = new Map(own.flatMap(g => g.lines.map((l, i) => [l, i ? undefined : g] as const)))
+      const own = read ? [] : grids(lines.filter(l => !l.grid)).filter(asked), inOwn = new Map(own.flatMap(g => g.lines.map((l, i) => [l, i ? undefined : g] as const)))
       const all = lines.flatMap((l): Line[] => { if (!inOwn.has(l)) return [l]; const g = inOwn.get(l); return g ? [{ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }] : [] })
       const { text: kept, notes, numbers: found, last: counted } = form ? { text: all, notes: [], numbers: [], last: noted } : footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined, joined); noted = counted; found.forEach(n => numbers.add(n))
       // A scan has specks and misread letters, which look much the same.

@@ -16,7 +16,7 @@ group: resources
 | Poems, numbered lists, page numbers and chapters in older books | Automatic tests, and 69 files compared before and after: our 23 free books, 20 sample EPUBs and 26 old web and text editions |
 | The numbers of sections, clauses and lists in Word files | Compared with LibreOffice’s numbers in 34 files, most of them contracts. Not compared with Word itself |
 | Columns, tables beside text, side labels, margin notes and running headers in PDFs | Automatic tests, and 12 papers and 16 public reports, laws, forms and books compared before and after. Pages with many charts are still partly mixed up |
-| Forms in PDFs, box by box | Automatic tests, and 24 public forms from six agencies, compared before and after. Boxes without lines between them and large grids can be mixed up. Not in scans |
+| Forms in PDFs, box by box | Automatic tests, and 56 public forms, most of them from the IRS, compared before and after, 53 of them also with the reading order their authors put in for screen readers. Boxes set close together without lines can be mixed up. Not in scans |
 | Tables in EPUB, Word, Markdown and web pages | Automatic and browser tests, and three books and three web pages by hand |
 | Words in the charts and diagrams of PDFs | 252 made-up pictures and 28 public files. Only pictures with a title such as "Figure 2". Not in scans |
 | Tables in PDFs | 240 made-up tables and 160 pages with tables side by side, compared cell by cell, and 28 public papers, reports, laws, forms and books. Wide tables, tables side by side without titles and tables full of sentences can stay as text or be mixed up. Not in scans |
