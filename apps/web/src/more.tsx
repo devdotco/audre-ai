@@ -11,7 +11,7 @@ export function saveText(name: string, text: string): void {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })); a.download = name.replace(/[\\/:*?"<>|]+/g, ' ').trim(); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
 }
 /** Names we made up for untitled parts ("Section 3") are left out. */
-export const plainText = (d: AudreDocument, title: string) => [title, ...d.sections.flatMap(s => [...(s.title && s.title !== title && s.title !== `Section ${s.id + 1}` ? [`\n${s.title}`] : []), ...s.blocks.filter(b => b.kind !== 'image' && b.text !== s.title).map(b => b.text)])].join('\n\n') + '\n'
+export const plainText = (d: AudreDocument, title: string) => [title, ...d.sections.flatMap(s => [...(s.title && s.title !== title && s.title !== `Section ${s.id + 1}` ? [`\n${s.title}`] : []), ...s.blocks.filter(b => b.kind !== 'image' && b.text.replace(/\s+/g, ' ') !== s.title).map(b => b.text)])].join('\n\n') + '\n'
 
 /** Up next, in Settings, so it is the same on every device with this library. */
 export const setQueue = async ({ settings, refresh }: Pick<Shared, 'settings' | 'refresh'>, queue: string[]) => { await api.patch<Settings>('/settings', { queue: [...new Set(queue)].slice(0, 100) }); await refresh(); return settings }

@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { ImportError } from './error.ts'
 import { letterOf, looksLikeWords, looksNumbered, restore } from './glyphs.ts'
 import type { Recognizer } from './ocr.ts'
+import { hyphens } from './plain.ts'
 
 export interface Line { text: string; x: number; right: number; y: number; size: number }
 export interface Page { number: number; width: number; height: number; lines: Line[] }
@@ -204,20 +205,19 @@ const SYMBOL = '[*∗†‡§¶]', ALONE = new RegExp(`^(?:\\d{1,3}|${SYMBOL}{1,
  * `last` is the number of the note before, because a table can look the same but does not count on.
  * `open` is a note that was broken off, which goes on at the bottom of this column.
  */
-export function footnotes(column: Line[], body: number, height: number, last: number, open?: Paragraph): { text: Line[]; notes: string[]; numbers: number[]; last: number } {
+export function footnotes(column: Line[], body: number, height: number, last: number, open?: Paragraph, join = hyphens([], false)): { text: Line[]; notes: string[]; numbers: number[]; last: number } {
   let from = column.length
   while (from > 0 && column[from - 1]!.size <= body * 0.95 && column[from - 1]!.y < height * 0.6) from--
   // Below a caption is still the picture's text, and its labels can begin with numbers too.
   from = Math.max(from, column.findLastIndex(l => /^(?:fig(?:ure|\.)|table|algorithm)\s?\d/i.test(l.text)) + 1)
   const notes: string[] = [], numbers: number[] = []; let first = -1
-  const add = (to: string, text: string) => /\p{L}-$/u.test(to) && /^\p{Ll}/u.test(text) ? to.slice(0, -1) + text : `${to} ${text}`
   // Small lines close together are one text, such as a caption that goes on. The first note stands apart.
   const apart = (i: number) => { const l = column[i]!, over = column.slice(0, i).findLast(o => o.x < l.right && o.right > l.x); return !over || over.size > body * 0.95 || over.y - l.y > l.size * 1.6 }
   for (let i = from; i < column.length; i++) {
     const text = column[i]!.text, alone = ALONE.test(text) && /\p{L}{3}/u.test(column[i + 1]?.text ?? ''), digits = alone ? /^\d+/.exec(text)?.[0] : MARKED.exec(text)?.[1], number = +(digits ?? 0)
     // Numbers go up by one, start again on each page, or miss a few that were not found.
     const starts = (first >= 0 || apart(i)) && (alone || MARKED.test(text)) && (digits === undefined || number === 1 || (number > last && number <= last + 4))
-    if (starts) { if (first < 0) first = i; if (number) numbers.push(last = number); notes.push(digits && !alone ? `${digits} ${text.slice(digits.length).trim()}` : text) } else if (first >= 0 || (open && /^\p{Ll}/u.test(text))) { if (first < 0) first = i; if (notes.length) notes.push(add(notes.pop()!, text)); else open!.text = add(open!.text, text) }
+    if (starts) { if (first < 0) first = i; if (number) numbers.push(last = number); notes.push(digits && !alone ? `${digits} ${text.slice(digits.length).trim()}` : text) } else if (first >= 0 || (open && /^\p{Ll}/u.test(text))) { if (first < 0) first = i; if (notes.length) notes.push(join(notes.pop()!, text)); else open!.text = join(open!.text, text) }
   }
   return first < 0 ? { text: column, notes, numbers, last } : { text: column.slice(0, first), notes, numbers, last }
 }
@@ -248,13 +248,14 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   for (const p of kept) for (const l of p.lines) { const s = Math.round(l.size * 2) / 2; sizes.set(s, (sizes.get(s) ?? 0) + l.text.length) }
   const body = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10
 
+  const joined = hyphens(function* () { for (const p of kept) for (const l of p.lines) yield l.text }(), false)
   const paragraphs: Paragraph[] = []
   // A note waits for the end of the paragraph that runs around it, often on the next page.
   const waiting: Paragraph[] = []; let noted = 0, before: Paragraph | undefined
   for (const page of kept) {
     let firstOnPage = true; const from = paragraphs.length ? paragraphs.length - 1 : 0, numbers = new Set<number>()
     for (const all of readingOrder(page.lines, page.width)) {
-      const { text: kept, notes, numbers: found, last: counted } = footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined); noted = counted; found.forEach(n => numbers.add(n))
+      const { text: kept, notes, numbers: found, last: counted } = footnotes(all, body, page.height, noted, before && page.number - before.page < 2 && /[\p{Ll},-]$/u.test(before.text) && !/:\/\/\S*$/.test(before.text) ? before : undefined, joined); noted = counted; found.forEach(n => numbers.add(n))
       // A scan has specks and misread letters, which look much the same.
       const aside = read ? [] : loose(kept, body), column = kept.filter((_, i) => !aside[i])
       const edge = Math.min(...column.map(l => l.x)), rightEdge = Math.max(...column.map(l => l.right))
@@ -277,7 +278,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
           join = !!sameSize && !ended && (/^[\p{Ll}\d(“"‘']/u.test(line.text) || /-$/.test(last!.text)) && (last!.size <= body * 1.15)
           if (firstOnPage && last && page.number - last.page > 40) join = false
         }
-        if (join && last) last.text = /\p{L}-$/u.test(last.text) && /^\p{Ll}/u.test(line.text) ? last.text.slice(0, -1) + line.text : `${last.text} ${line.text}`
+        if (join && last) last.text = joined(last.text, line.text)
         else { paragraphs.push(...waiting.splice(0), { text: line.text, size: line.size, page: page.number }) }
         firstOnPage = false
       })

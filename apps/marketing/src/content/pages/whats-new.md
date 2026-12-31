@@ -6,6 +6,22 @@ group: resources
 ---
 Audre Cloud always has the newest version. For the free app, get the [latest source](/download) and build it again. Your library stays as it is.
 
+## December 31, 2026
+
+**Page numbers no longer break into sentences.** Many EPUB books carry the page numbers of the printed book inside the text, and Audre read them out: "the newly 209 fallen snow". We had said it left them out. In EPUBs and web pages it now does, wherever the book marks them as page numbers.
+
+**Poems look like poems.** Lines of verse, addresses and letters used to run together into one paragraph. Now each line stays a line.
+
+**More books have chapters.** Some old web editions put a whole novel into one or two parts. Audre now looks a level deeper, and also finds "Chapter Two" where it is an ordinary line, as in many manuscripts. *Around the World in Eighty Days* went from 2 parts to 39.
+
+**Numbered lists have their numbers,** on the page and aloud. In Word files that includes sections and clauses, such as "2.3" and "(a)", so a contract makes sense when it says "see 2.3(a)".
+
+**Plain text files read better.** Chapters with only a number, lists, notes and poems are recognized, and \_this\_ is read without its underscores.
+
+**Smaller fixes.** Japanese words with their reading printed above are no longer said twice. A first letter that is a picture is no longer lost: "he sea" is "The sea" again. Words with joined letters, such as "oﬃce" in some PDFs, are no longer spelled out. "Self-attention" keeps its hyphen when a line ends in the middle of it. A dash before "Mr." no longer causes a pause after it.
+
+The library offers to read your older books again. Your places and notes stay.
+
 ## December 30, 2026
 
 **Research papers are easier to listen to.** Audre now recognizes footnotes, lists of references, formulas on their own line and the loose text of charts, and passes over them. They stay on the page, marked, and you can turn each one back on in Settings. It is not perfect: in 11 papers we tried, it missed at least one footnote and still read about 190 scraps of formulas, where there used to be more than 2,400. It does not look for formulas in scanned pages.

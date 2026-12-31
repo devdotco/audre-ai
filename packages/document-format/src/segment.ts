@@ -6,9 +6,9 @@
  * boundaries that follow one are merged back together.
  */
 const ABBREVIATION =
-  /(?:^|[\s("'“‘[])(?:mr|mrs|ms|mme|mlle|messrs|mt|maj|adm|cmdr|dr|prof|rev|hon|st|sr|jr|gen|col|capt|lt|sgt|gov|sen|rep|vs|etc|e\.g|i\.e|cf|al|fig|figs|eq|no|nos|vol|vols|pp|p|ch|sec|ed|eds|approx|dept|inc|ltd|co|corp|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.\s*$/i
+  /(?:^|--|[\s("'“‘[—–])(?:mr|mrs|ms|mme|mlle|messrs|mt|maj|adm|cmdr|dr|prof|rev|hon|st|sr|jr|gen|col|capt|lt|sgt|gov|sen|rep|vs|etc|e\.g|i\.e|cf|al|fig|figs|eq|no|nos|vol|vols|pp|p|ch|sec|ed|eds|approx|dept|inc|ltd|co|corp|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.\s*$/i
 /** Initials: "J. R. Miller". Lowercase letters do end sentences: "plan b. Then". */
-const INITIAL = /(?:^|[\s("'“‘[.])\p{Lu}\.\s*$/u
+const INITIAL = /(?:^|[\s("'“‘[.—–])\p{Lu}\.\s*$/u
 /** These also end sentences often, so a following capital means a real break. */
 const MAY_END = /(?:etc|inc|ltd|co|corp|jr|sr|al)\.\s*$/i
 /** "I" as a pronoun ends sentences: "So do I. Then…" */
@@ -16,6 +16,8 @@ const PRONOUN_I = /[a-z,]\s+I\.\s*$/
 
 /** The number of a source or footnote straight after a full stop belongs to the sentence it follows: "It works.[1] Then…" */
 const NUMBERS = String.raw`(?:\[\d+(?:\s*[,–-]\s*\d+)*\])+`
+/** The number of a list item: "1. Mix the flour". */
+const ITEM = /^\(?(?:(?:\d{1,3}\.)*\d{1,3}|[a-z]|[ivxlc]{1,6})[.)]\s*$/i
 const MARK = new RegExp(`([.!?…。！？]["”’'»)]*)${NUMBERS}`, 'g'), MARK_END = new RegExp(`${NUMBERS}\\s*$`)
 
 export function splitSentences(text: string, language = 'en'): { start: number; end: number }[] {
@@ -36,7 +38,7 @@ export function splitSentences(text: string, language = 'en'): { start: number; 
     const segment = text.slice(index, cuts[i + 1])
     const previous = out.at(-1)
     // Only the end is looked at, and a sentence stops growing, or a text made of "Mr. Mr. Mr." would keep Audre busy for minutes.
-    if (previous && previous.end - previous.start < LONGEST && !endsSentence(ending(text, previous), segment)) {
+    if (previous && previous.end - previous.start < LONGEST && !endsSentence(ending(text, previous), segment, previous.start === 0)) {
       previous.end = index + segment.length
     } else out.push({ start: index, end: index + segment.length })
   }
@@ -82,10 +84,11 @@ function breathe(text: string): string[] {
 /** The first pause past this place. They are in order. */
 function after(pauses: { at: number }[], place: number): number { let low = 0, high = pauses.length; while (low < high) { const middle = (low + high) >> 1; if (pauses[middle]!.at > place) high = middle; else low = middle + 1 } return low }
 
-function endsSentence(before: string, after: string): boolean {
+function endsSentence(before: string, after: string, first: boolean): boolean {
   before = before.replace(MARK_END, '')
+  if (first && ITEM.test(before)) return false
   // A single newline inside a block is a wrapped line, not a boundary.
-  if (/[^.!?…。！？:;"'”’)\]]\s*$/.test(before) && /\n\s*$/.test(before)) return false
+  if (/[^\s.!?…。！？:;"'”’)\]]\s*$/.test(before) && /\n\s*$/.test(before)) return false
   // A lowercase start continues the sentence: “Stop!” she said.
   if (/^\s*[a-z]/.test(after) && /(?:\.|["”’'])\s*$/.test(before)) return false
   if (PRONOUN_I.test(before) || !(ABBREVIATION.test(before) || INITIAL.test(before))) return true

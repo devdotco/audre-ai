@@ -15,7 +15,7 @@ Audre keeps:
 - pictures, in their place in the text
 - lists, quotations and headings, which get slightly different pauses
 
-It ignores styling, scripts and page numbers left over from the printed book.
+It ignores styling, scripts and the page numbers of the printed book, where the file marks them as such.
 
 ## Listen, or make a file
 

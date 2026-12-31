@@ -7,10 +7,19 @@ import { fetchPublic, importFile, importUrl, postPublic } from '../src/index.ts'
 import { resolvePath } from '../src/epub.ts'
 import { isPublicAddress } from '../src/fetch.ts'
 import { layoutToSections, toLines, type Line } from '../src/pdf.ts'
+import { withNumbers } from '../src/word.ts'
 import { epub, pdf, type Run } from './fixtures.ts'
 
 const texts = (d: RawDocument) => d.sections.map(s => [s.title, ...s.blocks.map(b => b.text)])
 const load = (data: Uint8Array | string, name: string) => importFile({ data: typeof data === 'string' ? strToU8(data) : data, name })
+
+/** A small Word file: paragraphs, rules for numbers, and styles. */
+function word(body: string, rules: string, styles: string): Uint8Array {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/relationships', T = 'application/vnd.openxmlformats-officedocument.wordprocessingml'
+  return zipSync({ '[Content_Types].xml': strToU8(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${T}.document.main+xml"/><Override PartName="/word/numbering.xml" ContentType="${T}.numbering+xml"/><Override PartName="/word/styles.xml" ContentType="${T}.styles+xml"/></Types>`),
+    '_rels/.rels': strToU8(`<Relationships xmlns="${P}"><Relationship Id="r1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`), 'word/_rels/document.xml.rels': strToU8(`<Relationships xmlns="${P}"><Relationship Id="r2" Type="${R}/numbering" Target="numbering.xml"/><Relationship Id="r3" Type="${R}/styles" Target="styles.xml"/></Relationships>`),
+    'word/document.xml': strToU8(`<w:document ${W}><w:body>${body}</w:body></w:document>`), 'word/numbering.xml': strToU8(`<w:numbering ${W}>${rules}</w:numbering>`), 'word/styles.xml': strToU8(`<w:styles ${W}>${styles}</w:styles>`) })
+}
 
 describe('epub', () => {
   test('chapters, anchors, images, footnotes, and no active content', async () => {
@@ -39,6 +48,17 @@ describe('epub', () => {
       '_rels/.rels': strToU8(`<Relationships xmlns="${P}"><Relationship Id="r1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`), 'word/_rels/document.xml.rels': strToU8(`<Relationships xmlns="${P}"><Relationship Id="r2" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`),
       'word/document.xml': strToU8(`<w:document ${W}><w:body><w:p><w:r><w:t>The lamp was lit.</w:t></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p></w:body></w:document>`), 'word/footnotes.xml': strToU8(`<w:footnotes ${W}><w:footnote w:id="2"><w:p><w:r><w:t>By Ada.</w:t></w:r></w:p></w:footnote></w:footnotes>`) })
     const blocks = (await load(file, 'x.docx')).sections.flatMap(s => s.blocks); expect(blocks.map(b => b.kind)).toEqual(['paragraph', 'note']); expect(blocks[0]!.text).toBe('The lamp was lit.[1]'); expect(blocks[1]!.text).toContain('By Ada.')
+  })
+  test('the numbers of a Word file are counted by its own rules', async () => {
+    const level = (n: number, format: string, text: string, more = '') => `<w:lvl w:ilvl="${n}"><w:start w:val="1"/><w:numFmt w:val="${format}"/>${more}<w:lvlText w:val="${text}"/></w:lvl>`, p = (text: string, num = '', more = '') => `<w:p><w:pPr>${num}${more}</w:pPr>${text && `<w:r><w:t>${text}</w:t></w:r>`}</w:p>`, at = (id: number, l = 0) => `<w:numPr><w:ilvl w:val="${l}"/><w:numId w:val="${id}"/></w:numPr>`
+    const file = word([p('Terms', '<w:pStyle w:val="Clause"/>'), p('First', at(1, 1)), p('Between'), p('Second', at(1, 1)), p('Sub', at(1, 2)), p('', at(1, 1)), p('Fourth', at(1, 1)), p('', '<w:pStyle w:val="Clause"/>', '<w:sectPr/>'), p('Fees', '<w:pStyle w:val="Clause"/>'), p('Again', at(1, 1)), p('Restarted', at(3)), p('Dot', at(2)), p('Was one', '', `<w:pPrChange w:id="1"><w:pPr>${at(1)}</w:pPr></w:pPrChange>`), p('Off', '<w:pStyle w:val="Clause"/><w:numPr><w:numId w:val="0"/></w:numPr>')].join(''),
+      `<w:abstractNum w:abstractNumId="7">${level(0, 'upperRoman', 'Article %1.', '<w:pStyle w:val="Clause"/>')}${level(1, 'decimal', '%1.%2', '<w:isLgl/>')}${level(2, 'lowerLetter', '(%3)')}</w:abstractNum><w:abstractNum w:abstractNumId="8">${level(0, 'bullet', '•')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="7"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="8"/></w:num><w:num w:numId="3"><w:abstractNumId w:val="7"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="26"/></w:lvlOverride></w:num>`,
+      '<w:style w:type="paragraph" w:styleId="Clause"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>')
+    expect((await load(file, 'x.docx')).sections.flatMap(s => s.blocks).map(b => b.text)).toEqual(['Article I. Terms', '1.1 First', 'Between', '1.2 Second', '(a) Sub', '1.4 Fourth', 'Article II. Fees', '2.1 Again', 'Article XXVI. Restarted', 'Dot', 'Was one', 'Off'])
+  })
+  test('a Word file with very many paragraphs is counted quickly, from 0 when it names no start', () => {
+    const n = 150_000, file = new Map(Object.entries({ 'word/document.xml': `<w:document><w:body>${'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p>'.repeat(n)}${'<w:p><w:pPr>'.repeat(n)}</w:body></w:document>`, 'word/numbering.xml': '<w:numbering><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>' }).map(([k, v]) => [k, strToU8(v)]))
+    const t = performance.now(), out = new TextDecoder().decode(withNumbers(file)); expect(performance.now() - t).toBeLessThan(5000); expect(out).toContain('>149999. <')
   })
   test('paths cannot climb out of the archive', () => {
     expect(resolvePath('OEBPS/b.opf', '../../../etc/passwd')).toBe('etc/passwd')

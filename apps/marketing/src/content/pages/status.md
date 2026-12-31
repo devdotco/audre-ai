@@ -13,6 +13,8 @@ group: resources
 | Listening, resuming, notes, folders, tags and search | Browser tests with the real voice, on Mac and Linux |
 | Reading with no internet | Tests on a Mac with outgoing traffic blocked |
 | Saying numbers, dates, money and shortened words as people do, in English | 23 books and 11 papers compared before and after, and eight sentences written down by a separate speech recognizer. Some forms are still said oddly |
+| Poems, numbered lists, page numbers and chapters in older books | Automatic tests, and 69 files compared before and after: our 23 free books, 20 sample EPUBs and 26 old web and text editions |
+| The numbers of sections, clauses and lists in Word files | Compared with LibreOffice’s numbers in 34 files, most of them contracts. Not compared with Word itself |
 | Tables in EPUB, Word, Markdown and web pages | Automatic and browser tests, and three books and three web pages by hand. Not in PDF files |
 | Marking each word as it is spoken | Tests with the real voice in a browser. A separate speech recognizer agreed within 0.03 seconds for a typical word, and 0.2 at worst, on a 43-word passage. Needs Safari 17.2, Chrome 105, Firefox 140 or newer |
 | Voices your device already has | Browser tests with a stand-in, and by hand with a Spanish voice on a Mac. Not tried on phones |

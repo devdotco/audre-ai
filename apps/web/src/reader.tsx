@@ -198,7 +198,7 @@ function BlockView({ block, id, current, lit, peek, quiet }: { /** Whether footn
   switch (block.kind) {
     case 'heading': { const Tag = (['h1', 'h2', 'h3', 'h4'] as const)[Math.min(block.level ?? 1, 4) - 1]!; return <Tag dir="auto">{parts}</Tag> }
     case 'quote': return <blockquote dir="auto">{parts}</blockquote>
-    case 'listItem': return <p dir="auto" className="item">{parts}</p>
+    case 'listItem': return <p dir="auto" className={/^(?:\(?(?:\d{1,6}|[a-z]|[ivxlc]{1,8})[.)]|\d{1,4}(?:\.\d{1,4})+\.?)\s/i.test(block.text) ? 'numbered' : 'item'}>{parts}</p>
     case 'code': case 'table': return <pre dir="auto">{parts}</pre>
     case 'note': return <div className="footnote"><small>{quiet('note') ? 'Footnote, not read aloud' : 'Footnote'}</small><p dir="auto">{parts}</p></div>
     case 'formula': return <div className="footnote"><small>{quiet('formula') ? 'Formula or chart, not read aloud' : 'Formula or chart'}</small><p dir="ltr">{parts}</p></div>
@@ -208,7 +208,7 @@ function BlockView({ block, id, current, lit, peek, quiet }: { /** Whether footn
 
 function Search({ flat, doc, onGo, onClose }: { flat: Flat[]; doc: AudreDocument; onGo: (n: number) => void; onClose: () => void }) {
   const [q, setQ] = useState(''), needle = q.trim().toLowerCase()
-  const found = useMemo(() => needle.length < 2 ? [] : flat.flatMap((f, i) => { const at = f.text.toLowerCase().indexOf(needle); return at < 0 ? [] : [{ i, at, f }] }), [flat, needle])
+  const found = useMemo(() => needle.length < 2 ? [] : flat.flatMap((f, i) => { const at = f.text.toLowerCase().replace(/\s/g, ' ').indexOf(needle); return at < 0 ? [] : [{ i, at, f }] }), [flat, needle])
   return <Dialog side title="Search in this book" onClose={onClose}><input type="search" autoFocus aria-label="Search words" value={q} onChange={e => setQ(e.target.value)} />{needle.length > 1 && <p className="muted" role="status">{found.length ? `${plural(found.length, 'passage')}${found.length > 200 ? ', showing the first 200' : ''}` : 'No matches.'}</p>}
     <ul className="notes">{found.slice(0, 200).map(({ i, at, f }) => <li key={i}><button className="passage" onClick={() => onGo(i)}><small>{doc.sections[f.section]!.title}</small>{at > 60 && '…'}{f.text.slice(Math.max(0, at - 60), at)}<mark>{f.text.slice(at, at + needle.length)}</mark>{f.text.slice(at + needle.length, at + needle.length + 100)}</button></li>)}</ul></Dialog>
 }

@@ -26,16 +26,20 @@ const CURRENCY: Record<string, [string, string, string, string]> = {
   $: ['dollar', 'dollars', 'cent', 'cents'], '£': ['pound', 'pounds', 'penny', 'pence'], '€': ['euro', 'euros', 'cent', 'cents'],
 }
 
+/** "Chapter I" above the title of the chapter. */
+const NUMBER_LINE = /^((?:(?:chapter|part|book|section|act|scene|canto|letter|volume|no\.?)\s+)?(?:[ivxlc]{1,8}|\d{1,3}|(?:twenty|thirty|forty|fifty)?[\s-]?(?:one|two|three|four|five|six|seven|eight|nine)|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty))[.:]?\n+/iu
 /** Table cells are divided by lines on the page, and by pauses aloud. `names` are those of its columns. The number of a chapter can stand alone in a heading. */
-export const readable = (text: string, kind: string, names?: string): string => kind === 'table' ? sayRow(text, names) : kind === 'heading' ? headingNumeral(text) : text
+export const readable = (text: string, kind: string, names?: string): string => kind === 'table' ? sayRow(text, names) : kind === 'heading' ? headingNumeral(text.replace(NUMBER_LINE, '$1, ')) : text
 
 const HIGH = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 /** Digits as a power: "10" and "-6" make "10⁻⁶". */
 export const power = (n: string): string => n.replace(/\d/g, d => HIGH[+d]!).replace(/[-−–]/g, '⁻')
 
+/** "*This*" in typed text. A star after a word leads to a note, and would be read out as "asterisk". "A*" keeps its star. */
+const STARRED = /(?<![\p{L}\p{N}*])\*{1,3}(?=[^\s*])([^*\n]{1,200}?)(?<=[^\s*])\*{1,3}(?![\p{L}\p{N}*])/gu
 /** Text as it should be spoken. English rules run only for English. */
 export function speechText(original: string, language = 'en', options: SpeechOptions = {}): string {
-  let text = original.normalize('NFC').replace(/\u00AD/g, '').replace(/[\u200B\u2060\uFEFF]/g, '')
+  let text = original.normalize('NFC').replace(/\u00AD/g, '').replace(/[\u200B\u2060\uFEFF]/g, '').replace(/[\uFB00-\uFB06]/g, l => l.normalize('NFKC')).replace(STARRED, '$1').replace(/(?<=\p{L}{2}|[.,;:!?"”’)])\*+(?![\p{L}\p{N}])|(?<![\p{L}\p{N}*]\s?)\*+(?=[\p{L}"“‘])/gu, '')
   if (options.skipCitations) text = text.replace(/\s?\[\d+(?:\s*[,–-]\s*\d+)*\]/g, '')
   if (options.skipUrls) text = text.replace(/https?:\/\/\S+/gi, m => /[.,;:!?)]$/.test(m) ? m.at(-1)! : '')
   for (const { from, to } of options.pronunciations ?? []) {
