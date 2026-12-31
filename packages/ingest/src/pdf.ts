@@ -8,6 +8,7 @@ import type { Recognizer } from './ocr.ts'
 import { drawn, labels, PICTURE, rules, type Box, type Rules } from './art.ts'
 import { asks, boxes, settle as inOrder } from './form.ts'
 import { CAPTION, grids, stub, type Grid, type Part } from './grid.ts'
+import { pairs, type Area } from './pairs.ts'
 import { hyphens } from './plain.ts'
 
 export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string; /** In a form: begins a paragraph or does not, and says nothing worth hearing. */ fresh?: boolean; aside?: boolean }
@@ -315,6 +316,22 @@ export function footnotes(column: Line[], body: number, height: number, last: nu
   return first < 0 ? { text: column, notes, numbers, last } : { text: column.slice(0, first), notes, numbers, last }
 }
 
+/** Parts of a page that stand beside each other, each with its title. A pair inside one column is found when that column is read. */
+function areas(page: Page): Area<Line>[] {
+  const found = pairs(page.lines); if (found.length < 2) return found
+  const whole = [{ lines: page.lines, side: false }], columns = readingOrder(page.lines, page.width), wide = (all: Line[]) => Math.max(...all.map(l => l.right)) - Math.min(...all.map(l => l.x))
+    if (columns.some(c => wide(c) < wide(page.lines) * 0.6 && pairs(c).length > 1)) return whole
+  // Where the columns of the page part them already, nothing else is needed, unless a table in one of them would be taken for one across the page.
+  const beside = found.filter(a => a.side), mixed = (all: Line[]) => beside.filter(a => all.some(l => a.lines.includes(l))).length > 1
+  // A line that had to be cut went over both.
+  const own = new Set(page.lines); if (beside.some(a => a.lines.some(l => !own.has(l)))) return found
+  // Neither may a side be left and come back.
+  const turns = columns.flatMap(c => { const k = beside.findIndex(a => a.lines.includes(c[0]!)); return k < 0 ? [] : [k] }), back = turns.some((k, i) => i > 0 && k !== turns[i - 1] && turns.slice(0, i).includes(k))
+  return back || columns.some(mixed) || grids(page.lines, true).some(g => mixed(g.lines) || beside.some(a => a.lines.includes(g.lines[0]!))) ? found : whole
+}
+/** The tables that are looked for before the columns are. */
+const across = (parts: Area<Line>[], before?: Pick<Grid<Line>, 'columns'>) => parts.flatMap(({ lines, side }, i) => grids(lines, !side, i ? undefined : before, side))
+
 export function layoutToSections(pages: Page[], outline: { title: string; page: number }[], title: string, tried = false, read = 0): { sections: RawSection[]; warnings: string[]; unread?: number } {
   const warnings: string[] = []
   // Running headers and footers: same words, ignoring digits, in the margins of several pages.
@@ -335,7 +352,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   let skipped = 0, open: Pick<Grid<Line>, 'columns'> | undefined
   // The names of the columns at the top of a page are not a header, a year among them is not a page number, and rows can go on from the page before.
   const rows = new Map(read ? [] : pages.map(p => {
-    const all = grids(p.lines, true, open), end = all.at(-1), names = stub(p.lines); open = names ?? (end && p.lines.filter(l => l.y < end.low - 2 && !end.lines.includes(l)).length < 3 ? end : undefined)
+    const all = across(areas(p), open), end = all.at(-1), names = stub(p.lines); open = names ?? (end && p.lines.filter(l => l.y < end.low - 2 && !end.lines.includes(l)).length < 3 ? end : undefined)
     return [p.number, new Set([...names?.lines ?? [], ...all.flatMap(g => g.lines.filter(a => g.goesOn || g.lines.filter(b => Math.abs(a.y - b.y) < 2).length > 2 || a.y < g.y - 2))])] as const
   }))
   // A footnote's own number, tiny and just before its first line, is not a page number.
@@ -379,14 +396,16 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   for (const page of kept) {
     let firstOnPage = true; const from = paragraphs.length ? paragraphs.length - 1 : 0, numbers = new Set<number>()
     // A table across the page is one piece, wherever the columns are. The others are looked for in each column.
-    const whole = read ? [] : grids(page.lines, true, ending?.page === page.number - 1 ? ending.grid : undefined), inWhole = new Set(whole.flatMap(g => g.lines)), stand = whole.map((g): Line => ({ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }))
+    const divided: Area<Line>[] = read || page.rules ? [{ lines: page.lines, side: false }] : areas(page), whole = read ? [] : across(divided, ending?.page === page.number - 1 ? ending.grid : undefined), inWhole = new Set(whole.flatMap(g => g.lines)), stand = whole.map((g): Line => ({ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }))
     const flat = page.lines.filter(l => !inWhole.has(l)), named = read || !page.art ? new Map<Line, Line[]>() : labels(flat, page.art, body), inPicture = new Set([...named.values()].flat())
     for (const [title, own] of named) title.labels = own.map(l => l.text).join(' ')
     const text: Line[] = [], sides: Side[] = [], standing = new Map<Line, Side[]>(), columns: Line[][] = [], form = page.rules && boxes([...flat.filter(l => !inPicture.has(l)), ...stand], page.rules)
     // Each box of a form is read by itself.
-    for (const part of form ?? [{ lines: [...flat.filter(l => !inPicture.has(l)), ...stand], label: false }]) {
+    const order = divided.length > 1 && !form ? divided.map(({ lines }) => { const own = new Set(lines); return { lines: [...flat.filter(l => own.has(l) && !inPicture.has(l)), ...stand.filter((_, i) => own.has(whole[i]!.lines[0]!))], pictured: [...inPicture].filter(l => own.has(l)), label: false } }) : undefined
+    for (const part of form ?? order ?? [{ lines: [...flat.filter(l => !inPicture.has(l)), ...stand], label: false }]) {
       const own = part.label ? { text: part.lines, sides: [] } : besides(part.lines, page.width, strips), into = new Map<Line, Line>()
       if (form) { for (const c of readingOrder(own.text, page.width)) columns.push(inOrder({ lines: c, label: part.label }, page.rules!, into)); for (const s of own.sides) s.at = into.get(s.at) ?? s.at }
+      else if ('pictured' in part) columns.push(...readingOrder([...own.text, ...part.pictured as Line[]], page.width))
       text.push(...own.text); sides.push(...own.sides)
     }
     for (const s of sides) standing.set(s.at, [...standing.get(s.at) ?? [], s])
@@ -399,7 +418,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
       waiting.push(p); return false
     }
     // What stands in a picture still shows where the columns are.
-    for (const every of form ? columns : readingOrder([...text, ...inPicture], page.width)) {
+    for (const every of (form ? columns : order ? columns : readingOrder([...text, ...inPicture], page.width)).flatMap(c => read || form ? [c] : pairs(c).map(a => a.lines))) {
       const lines = every.filter(l => !inPicture.has(l)); if (!lines.length) continue
       const own = read ? [] : grids(lines.filter(l => !l.grid)), inOwn = new Map(own.flatMap(g => g.lines.map((l, i) => [l, i ? undefined : g] as const)))
       const all = lines.flatMap((l): Line[] => { if (!inOwn.has(l)) return [l]; const g = inOwn.get(l); return g ? [{ text: g.text, x: g.x, right: g.right, y: g.y, size: body, grid: g }] : [] })
@@ -407,7 +426,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
       // A scan has specks and misread letters, which look much the same.
       const plain = kept.filter(l => !l.grid), parts = read ? [] : loose(plain, body), odd = new Set(plain.filter((l, i) => l.aside ?? parts[i])), column = plain.filter(l => !odd.has(l))
       const edge = Math.min(...column.map(l => l.x)), rightEdge = Math.max(...column.map(l => l.right))
-      const gaps = column.slice(1).map((l, i) => column[i]!.y - l.y).filter(g => g > 0).sort((a, b) => a - b)
+      const spaces = (all: Line[]) => all.slice(1).map((l, i) => all[i]!.y - l.y).filter(g => g > 0).sort((a, b) => a - b), usual = order ? spaces(column.filter(l => Math.abs(l.size - body) < body * 0.1)) : [], gaps = usual.length > 3 ? usual : spaces(column)
       const leading = gaps[Math.floor(gaps.length / 3)] ?? body * 1.2
       let i = 0, piece: Paragraph | undefined
       kept.forEach(line => {

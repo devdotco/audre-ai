@@ -23,6 +23,8 @@ function rowsOf<L extends Placed>(lines: L[]): Row<L>[] {
   for (const r of rows) {
     r.cells.sort((a, b) => a.x - b.x)
     // A bullet belongs to what follows it.
+    // So does the sign of a currency, which can stand apart at the edge of its column.
+    r.cells = r.cells.flatMap((c, i, all) => { const next = all[i + 1], last = all[i - 1], coin = (a?: Part, b?: Part) => !!a && !!b && /^[$€£¥]$/.test(a.text) && /^[(\d]/.test(b.text) && b.x - a.right < r.size * 4; return coin(c, next) ? [] : [coin(last, c) ? { ...c, text: last!.text + c.text, x: last!.x } : c] })
     r.cells = r.cells.flatMap((c, i) => { const next = r.cells[i + 1], last = r.cells[i - 1]; return next && BULLET.test(c.text) ? [] : [last && BULLET.test(last.text) ? { ...c, x: last.x } : c] })
   }
   return rows
@@ -92,6 +94,8 @@ function build<L extends Placed>(rows: Row<L>[], captioned: boolean, given?: Col
   if (from < 0) from = captioned ? 1 : 0
   // The last of them can be the name of the first group of rows.
   if (from > 1 && only(full[from - 1]!) && full[from - 1]!.low - full[from]!.y > pitch * 0.85) from--
+  // A line over all the columns, the first of them too, is the name of a group of rows.
+  while (from > 1 && full[from - 1]!.spans.length === 1 && full[from - 1]!.spans[0]![0] === 0 && full[from - 1]!.spans[0]![1] > 1 && full[from - 1]!.cells.every(c => !c)) from--
   // Two rows with a name of their own are not both names of columns.
   const own = full.slice(0, from).flatMap((f, i) => f.cells[0] && !only(f) ? [i] : []); if (own.length > 1) from = own[0]! + 1
   if (from > 5 || full.slice(0, from).filter(f => !f.cells[0] && data(f)).length > 2) return
@@ -130,7 +134,7 @@ export function stub<L extends Placed>(lines: L[]): { lines: L[]; columns: Colum
 }
 
 /** The tables on a page or in a column. It would rather miss one than take text for one. */
-export function grids<L extends Placed>(lines: L[], /** The lines are of a whole page, which may have text beside the table. */ page = false, /** The table that ended the page before. */ before?: Pick<Grid<L>, 'columns'>): Grid<L>[] {
+export function grids<L extends Placed>(lines: L[], /** The lines are of a whole page, which may have text beside the table. */ page = false, /** The table that ended the page before. */ before?: Pick<Grid<L>, 'columns'>, /** It is known that there is a title. */ titled = false): Grid<L>[] {
   if (lines.length > 3000) return []
   const rows = rowsOf(lines), found: Grid<L>[] = []
   // Long names of columns stand above more cells than they seem to have themselves.
@@ -152,7 +156,7 @@ export function grids<L extends Placed>(lines: L[], /** The lines are of a whole
     let end = j; while (end > i && rows[end - 1]!.cells.length < 2) end--
     // The last name can go on below.
     while (end < j && /^[\p{Ll}(]/u.test(rows[end]!.cells[0]!.text) && rows[end - 1]!.y - rows[end]!.y < rows[end]!.size * 1.5) end++
-    const captioned = [...rows.slice(Math.max(0, i - 7), i), ...rows.slice(j, j + 3)].some(r => r.cells.some(c => CAPTION.test(c.text))), run = rows.slice(i, end)
+    const captioned = titled || [...rows.slice(Math.max(0, i - 7), i), ...rows.slice(j, j + 3)].some(r => r.cells.some(c => CAPTION.test(c.text))), run = rows.slice(i, end)
     // With nothing beside its title, there is nothing beside the table either.
     const above = rows[i - 1], alone = !!above && above.cells.length === 1 && CAPTION.test(above.cells[0]!.text)
     // The names of the rows may be long. Text at every height may not.

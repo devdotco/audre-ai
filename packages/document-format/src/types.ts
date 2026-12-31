@@ -2,7 +2,7 @@
 /** Bump when the meaning of stored documents changes; importers must migrate. */
 export const FORMAT_VERSION = 1
 /** Raise when files are read better than before. People are then offered to have their older books read again. 2: footnotes, formulas and powers, December 30, 2026. 3: tables with their columns, and dialogue set as a table. 4: poems in lines, numbered lists, chapters in more books, plain text, and no printed page numbers. 7: tables in PDFs. 8: the words of charts and diagrams. */
-export const READER_VERSION = 9
+export const READER_VERSION = 10
 
 /** A `note` is a footnote or endnote. */
 export type BlockKind = 'heading' | 'paragraph' | 'listItem' | 'quote' | 'code' | 'table' | 'image' | 'note' | 'formula'
