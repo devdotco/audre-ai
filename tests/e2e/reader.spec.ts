@@ -227,3 +227,13 @@ test('a book of three million characters opens, jumps and is searched without a 
   await quick(async () => { await page.getByLabel('Position in book').fill(String(place)); await expect(page.locator('.current')).toHaveAttribute('data-s', String(place)) })
   await quick(async () => { await page.getByRole('button', { name: 'Search in this book' }).click(); await page.getByRole('searchbox').fill('evening 299'); await expect(page.getByText('This is evening 299.').last()).toBeVisible() }); await request.delete(`/api/v1/documents/${book.id}`)
 })
+
+test('a poem keeps its lines, a list its numbers, and the search finds words across lines', async ({ page, request }) => {
+  const html = '<title>Verse</title><h1>Chapter I<br>The Lamp</h1><p>Tyger Tyger, burning <span class="pagenum">[Pg 12]</span>bright,<br>In the forests of the night;</p><ol start="7"><li>Bake it.</li></ol>'
+  const { document } = await (await request.post('/api/v1/documents?name=verse.html', { data: Buffer.from(html) })).json() as { document: { id: string } }
+  await page.goto(`/#/book/${document.id}`); const poem = page.locator('.text p').filter({ hasText: 'Tyger' }); await expect(poem).toHaveText(/burning bright,\s+In the forests/)
+  const line = (await poem.evaluate(e => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size })); expect(line).toBe(2)
+  await expect(page.locator('.text .numbered')).toHaveText('7. Bake it.'); await expect(page.getByText('Pg 12')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Search/ }).first().click(); await page.getByRole('searchbox').fill('bright, in the'); await expect(page.getByRole('status').filter({ hasText: '1 passage' })).toBeVisible()
+  await request.delete(`/api/v1/documents/${document.id}`)
+})

@@ -9,6 +9,7 @@ import { parseEpub } from './epub.ts'
 import { ImportError } from './error.ts'
 import { htmlToBlocks, sectionize } from './html.ts'
 import { parsePdf } from './pdf.ts'
+import { plainBlocks } from './plain.ts'
 import { readZip } from './zip.ts'
 
 /** The part of a page that is worth reading. Where a table is most of the page, the search returns its rows without the table around them, and nothing else. Then the tables are set aside, the text is found, and they are put back. */
@@ -55,21 +56,20 @@ function decodeText(data: Uint8Array): string {
 }
 
 export function parseText(text: string, title: string): RawDocument {
-  const chunks = text.replace(/\r\n?/g, '\n').split(/\n[^\S\n]*\n+/).filter(c => c.trim())
-  const lines = text.split('\n').filter(l => l.trim())
-  // One paragraph per line is common when there are no blank lines at all.
-  const source = chunks.length === 1 && lines.length > 1 && lines.some(l => l.length > 100) ? lines : chunks
-  const blocks: RawBlock[] = source.map(chunk => {
-    const line = chunk.replace(/\s+/g, ' ').trim()
-    return /^(chapter|part|book|prologue|epilogue)\b.{0,80}$/i.test(line) && !/[.!?]$/.test(line.replace(/^(chapter|part|book)\s+[\divxlc]+\./i, '')) && !/^(part|book)\s+(of|one's|a|the|is|was)\b/i.test(line)
-      ? { kind: 'heading', level: 2, text: line } : { kind: 'paragraph', text: line }
-  })
+  const blocks = plainBlocks(text)
   if (!blocks.length) throw new ImportError('This file is empty.')
   return { title, sections: sectionize(blocks, title) }
 }
 
-function fromHtml(html: string, title: string, assets: RawAsset[] = []): RawDocument {
-  const content = htmlToBlocks(html, src => assets.find(a => a.name === src)?.name)
+/** Footnotes are not part of Markdown itself, but most programs that write it have them: "[^1]" in the text, and "[^1]: …" below. */
+function footnoted(text: string): string {
+  const names = [...new Set([...text.matchAll(/^\[\^([^\]\s]{1,40})\]:/gm)].map(m => m[1]!))], number = (name: string) => names.indexOf(name) + 1
+  return names.length ? text.replace(/^\[\^([^\]\s]{1,40})\]:[^\S\n]*(.*(?:\n(?:[^\S\n]+\S.*))*)/gm, (_, name: string, words: string) => `\n<aside role="doc-footnote">\n\n${number(name)}\\. ${words.replace(/\n\s+/g, ' ')}\n\n</aside>\n`)
+    .replace(/\[\^([^\]\s]{1,40})\]/g, (all, name: string) => number(name) ? `<sup><a href="#">${number(name)}</a></sup>` : all) : text
+}
+
+function fromHtml(html: string, title: string, assets: RawAsset[] = [], numbers = true): RawDocument {
+  const content = htmlToBlocks(html, src => assets.find(a => a.name === src)?.name, numbers)
   if (!content.blocks.some(b => b.kind !== 'image')) throw new ImportError('No readable text was found.')
   const h1 = content.blocks.filter(b => b.kind === 'heading' && b.level === 1)
   const name = content.title ?? (h1.length === 1 ? h1[0]!.text : title)
@@ -82,7 +82,7 @@ export async function parseDocument({ data, name, format, scans }: ParseInput, o
     case 'epub': return parseEpub(data)
     case 'pdf': return parsePdf(data, title, scans ? onPage ?? (() => {}) : undefined)
     case 'text': return parseText(decodeText(data), title)
-    case 'markdown': return fromHtml(await marked.parse(decodeText(data).replace(/^---\n[\s\S]*?\n---\n/, '')), title)
+    case 'markdown': return fromHtml(await marked.parse(footnoted(decodeText(data).replace(/\r\n?/g, '\n').replace(/^---\n[\s\S]*?\n---\n/, ''))), title)
     case 'html': return fromHtml(decodeText(data), title)
     case 'docx': {
       // Packed again from what was checked, because the sizes written in the file may be false, and mammoth believes them.
@@ -95,7 +95,8 @@ export async function parseDocument({ data, name, format, scans }: ParseInput, o
         assets.push(asset)
         return { src: asset.name }
       }) }).catch((cause: unknown) => { throw new ImportError('This Word file is damaged or could not be read.', { cause }) })
-      return fromHtml(value, title, assets)
+      // Word goes on counting after a paragraph between two items. That is lost here, so a number could be wrong.
+      return fromHtml(value, title, assets, false)
     }
     case 'article': {
       const article = findArticle(decodeText(data))

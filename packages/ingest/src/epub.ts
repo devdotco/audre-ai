@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { RawAsset, RawDocument, RawSection } from '@audre/document-format'
 import { ImportError } from './error.ts'
-import { htmlToBlocks } from './html.ts'
+import { divide, htmlToBlocks } from './html.ts'
 import { all, parseXml } from './xml.ts'
 import { readZip } from './zip.ts'
 
@@ -93,7 +93,7 @@ export function parseEpub(data: Uint8Array): RawDocument {
   const coverData = coverItem && IMAGES[coverItem.type] ? file(coverItem.path) : undefined
   const author = meta('creator'), language = meta('language')
   return {
-    title: meta('title') ?? 'Untitled', ...(author ? { author } : {}), ...(language ? { language } : {}), sections, assets: [...assets.values()],
+    title: meta('title') ?? 'Untitled', ...(author ? { author } : {}), ...(language ? { language } : {}), sections: divide(sections), assets: [...assets.values()],
     ...(coverData ? { cover: { name: `cover.${IMAGES[coverItem!.type]}`, mime: coverItem!.type, data: coverData } } : {}),
     warnings: missing ? [`${missing} part${missing > 1 ? 's' : ''} listed in this book could not be found in the file.`] : [],
   }

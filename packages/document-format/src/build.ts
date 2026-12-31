@@ -21,7 +21,7 @@ export function buildDocument(raw: RawDocument): AudreDocument {
       characterCount += rawBlock.kind === 'image' ? 0 : rawBlock.text.length
       blocks.push({ ...rawBlock, id: blockId++, sentences: ranges.map(range => ({ id: sentenceId++, ...range })) })
     }
-    if (blocks.length) sections.push({ id: sections.length, title: section.title.trim() || `Section ${sections.length + 1}`, blocks })
+    if (blocks.length) sections.push({ id: sections.length, title: section.title.replace(/\s+/g, ' ').trim() || `Section ${sections.length + 1}`, blocks })
   }
   const revision = sha256(JSON.stringify([FORMAT_VERSION, language, sections]))
   return {

@@ -114,3 +114,11 @@ test('document mapping points at the exact original text', () => {
   const again = buildDocument({ title: 'Other title', sections: [{ title: '', blocks: doc.sections[0]!.blocks.map(({ kind, text, asset }) => ({ kind, text, ...(asset ? { asset } : {}) })) }] })
   expect(again.revision).toBe(doc.revision)
 })
+
+test('lines of a poem, list numbers and titles after a dash', () => {
+  expect(cut('Tyger Tyger, burning bright,\nIn the forests of the night;\nWhat hand? Who?\nWhat eye?')).toEqual(['Tyger Tyger, burning bright,\nIn the forests of the night;', 'What hand?', 'Who?', 'What eye?'])
+  expect(cut('1. Mix the flour. Bake it.')).toEqual(['1. Mix the flour.', 'Bake it.']); expect(cut('It is so. 1. Then')).toHaveLength(3)
+  expect(cut('All five—Mr. Bingley and his sisters--Mrs. Hurst too.')).toHaveLength(1)
+  expect(speechText(readable('CHAPTER I\nThe River Bank', 'heading'))).toBe('CHAPTER 1, The River Bank'); expect(speechText(readable('The Adventures of\nTom Sawyer', 'heading'))).toBe('The Adventures of Tom Sawyer')
+  expect(speechText('the oﬃce was ﬁne*** and *very* warm. A* is a search, and 2 * 3 is six.')).toBe('the office was fine and very warm. A* is a search, and 2 * 3 is six.')
+})
