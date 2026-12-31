@@ -8,7 +8,11 @@ Audre Cloud always has the newest version. For the free app, get the [latest sou
 
 ## December 31, 2026
 
-**PDFs with three columns, and reports with tables beside the text.** Audre used to know two columns at most, with a wide space between them, and it read other pages straight across, mixing one column into the next. It now follows any number of columns. In one tax guide with three columns, 1,240 paragraphs began in the middle of a sentence. Now 176 do, some of them in the index. In a long report with charts beside the text, it was 415 and is now 140, so it is better, not perfect.
+**PDFs with three columns, and reports with tables beside the text.** Audre used to know two columns at most, with a wide space between them, and it read other pages straight across, mixing one column into the next. It now follows any number of columns. In one tax guide with three columns, 1,240 paragraphs began in the middle of a sentence. Now 135 do, some of them in the index. In a long report with charts beside the text, it was 415 and is now 140, so it is better, not perfect.
+
+**Labels and notes beside the text of a PDF.** Forms, laws and textbooks often have a narrow strip at the side: "Step 2: Multiple Jobs or Spouse Works", or a note in small type. Audre used to read these in the middle of a sentence, a line at a time. Now a label comes whole, before the text it stands beside. A small note waits for the end of the paragraph, and is passed over while listening, as footnotes are. You can turn that off in Settings.
+
+**Lists in PDFs are lists.** Where the bullets were larger than the text, Audre took the first line of each item for a heading and cut the item in two.
 
 **Running headers in more PDFs are left out,** also where the page has wide margins, as in court opinions.
 
