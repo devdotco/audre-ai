@@ -56,9 +56,9 @@ describe('epub', () => {
       '<w:style w:type="paragraph" w:styleId="Clause"><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>')
     expect((await load(file, 'x.docx')).sections.flatMap(s => s.blocks).map(b => b.text)).toEqual(['Article I. Terms', '1.1 First', 'Between', '1.2 Second', '(a) Sub', '1.4 Fourth', 'Article II. Fees', '2.1 Again', 'Article XXVI. Restarted', 'Dot', 'Was one', 'Off'])
   })
-  test('a Word file with very many paragraphs is counted quickly', () => {
+  test('a Word file with very many paragraphs is counted quickly, from 0 when it names no start', () => {
     const n = 150_000, file = new Map(Object.entries({ 'word/document.xml': `<w:document><w:body>${'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p>'.repeat(n)}${'<w:p><w:pPr>'.repeat(n)}</w:body></w:document>`, 'word/numbering.xml': '<w:numbering><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>' }).map(([k, v]) => [k, strToU8(v)]))
-    const t = performance.now(), out = new TextDecoder().decode(withNumbers(file)); expect(performance.now() - t).toBeLessThan(5000); expect(out).toContain('>150000. <')
+    const t = performance.now(), out = new TextDecoder().decode(withNumbers(file)); expect(performance.now() - t).toBeLessThan(5000); expect(out).toContain('>149999. <')
   })
   test('paths cannot climb out of the archive', () => {
     expect(resolvePath('OEBPS/b.opf', '../../../etc/passwd')).toBe('etc/passwd')
