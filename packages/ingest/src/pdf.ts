@@ -112,6 +112,31 @@ function scripts(items: Item[]): Map<Item, Item> {
   return found
 }
 
+/** Where the space between two columns runs down through several rows, though it may be narrow: for each row, the places where a line has to end. */
+function gutters(rows: Item[][]): Uint8Array[] {
+  const STEP = 2, right = Math.min(4000, Math.max(0, ...rows.flat().map(i => i.x + i.width))), size = Math.ceil(right / STEP) + 1
+  const cell = (x: number) => Math.max(0, Math.min(size - 1, Math.round(x / STEP)))
+  // 1 is covered by text, 2 is a gap wide enough to divide columns.
+  const maps = rows.map(row => {
+    const map = new Uint8Array(size); let end = -1, big = 0
+    for (const i of [...row].sort((a, b) => a.x - b.x)) { const from = cell(i.x), to = cell(i.x + i.width); if (end >= 0 && i.x - end * STEP > Math.max(5, Math.max(big, i.size) * 0.65)) map.fill(2, end + 1, from); map.fill(1, Math.max(from, end + 1), to + 1); end = Math.max(end, to); big = i.size }
+    return map
+  }), ends = rows.map(() => new Uint8Array(size))
+  // How far the text nearest to a place reaches without another wide gap, up to the width that counts.
+  const run = (map: Uint8Array, x: number, step: 1 | -1) => { let at = x; while (at >= 0 && at < size && map[at] !== 1) at += step; let n = 0; while (n < 40 && at >= 0 && at < size && map[at] === 1) { n++; at += step } return n }
+  for (let x = 0; x < size; x++) for (let i = 0; i < rows.length;) {
+    let j = i, open = 0; while (j < rows.length && maps[j]![x] !== 1) { if (maps[j]![x] === 2) open++; j++ }
+    if (open >= 6) {
+      // A column holds text of some width. The numbers of a list, or the page numbers of a contents page, are not a column.
+      let before = 0, after = 0
+      for (let k = i; k < j && (before < 4 || after < 4); k++) { if (run(maps[k]!, x, -1) >= 40) before++; if (run(maps[k]!, x, 1) >= 40) after++ }
+      if (before >= 4 && after >= 4) for (let k = i; k < j; k++) ends[k]![x] = 1
+    }
+    i = j + 1
+  }
+  return ends
+}
+
 /** Joins items that share a baseline. A wide gap means a separate column. */
 export function toLines(items: Item[]): Line[] {
   const rows: Item[][] = [], small = scripts(items), rowOf = new Map<Item, Item[]>()
@@ -121,12 +146,13 @@ export function toLines(items: Item[]): Line[] {
     rowOf.set(item, row ?? rows.at(-1)!)
   }
   for (const [item, base] of small) rowOf.get(base)!.push(item)
-  const lines: Line[] = []
-  for (const row of rows) {
+  const lines: Line[] = [], ends = gutters(rows)
+  for (const [r, row] of rows.entries()) {
+    const divided = (from: number, to: number) => { for (let x = Math.max(0, Math.ceil(from / 2)); x <= to / 2 && x < ends[r]!.length; x++) if (ends[r]![x]) return true; return false }
     let line: Line | undefined, before: Item | undefined
     for (const item of row.sort((a, b) => a.x - b.x)) {
       const gap = line ? item.x - line.right : 0
-      if (!line || gap > Math.max(line.size, item.size) * 1.4) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size })
+      if (!line || gap > Math.max(line.size, item.size) * 1.4 || (gap > 4 && divided(line.right, item.x))) lines.push(line = { text: item.text, x: item.x, right: item.x + item.width, y: item.y, size: item.size })
       else {
         // The number of a footnote after a word. After a number or a single letter it is more likely a power.
         const own = item.text.trim(), up = item.size <= line.size * 0.8 && item.y - line.y > line.size * 0.15
@@ -141,28 +167,36 @@ export function toLines(items: Item[]): Line[] {
   return lines.map(l => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter(l => l.text)
 }
 
-/** Left column before right, with full-width lines dividing the page into bands. */
-export function readingOrder(lines: Line[], width: number): Line[][] {
-  let best: { x: number; crossing: number } | undefined
-  for (let x = width * 0.3; x <= width * 0.7; x += width * 0.01) {
-    const crossing = lines.filter(l => l.x < x && l.right > x).length
-    if (!best || crossing < best.crossing) best = { x, crossing }
+/** Left column before right, for any number of columns. Full-width lines divide the page into bands, each with columns of its own or none. */
+export function readingOrder(lines: Line[], width: number, left = 0): Line[][] {
+  const sorted = [...lines].sort((a, b) => b.y - a.y || a.x - b.x), bands = (x: number) => {
+    const out: { lines: Line[]; across: boolean }[] = []
+    for (const l of sorted) { const across = l.x < x && l.right > x; if (out.at(-1)?.across === across) out.at(-1)!.lines.push(l); else out.push({ lines: [l], across }) }
+    return out
   }
-  const sorted = [...lines].sort((a, b) => b.y - a.y || a.x - b.x)
-  if (!best) return [sorted]
-  const { x } = best, left = lines.filter(l => l.right <= x), right = lines.filter(l => l.x >= x)
   const wide = (side: Line[]) => side.filter(l => l.right - l.x > width * 0.2).length >= 4
-  if (best.crossing > lines.length * 0.35 || !wide(left) || !wide(right)) return [sorted]
-  const columns: Line[][] = []
-  let l: Line[] = [], r: Line[] = []
-  const flush = () => { if (l.length) columns.push(l); if (r.length) columns.push(r); l = []; r = [] }
-  for (const line of sorted) {
-    if (line.right <= x) l.push(line)
-    else if (line.x >= x) r.push(line)
-    else { flush(); columns.push([line]) }
+  // Lines of running text mostly reach the edge of their column. The cells of a table mostly do not.
+  const text = (side: Line[]) => { const most = Math.max(...side.map(l => l.right - l.x)); return side.filter(l => l.right - l.x > most * 0.7).length > side.length * 0.5 }
+  // Running text next to a table or a chart, whose pieces are short. The rows of one table share their lines. Text and the table beside it do not.
+  const beside = (a: Line[], b: Line[]) => a.length >= 8 && b.length >= 4 && wide(a) && text(a) && a.filter(l => l.text.match(PROSE)).length > a.length * 0.6
+    && b.filter(l => a.some(o => Math.abs(o.y - l.y) < 1.5)).length < b.length * 0.5
+  const columnsAt = (l: Line[], r: Line[]) => (wide(l) && wide(r) && text(l) && text(r)) || beside(l, r) || beside(r, l)
+  let best: { x: number; score: number; few: boolean } | undefined
+  if (lines.length >= 8) for (let x = left + width * 0.22; x <= left + width * 0.78; x += Math.max(2, width * 0.007)) {
+    const l = lines.filter(l => l.right <= x), r = lines.filter(l => l.x >= x), few = l.length + r.length >= lines.length * 0.65 && wide(l) && wide(r); let score = 0
+    if (few) score = l.length + r.length
+    else for (const b of bands(x)) if (!b.across) { const l = b.lines.filter(l => l.right <= x), r = b.lines.filter(l => l.x >= x); if (columnsAt(l, r)) score += b.lines.length }
+    if (score > (best?.score ?? 0)) best = { x, score, few }
   }
-  flush()
-  return columns
+  if (!best) return [sorted]
+  const { x, few } = best, columns: Line[][] = []; let whole: Line[] = []
+  const flush = () => { if (whole.length) columns.push(whole); whole = [] }
+  for (const b of bands(x)) {
+    const l = b.lines.filter(l => l.right <= x), r = b.lines.filter(l => l.x >= x)
+    if (b.across || (!few && !columnsAt(l, r))) { whole.push(...b.lines); continue }
+    flush(); if (l.length) columns.push(...readingOrder(l, x - left, left)); if (r.length) columns.push(...readingOrder(r, left + width - x, x))
+  }
+  flush(); return columns
 }
 
 /** Signs that text does not have. */
@@ -226,14 +260,25 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   const warnings: string[] = []
   // Running headers and footers: same words, ignoring digits, in the margins of several pages.
   const margin = (l: Line, p: Page) => l.y > p.height * 0.9 || l.y < p.height * 0.1
-  const shape = (l: Line) => l.text.replace(/\d+/g, '#').toLowerCase()
+  // Some pages have wide margins, and the header is only the first rows.
+  const outer = new Map(pages.map(p => { const ys = [...new Set(p.lines.map(l => Math.round(l.y)))].sort((a, b) => b - a); return [p.number, { top: ys[2] ?? Infinity, bottom: ys.at(-1) ?? -Infinity, rows: ys.length }] as const }))
+  const edge = (l: Line, p: Page) => { const o = outer.get(p.number)!; return margin(l, p) || (o.rows > 8 && (Math.round(l.y) >= o.top || Math.round(l.y) <= o.bottom)) }
+  const shape = (l: Line) => l.text.replace(/\d+/g, '#').replace(/\bpage [ivxlc]+$/i, 'page #').toLowerCase()
   const seen = new Map<string, number>()
   for (const page of pages) for (const s of new Set(page.lines.filter(l => margin(l, page)).map(shape))) seen.set(s, (seen.get(s) ?? 0) + 1)
+  // Outside the margins it has to be words, at the same height, on at least every other page of a stretch. The first row of a table that happens to open several pages is not that.
+  const places = new Map<string, number[]>()
+  for (const [i, page] of pages.entries()) for (const l of page.lines) if (edge(l, page) && !margin(l, page) && /\p{L}{3}/u.test(l.text)) { const key = `${shape(l)}@${Math.round(l.y / 4)}`, at = places.get(key) ?? []; if (at.at(-1) !== i) at.push(i); places.set(key, at) }
+  const running = new Set([...places].filter(([, at]) => at.length >= 4 && at.length >= (at.at(-1)! - at[0]! + 1) * 0.45).map(([key]) => key))
+  const repeats = (l: Line) => [-1, 0, 1].some(d => running.has(`${shape(l)}@${Math.round(l.y / 4) + d}`))
+  // The whole row has to be repeated words or a page number.
+  const header = (l: Line, p: Page) => { if (!edge(l, p)) return false; const row = p.lines.filter(o => Math.abs(o.y - l.y) < 4); return row.some(repeats) && row.every(o => repeats(o) || /^(\d+|[ivxlc]+)$/i.test(o.text)) }
   let skipped = 0
   // A footnote's own number, tiny and just before its first line, is not a page number.
   const marks = (l: Line, p: Page) => p.lines.some(m => m.size > l.size * 1.2 && m.x >= l.right - 1 && m.x - l.right < l.size * 1.5 && Math.abs(m.y - l.y) < m.size)
   const kept = pages.map(page => ({ ...page, lines: page.lines.filter(l => {
-    const drop = margin(l, page) && !marks(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text))
+    if (/^[—–_-]{4,}$/.test(l.text)) return false
+    const drop = !marks(l, page) && (header(l, page) || margin(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text)))
     if (drop) skipped++
     return !drop
   }) }))

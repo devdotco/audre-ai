@@ -39,7 +39,7 @@ export const power = (n: string): string => n.replace(/\d/g, d => HIGH[+d]!).rep
 const STARRED = /(?<![\p{L}\p{N}*])\*{1,3}(?=[^\s*])([^*\n]{1,200}?)(?<=[^\s*])\*{1,3}(?![\p{L}\p{N}*])/gu
 /** Text as it should be spoken. English rules run only for English. */
 export function speechText(original: string, language = 'en', options: SpeechOptions = {}): string {
-  let text = original.normalize('NFC').replace(/\u00AD/g, '').replace(/[\u200B\u2060\uFEFF]/g, '').replace(/[\uFB00-\uFB06]/g, l => l.normalize('NFKC')).replace(STARRED, '$1').replace(/(?<=\p{L}{2}|[.,;:!?"”’)])\*+(?![\p{L}\p{N}])|(?<![\p{L}\p{N}*]\s?)\*+(?=[\p{L}"“‘])/gu, '')
+  let text = original.normalize('NFC').replace(/\u00AD/g, '').replace(/[\u200B\u2060\uFEFF\uFFFD]/g, '').replace(/\s?(?:\.\s?){5,}(?=[\p{L}\p{N}])/gu, ', ').replace(/[\uFB00-\uFB06]/g, l => l.normalize('NFKC')).replace(STARRED, '$1').replace(/(?<=\p{L}{2}|[.,;:!?"”’)])\*+(?![\p{L}\p{N}])|(?<![\p{L}\p{N}*]\s?)\*+(?=[\p{L}"“‘])/gu, '')
   if (options.skipCitations) text = text.replace(/\s?\[\d+(?:\s*[,–-]\s*\d+)*\]/g, '')
   if (options.skipUrls) text = text.replace(/https?:\/\/\S+/gi, m => /[.,;:!?)]$/.test(m) ? m.at(-1)! : '')
   for (const { from, to } of options.pronunciations ?? []) {

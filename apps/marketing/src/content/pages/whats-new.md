@@ -8,6 +8,12 @@ Audre Cloud always has the newest version. For the free app, get the [latest sou
 
 ## December 31, 2026
 
+**PDFs with three columns, and reports with tables beside the text.** Audre used to know two columns at most, with a wide space between them, and it read other pages straight across, mixing one column into the next. It now follows any number of columns. In one tax guide with three columns, 1,240 paragraphs began in the middle of a sentence. Now 176 do, some of them in the index. In a long report with charts beside the text, it was 415 and is now 140, so it is better, not perfect.
+
+**Running headers in more PDFs are left out,** also where the page has wide margins, as in court opinions.
+
+**More web pages open, and more of each one.** Some plainly made pages could not be read at all. Footnotes on some sites were dropped. The "¶" after a heading is no longer read, and the author's name comes without "By" or a date.
+
 **Page numbers no longer break into sentences.** Many EPUB books carry the page numbers of the printed book inside the text, and Audre read them out: "the newly 209 fallen snow". We had said it left them out. In EPUBs and web pages it now does, wherever the book marks them as page numbers.
 
 **Poems look like poems.** Lines of verse, addresses and letters used to run together into one paragraph. Now each line stays a line.

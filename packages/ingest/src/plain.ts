@@ -15,7 +15,8 @@ export function hyphens(lines: Iterable<string>, keep: boolean): (a: string, b: 
     if (!start || !end) return `${a} ${b}`
     const [x, y] = [start.toLowerCase(), end.toLowerCase()]
     if (whole.has(x + y)) return a.slice(0, -1) + b
-    if (divided.has(`${x}-${y}`) || keep) return a + b
+    // "rock-" and "and-roll": what follows has a hyphen of its own.
+    if (divided.has(`${x}-${y}`) || keep || /^(?:and|or|in|of|to|the|by|on|up|at|a|as|for)-\p{L}/iu.test(b)) return a + b
     // A hyphen before a capital can be a dash: "in the shade- Once".
     return /^\p{Lu}/u.test(end) ? `${a} ${b}` : a.slice(0, -1) + b
   }

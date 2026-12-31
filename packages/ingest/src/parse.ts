@@ -4,6 +4,7 @@ import { zipSync } from 'fflate'
 import { parseHTML } from 'linkedom'
 import mammoth from 'mammoth'
 import { marked } from 'marked'
+import { parse, serialize } from 'parse5'
 import type { RawAsset, RawDocument } from '@audre/document-format'
 import { parseEpub } from './epub.ts'
 import { ImportError } from './error.ts'
@@ -14,7 +15,9 @@ import { withNumbers } from './word.ts'
 import { readZip } from './zip.ts'
 
 /** The part of a page that is worth reading. Where a table is most of the page, the search returns its rows without the table around them, and nothing else. Then the tables are set aside, the text is found, and they are put back. */
-function findArticle(html: string) {
+function findArticle(source: string) {
+  // Tags may be left out of a page. Browsers put them back, and so does this.
+  const html = tidy(serialize(parse(source)))
   const search = (page: ReturnType<typeof parseHTML>['document']) => new Readability(page as unknown as Document).parse()
   const { document } = parseHTML(html), found = search(document)
   if (!found?.content || !/<t(?:body|head|r)\b/i.test(found.content.split(/<table\b/i)[0]!)) return found
@@ -23,6 +26,21 @@ function findArticle(html: string) {
   for (const t of [...again.querySelectorAll('table')]) if (t.querySelector('th') && !t.querySelector('table') && !t.closest('nav, footer, aside, [role=navigation], .navbox, .infobox, .sidebar')) { const mark = again.createElement('p'); mark.textContent = `audre-table-${aside.push(t.outerHTML) - 1}-`; t.replaceWith(mark) }
   const text = search(again), back = (c: string) => c.replace(/audre-table-(\d+)-/g, (_, n: string) => aside[+n] ?? '')
   return text?.content?.includes('audre-table-') ? { ...text, content: back(text.content) } : { ...found, content: `<table>${found.content.replace(/<\/?(?:div|section|article)\b[^>]*>/gi, '')}</table>` }
+}
+
+/** What the search for the article would trip over: old font tags, which divide a line, and footnotes, which it takes for something beside the text. */
+function tidy(html: string): string {
+  if (!/<font\b|doc-(?:foot|end)note|<aside\b[^>]*footnote/i.test(html)) return html
+  const { document } = parseHTML(html)
+  const rename = (from: Element, to: string) => { const el = document.createElement(to); for (const a of [...from.attributes]) el.setAttribute(a.name, a.value); el.append(...from.childNodes); from.replaceWith(el); return el }
+  for (const f of [...document.querySelectorAll('font')]) rename(f, 'span')
+  for (const f of [...document.querySelectorAll('aside')]) if (/footnote|endnote/.test(`${f.getAttribute('role') ?? ''} ${f.getAttribute('class') ?? ''}`)) rename(f, 'div').removeAttribute('class')
+  return document.toString()
+}
+/** Only the name. Pages often add "By", a date or a job after it. */
+function authorOf(byline: string | null | undefined): string | undefined {
+  const name = byline?.replace(/\s+/g, ' ').trim().replace(/^(?:written\s)?by:?\s/i, '').split(/\s?[·|•]\s?|\s?(?:on\s)?(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.?\s\d{1,2},?\s\d{4}|\s?\d{4}-\d\d-\d\d/i).map(p => p.trim()).find(Boolean)
+  return name && name.length < 200 ? name.replace(/[,;–—-]+$/, '').trim() || undefined : undefined
 }
 
 export type Format = 'epub' | 'pdf' | 'docx' | 'markdown' | 'text' | 'html' | 'article'
@@ -105,8 +123,8 @@ export async function parseDocument({ data, name, format, scans }: ParseInput, o
     case 'article': {
       const article = findArticle(decodeText(data))
       if (!article?.content || !article.textContent?.trim()) throw new ImportError('No article was found on that page.')
-      const parsed = fromHtml(article.content, title), heading = article.title?.trim() || title
-      return { ...parsed, title: heading, ...(article.byline?.trim() ? { author: article.byline.trim() } : {}), ...(article.lang ? { language: article.lang } : {}) }
+      const parsed = fromHtml(article.content, title), heading = article.title?.replace(/\s+/g, ' ').trim() || title, author = authorOf(article.byline)
+      return { ...parsed, title: heading, ...(author ? { author } : {}), ...(article.lang ? { language: article.lang } : {}) }
     }
   }
 }

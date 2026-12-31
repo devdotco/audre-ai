@@ -37,7 +37,9 @@ export function htmlToBlocks(html: string, asset: (src: string) => string | unde
     if (letter) { if (letter.name) blocks.push({ kind: 'image', text: letter.alt, asset: letter.name }); letter = undefined }
     // An empty line made with two line breaks divides paragraphs.
     for (const part of context.kind === 'code' ? [text] : /^(?:paragraph|quote|note)$/.test(context.kind) ? text.split(/\n{2,}/) : [text.replace(/\n+/g, '\n')]) if (part) {
-      const own = number && (context.kind === 'listItem' || context.kind === 'heading') ? `${number} ` : ''; if (own) number = ''
+      // The number of a footnote can be a line of its own.
+      if (context.kind === 'note' && !number && /^\[?\d{1,3}[\].]*$/.test(part)) { number = part; continue }
+      const own = number && /^(?:listItem|heading|note)$/.test(context.kind) ? `${number} ` : ''; if (own) number = ''
       // Contracts often have whole clauses in the style of a heading.
       const clause = context.kind === 'heading' && part.length > LONGEST_HEADING
       blocks.push({ kind: clause ? 'paragraph' : context.kind, text: own + part, ...(context.level && !clause ? { level: context.level } : {}) })
@@ -63,6 +65,8 @@ export function htmlToBlocks(html: string, asset: (src: string) => string | unde
     if (SKIP.has(tag) || attr(node, 'hidden') !== undefined || attr(node, 'aria-hidden') === 'true') return
     if (tag === 'math') { const text = mathText(node); if (attr(node, 'display') !== 'block') buffer += text; else if (text) { flush(); blocks.push({ kind: 'formula', text }) } return }
     if (tag === 'br') { buffer += '\n'; return }
+    // A link to the heading itself.
+    if (tag === 'a' && /^[¶#§🔗\s]+$/u.test(opening(node))) return
     if (tag === 'q') { const own = /^["“”‘'«»„「『]/.test(opening(node).trim()); buffer += own ? '' : '“'; children(node).forEach(visit); buffer += own ? '' : '”'; return }
     if (tag === 'img') {
       const name = asset(attr(node, 'src') ?? ''), alt = attr(node, 'alt')?.trim() ?? ''
@@ -71,7 +75,7 @@ export function htmlToBlocks(html: string, asset: (src: string) => string | unde
       return
     }
     if (/^h[1-6]$/.test(tag)) return inside({ kind: 'heading', level: +tag[1]! }, node)
-    if (NOTE.test(attr(node, 'epub:type') ?? '') || NOTE.test(attr(node, 'role') ?? '') || (tag === 'li' && WORD_NOTE.test(id ?? ''))) return inside({ kind: 'note' }, node)
+    if (NOTE.test(attr(node, 'epub:type') ?? '') || NOTE.test(attr(node, 'role') ?? '') || (tag === 'li' && WORD_NOTE.test(id ?? ''))) { flush(); const outer = number; number = ''; inside({ kind: 'note' }, node); number = outer; return }
     // Paragraphs and lists inside a note are still the note.
     if (context.kind === 'note' && (tag === 'li' || tag === 'blockquote')) return inside(context, node)
     if (tag === 'ol' && numbers && context.kind !== 'note') for (const [li, n] of numbersOf(node)) marks.set(li, n)
