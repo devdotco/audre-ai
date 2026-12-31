@@ -45,6 +45,18 @@ Speech is made 1.5 to 1.8 times faster than it plays. That keeps one person supp
 
 The worker must use both cores. With one, as the app does on a two-core computer, the factor was 0.93, and 1.09 through the whole service. With both, it is 0.74 through the whole service.
 
+### A larger server, since December 31, 2026
+
+The hosted service moved to a Hetzner CX33: 4 shared cores of the same processor, 8 GB, about $11.99 a month with backups, before tax. Six sentences of different lengths, twice each, with the engine alone in the running worker's container:
+
+| Cores used | Times faster than speech |
+|---|---|
+| 4 | 3.3 to 3.4 |
+| 3 | 3.0 to 3.1 |
+| 2 | 2.4 |
+
+That is enough for one person at 2×. Several listeners at once, and the speed through the whole service, were not measured on it. The capacity plan below still counts in CX23 servers.
+
 ## Capacity plan
 
 A calculation from the measurements above, not a load test. Nobody has run more than one worker.
