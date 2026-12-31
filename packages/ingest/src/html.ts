@@ -38,7 +38,9 @@ export function htmlToBlocks(html: string, asset: (src: string) => string | unde
     // An empty line made with two line breaks divides paragraphs.
     for (const part of context.kind === 'code' ? [text] : /^(?:paragraph|quote|note)$/.test(context.kind) ? text.split(/\n{2,}/) : [text.replace(/\n+/g, '\n')]) if (part) {
       const own = number && (context.kind === 'listItem' || context.kind === 'heading') ? `${number} ` : ''; if (own) number = ''
-      blocks.push({ kind: context.kind, text: own + part, ...(context.level ? { level: context.level } : {}) })
+      // Contracts often have whole clauses in the style of a heading.
+      const clause = context.kind === 'heading' && part.length > LONGEST_HEADING
+      blocks.push({ kind: clause ? 'paragraph' : context.kind, text: own + part, ...(context.level && !clause ? { level: context.level } : {}) })
     }
   }
   const inside = (next: typeof context, node: Node) => {
@@ -99,7 +101,7 @@ export function htmlToBlocks(html: string, asset: (src: string) => string | unde
   return { blocks, anchors, ...(title ? { title } : {}) }
 }
 
-const CODE = /code|highlight|source|program|listing|screen|lang/i
+const LONGEST_HEADING = 200, CODE = /code|highlight|source|program|listing|screen|lang/i
 const lineText = (node: Node): string => node.nodeName === '#text' ? (node as T.TextNode).value : node.nodeName === 'br' ? '\n' : 'tagName' in node && (SKIP.has(node.tagName) || isPage(node)) ? '' : children(node).map(lineText).join('')
 const idsIn = (node: Node): string[] => children(node).flatMap(c => 'tagName' in c ? [...[attr(c, 'id'), c.tagName === 'a' ? attr(c, 'name') : undefined].filter(i => i !== undefined), ...idsIn(c)] : [])
 /** The first words of an element, without going through all of it. */

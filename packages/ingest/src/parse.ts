@@ -4,12 +4,13 @@ import { zipSync } from 'fflate'
 import { parseHTML } from 'linkedom'
 import mammoth from 'mammoth'
 import { marked } from 'marked'
-import type { RawAsset, RawBlock, RawDocument } from '@audre/document-format'
+import type { RawAsset, RawDocument } from '@audre/document-format'
 import { parseEpub } from './epub.ts'
 import { ImportError } from './error.ts'
 import { htmlToBlocks, sectionize } from './html.ts'
 import { parsePdf } from './pdf.ts'
 import { plainBlocks } from './plain.ts'
+import { withNumbers } from './word.ts'
 import { readZip } from './zip.ts'
 
 /** The part of a page that is worth reading. Where a table is most of the page, the search returns its rows without the table around them, and nothing else. Then the tables are set aside, the text is found, and they are put back. */
@@ -86,7 +87,11 @@ export async function parseDocument({ data, name, format, scans }: ParseInput, o
     case 'html': return fromHtml(decodeText(data), title)
     case 'docx': {
       // Packed again from what was checked, because the sizes written in the file may be false, and mammoth believes them.
-      const checked = Buffer.from(zipSync(Object.fromEntries(readZip(data)), { level: 0 }))
+      const files = readZip(data); let numbered: Uint8Array | undefined
+      // Rules too odd to follow are no reason to refuse the words.
+      try { numbered = withNumbers(files) } catch { /* read without numbers */ }
+      if (numbered) files.set('word/document.xml', numbered)
+      const checked = Buffer.from(zipSync(Object.fromEntries(files), { level: 0 }))
       const assets: RawAsset[] = [], extension: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif' }
       const { value } = await mammoth.convertToHtml({ buffer: checked }, { convertImage: mammoth.images.imgElement(async image => {
         const kind = extension[image.contentType]
@@ -95,7 +100,6 @@ export async function parseDocument({ data, name, format, scans }: ParseInput, o
         assets.push(asset)
         return { src: asset.name }
       }) }).catch((cause: unknown) => { throw new ImportError('This Word file is damaged or could not be read.', { cause }) })
-      // Word goes on counting after a paragraph between two items. That is lost here, so a number could be wrong.
       return fromHtml(value, title, assets, false)
     }
     case 'article': {

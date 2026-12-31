@@ -13,7 +13,8 @@ Add the document, press play and follow along. When something sounds wrong, pres
 ## What Audre reads
 
 - **Headings** become chapters in the contents list. Use Word's own heading styles for this. Text that is only made large and bold is read as a normal paragraph, except lines such as "Chapter 2" in a document that has at least three.
-- **Paragraphs, lists and quotations** are read in order. The numbers of numbered lists are left out for now.
+- **Paragraphs, lists and quotations** are read in order.
+- **Numbers of sections, clauses and lists,** such as "2.3" and "(a)", are worked out the way Word does it, and read.
 - **Tables** are skipped unless you turn them on in Settings.
 - **Tracked changes** are read as if they were accepted: suggested additions are spoken and deleted text is not. Comments are left out.
 

@@ -14,7 +14,7 @@ Audre Cloud always has the newest version. For the free app, get the [latest sou
 
 **More books have chapters.** Some old web editions put a whole novel into one or two parts. Audre now looks a level deeper, and also finds "Chapter Two" where it is an ordinary line, as in many manuscripts. *Around the World in Eighty Days* went from 2 parts to 39.
 
-**Numbered lists have their numbers,** on the page and aloud. In Word files they are still missing, because we cannot tell them for certain.
+**Numbered lists have their numbers,** on the page and aloud. In Word files that includes sections and clauses, such as "2.3" and "(a)", so a contract makes sense when it says "see 2.3(a)".
 
 **Plain text files read better.** Chapters with only a number, lists, notes and poems are recognized, and \_this\_ is read without its underscores.
 

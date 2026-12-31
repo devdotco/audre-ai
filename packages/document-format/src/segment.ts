@@ -17,7 +17,7 @@ const PRONOUN_I = /[a-z,]\s+I\.\s*$/
 /** The number of a source or footnote straight after a full stop belongs to the sentence it follows: "It works.[1] Then…" */
 const NUMBERS = String.raw`(?:\[\d+(?:\s*[,–-]\s*\d+)*\])+`
 /** The number of a list item: "1. Mix the flour". */
-const ITEM = /^\(?(?:\d{1,3}|[a-z]|[ivxlc]{1,6})[.)]\s*$/i
+const ITEM = /^\(?(?:(?:\d{1,3}\.)*\d{1,3}|[a-z]|[ivxlc]{1,6})[.)]\s*$/i
 const MARK = new RegExp(`([.!?…。！？]["”’'»)]*)${NUMBERS}`, 'g'), MARK_END = new RegExp(`${NUMBERS}\\s*$`)
 
 export function splitSentences(text: string, language = 'en'): { start: number; end: number }[] {

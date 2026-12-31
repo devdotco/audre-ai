@@ -198,7 +198,7 @@ function BlockView({ block, id, current, lit, peek, quiet }: { /** Whether footn
   switch (block.kind) {
     case 'heading': { const Tag = (['h1', 'h2', 'h3', 'h4'] as const)[Math.min(block.level ?? 1, 4) - 1]!; return <Tag dir="auto">{parts}</Tag> }
     case 'quote': return <blockquote dir="auto">{parts}</blockquote>
-    case 'listItem': return <p dir="auto" className={/^\(?(?:\d{1,6}|[a-z]|[ivxlc]{1,8})[.)]\s/i.test(block.text) ? 'numbered' : 'item'}>{parts}</p>
+    case 'listItem': return <p dir="auto" className={/^(?:\(?(?:\d{1,6}|[a-z]|[ivxlc]{1,8})[.)]|\d{1,4}(?:\.\d{1,4})+\.?)\s/i.test(block.text) ? 'numbered' : 'item'}>{parts}</p>
     case 'code': case 'table': return <pre dir="auto">{parts}</pre>
     case 'note': return <div className="footnote"><small>{quiet('note') ? 'Footnote, not read aloud' : 'Footnote'}</small><p dir="auto">{parts}</p></div>
     case 'formula': return <div className="footnote"><small>{quiet('formula') ? 'Formula or chart, not read aloud' : 'Formula or chart'}</small><p dir="ltr">{parts}</p></div>
