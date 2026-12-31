@@ -83,6 +83,7 @@ Results from 2026-12-28 on an Apple M4 with macOS 27.2.
 | Gate | State |
 |---|---|
 | Real hosted Kokoro | Passed on this Mac: join, import, listen, export and delete in a browser, with separate web, worker and PostgreSQL processes |
+| Listening over the internet as one sound | Chromium, with MP3 tones of 0.8 to 2 seconds from a stand-in server, 20 runs: one file from beginning to end, no stop between sentences, two 503 answers and a slow one bridged with silence, then pausing, jumping, speed and the end of a chapter. A broken sound and a server without MP3 fall back to one sentence at a time. **Made because listening on a phone stopped after about a minute. A locked phone was not reproduced here, and neither Android nor an iPhone has been tried** |
 | Listening offline | Real voice in Chromium with the network off: opens, plays, sends the place back, and is removed at sign-out. **Not tried on a real phone** |
 | Installing on a home screen, and the Share menu | The manifest, icons and the address it opens are tested. **Not installed on a real phone** |
 | Scanned pages | Made-up scans, with the monthly limit and other accounts refused. Two pages took 4.7 s on the live server |

@@ -8,6 +8,8 @@ Audre Cloud always has the newest version. For the free app, get the [latest sou
 
 ## December 31, 2026
 
+**Listening on a phone should no longer stop after a minute.** In Audre Cloud, each sentence was a separate sound. Between two of them a phone with a locked screen could decide that nothing was playing, and stop the page until you pressed play again. Now a book is one continuous sound that sentences are added to, and it keeps about two minutes ready. If your connection drops, Audre waits and tries again by itself. We tested this in a browser on a computer, not yet on many phones. If it still stops on yours, please [tell us](/contact) which phone and browser you use. Firefox still plays sentence by sentence.
+
 **PDFs with three columns, and reports with tables beside the text.** Audre used to know two columns at most, with a wide space between them, and it read other pages straight across, mixing one column into the next. It now follows any number of columns. In one tax guide with three columns, 1,240 paragraphs began in the middle of a sentence. Now 135 do, some of them in the index. In a long report with charts beside the text, it was 415 and is now 140, so it is better, not perfect.
 
 **Charts no longer interrupt.** Audre already left out the loose numbers of a chart, but not its words, so you could hear "July 2020 Percent" or "Mail server Firewall Internet" in the middle of a page. It now looks at where the page is drawn on, and passes over the words in a chart or diagram that has a title such as "Figure 2". The title and the notes below it are still read. You can turn this off in Settings, under "Skip formulas and the text of charts".

@@ -19,6 +19,7 @@ export default defineConfig({
   use: { actionTimeout: 6_000, trace: 'retain-on-failure', launchOptions: { args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'], ...(executablePath ? { executablePath } : {}) } },
   projects: [
     { name: 'reader', testMatch: 'reader.spec.ts', use: { baseURL: 'http://localhost:4791' } },
+    { name: 'stream', testMatch: 'stream.spec.ts', fullyParallel: true, use: { serviceWorkers: 'block', baseURL: 'http://localhost:4791' } },
     { name: 'accessibility', testMatch: 'accessibility.spec.ts', fullyParallel: true, use: { baseURL: 'http://localhost:4792' } },
   ],
   webServer: [server(4791), server(4792)],
