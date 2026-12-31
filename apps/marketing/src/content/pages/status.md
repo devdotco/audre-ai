@@ -19,7 +19,7 @@ group: resources
 | Forms in PDFs, box by box | Automatic tests, and 24 public forms from six agencies, compared before and after. Boxes without lines between them and large grids can be mixed up. Not in scans |
 | Tables in EPUB, Word, Markdown and web pages | Automatic and browser tests, and three books and three web pages by hand |
 | Words in the charts and diagrams of PDFs | 252 made-up pictures and 28 public files. Only pictures with a title such as "Figure 2". Not in scans |
-| Tables in PDFs | 240 made-up tables compared cell by cell, and 28 public papers, reports, laws, forms and books. Wide tables, tables side by side and tables full of sentences can stay as text or be mixed up. Not in scans |
+| Tables in PDFs | 240 made-up tables and 160 pages with tables side by side, compared cell by cell, and 28 public papers, reports, laws, forms and books. Wide tables, tables side by side without titles and tables full of sentences can stay as text or be mixed up. Not in scans |
 | Marking each word as it is spoken | Tests with the real voice in a browser. A separate speech recognizer agreed within 0.03 seconds for a typical word, and 0.2 at worst, on a 43-word passage. Needs Safari 17.2, Chrome 105, Firefox 140 or newer |
 | Voices your device already has | Browser tests with a stand-in, and by hand with a Spanish voice on a Mac. Not tried on phones |
 | Reading scanned PDFs, in English | Tests with made-up scans, and four pages of real ones from 1860 to 1915. Mostly right, with some wrong words. Handwriting is not supported |
