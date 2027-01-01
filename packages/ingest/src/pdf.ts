@@ -3,7 +3,7 @@ import { power, type RawBlock, type RawDocument, type RawSection } from '@audre/
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { ImportError } from './error.ts'
-import { letterOf, looksLikeWords, looksNumbered, restore } from './glyphs.ts'
+import { letterOf, looksLikeWords, looksNumbered, published, restore } from './glyphs.ts'
 import type { Recognizer } from './ocr.ts'
 import { drawn, labels, PICTURE, rules, type Box, type Rules } from './art.ts'
 import { asks, boxes, choices, numbered, settle as inOrder } from './form.ts'
@@ -12,6 +12,7 @@ import { listed, lists } from './lists.ts'
 import { CAPTION, grids, stub, torn, type Grid, type Part } from './grid.ts'
 import { pairs, type Area } from './pairs.ts'
 import { marginal, textEdges } from './margin.ts'
+import { heads } from './heads.ts'
 import { hyphens } from './plain.ts'
 
 export interface Line { text: string; x: number; right: number; y: number; size: number; /** Its pieces, where there are gaps wider than between words. */ parts?: Part[]; grid?: Grid<Line>; /** What stands in the picture it is the title of. */ labels?: string; /** In a form: begins a paragraph or does not, and says nothing worth hearing. */ fresh?: boolean; aside?: boolean; choice?: boolean; /** A note in the margin beside a table. */ note?: boolean }
@@ -44,7 +45,7 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?:
       upright: Math.abs(i.transform[1]!) < 0.01 * Math.abs(i.transform[0] || 1),
     }] : []).filter(i => i.upright && !(drawn && /^[{}[\]|]$/.test(i.text.trim()) && i.size > 16)), drawn?.down) }
   }
-  const textOf = async (page: Awaited<ReturnType<typeof pdf.getPage>>, raw = false) => (await page.getTextContent({ disableNormalization: raw })).items.flatMap(i => 'str' in i ? [i] : [])
+  const textOf = async (page: Awaited<ReturnType<typeof pdf.getPage>>, raw = false) => (await page.getTextContent({ disableNormalization: raw })).items.flatMap(i => 'str' in i ? [raw ? i : { ...i, str: published(i.str) }] : [])
   const suspects = new Map<string, number[]>()
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n), items = await textOf(page)
@@ -63,7 +64,7 @@ export async function parsePdf(data: Uint8Array, fallbackTitle: string, onPage?:
     const drawn = fnArray.flatMap((fn, i) => fn === pdfjs.OPS.showText ? (argsArray[i][0] as (number | { unicode: string })[]).map(g => typeof g === 'object' && g ? g.unicode : '') : []).join('')
     const whole = restore(items.map(i => ({ str: i.str, numbered: known.has(i.fontName) })), drawn)
     pages[n - 1] = toPage(page, items.flatMap((i, at) => {
-      if (!numbered.has(i.fontName)) return [i]
+      if (!numbered.has(i.fontName)) return [{ ...i, str: published(i.str) }]
       if (!known.has(i.fontName)) return []
       const { text, closes } = whole?.[at] ?? { text: [...i.str].map(c => c === ' ' ? c : letterOf(c.codePointAt(0)!)).join(''), closes: false }, next = items.slice(at + 1).find(n => n.str.trim())
       // The shape put back at the end takes up the room before the next item.
@@ -365,6 +366,10 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
   const repeats = (l: Line) => [-1, 0, 1].some(d => running.has(`${shape(l)}@${Math.round(l.y / 4) + d}`))
   // The whole row has to be repeated words or a page number.
   const header = (l: Line, p: Page) => { if (!edge(l, p)) return false; const row = p.lines.filter(o => Math.abs(o.y - l.y) < 4); return row.some(repeats) && row.every(o => repeats(o) || /^(\d+|[ivxlc]+)$/i.test(o.text)) }
+  // A chapter of a few pages repeats its title once or twice only. The size of the text and the titles in the book say what such a line is.
+  const inSize = new Map<number, number>(); for (const p of pages) for (const l of p.lines) { const s = Math.round(l.size * 2) / 2; inSize.set(s, (inSize.get(s) ?? 0) + l.text.length) }
+  const usual = [...inSize].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10
+  const changing = read ? new Set<Line>() : heads(pages, outline.map(o => o.title), usual)
   let skipped = 0, open: Pick<Grid<Line>, 'columns'> | undefined
   // The names of the columns at the top of a page are not a header, a year among them is not a page number, and rows can go on from the page before.
   const rows = new Map(read ? [] : pages.map(p => {
@@ -382,7 +387,7 @@ export function layoutToSections(pages: Page[], outline: { title: string; page: 
     if (page.rules?.down.some(r => r.to - r.from > 14 && r.from < l.y + l.size * 0.4 && r.to > l.y + l.size * 0.2)) return true
     // The number of a line of a form, near the bottom.
     if (page.rules && /^\d{1,2}[a-z]?$/.test(l.text) && page.lines.some(o => o.x >= l.right && o.x - l.right < l.size * 5 && Math.abs(o.y - l.y) < 2 && /\p{L}{3}/u.test(o.text))) return true
-    const drop = !marks(l, page) && (header(l, page) || margin(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text)))
+    const drop = !marks(l, page) && (changing.has(l) || header(l, page) || margin(l, page) && ((seen.get(shape(l)) ?? 0) >= Math.min(3, Math.max(2, pages.length)) || /^(page\s*)?[-–—\s]*(\d+|[ivxlc]+)[-–—\s]*(of \d+)?$/i.test(l.text)))
     if (drop) skipped++
     return !drop
   }) }))

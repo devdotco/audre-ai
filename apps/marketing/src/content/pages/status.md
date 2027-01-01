@@ -15,7 +15,7 @@ group: resources
 | Saying numbers, dates, money and shortened words as people do, in English | 23 books and 11 papers compared before and after, and eight sentences written down by a separate speech recognizer. Some forms are still said oddly |
 | Poems, numbered lists, page numbers and chapters in older books | Automatic tests, and 69 files compared before and after: our 23 free books, 20 sample EPUBs and 26 old web and text editions |
 | The numbers of sections, clauses and lists in Word files | Compared with LibreOffice’s numbers in 34 files, most of them contracts. Not compared with Word itself |
-| Columns, tables beside text, side labels, margin notes and running headers in PDFs | Automatic tests, and 22 papers and 75 public reports, guides, laws, forms and books compared before and after. Pages with many charts are still partly mixed up |
+| Columns, tables beside text, side labels, margin notes and running headers in PDFs | Automatic tests, and 22 papers and 99 public reports, guides, laws, forms and books compared before and after. Pages with many charts are still partly mixed up |
 | Forms in PDFs, box by box | Automatic tests, and 68 public forms, most of them from the IRS, compared before and after, 65 of them also with the reading order their authors put in for screen readers. Boxes set close together without lines, and lists in more than two parts, can be mixed up. Not in scans |
 | Tables in EPUB, Word, Markdown and web pages | Automatic and browser tests, and three books and three web pages by hand |
 | Words in the charts and diagrams of PDFs | 252 made-up pictures and 28 public files. Only pictures with a title such as "Figure 2". Not in scans |

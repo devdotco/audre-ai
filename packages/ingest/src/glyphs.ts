@@ -6,6 +6,10 @@
 const AFTER = 'ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…ÀÃÕŒœ–—“”‘’÷◊ÿŸ'
 export const letterOf = (code: number): string => code >= 3 && code < 98 ? String.fromCharCode(code + 29) : AFTER[code - 98] ?? ' '
 
+/** Old Adobe fonts keep their other set of numbers, and small capitals, at private places of their own. Nothing else says that "mid-\uF645\uF643\uF643\uF648" is mid-2005. */
+const PRIVATE = /[\uF642-\uF64C\uF64E\uF653\uF6B0\uF6B1\uF6BA\uF730-\uF739\uF761-\uF77A]/g, SINGLE: Record<string, string> = { '\uF642': '%', '\uF64E': '€', '\uF653': '$', '\uF6B0': '[', '\uF6B1': ']', '\uF6BA': '-' }
+export const published = (text: string): string => text.replace(PRIVATE, c => { const n = c.charCodeAt(0); return SINGLE[c] ?? (n < 0xf700 ? String(n - 0xf643) : n < 0xf740 ? String(n - 0xf730) : String.fromCharCode(n - 0xf761 + 65)) })
+
 /** Real text has no control characters. Shape numbers do, because the space is number 3. */
 export const looksNumbered = (text: string): boolean => (text.match(/[\x00-\x08\x0e-\x1f]/g)?.length ?? 0) > text.length * 0.02
 /** Whether the usual order gave words: mostly letters, a believable share of vowels, and spaces between them. */
