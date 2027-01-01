@@ -6,6 +6,14 @@ group: resources
 ---
 Audre Cloud always has the newest version. For the free app, get the [latest source](/download) and build it again. Your library stays as it is.
 
+## January 1, 2027
+
+**Titles at the top of the page, in books with short chapters.** Many books print the name of the chapter or section at the top of every page. Audre left it out only when it came back on at least three pages, so in a book with short sections you heard "1.3. The first program" in the middle of a sentence, again and again. It now also goes by the page number beside the title, and by the titles in the book itself. We tried 24 books and long reports: 17 had such titles, and nearly all of them are gone. Sentences that go on from one page to the next are whole again. A cookbook or workbook with a new title on each page keeps its titles.
+
+**Numbers that were never read.** A mistake of ours that we found on the way. Some older books and reports keep their numbers in a form of their own, and Audre passed over them without a word. In the official report on the 2008 financial crisis, "by mid-2005" was read as "by mid", and "$460 billion" as "billion". Years, amounts and percentages in such files are now read.
+
+If you have a PDF like these, open it and choose to have it read again when Audre offers it.
+
 ## December 31, 2026
 
 **Listening on a phone should no longer stop after a minute.** In Audre Cloud, each sentence was a separate sound. Between two of them a phone with a locked screen could decide that nothing was playing, and stop the page until you pressed play again. Now a book is one continuous sound that sentences are added to, and it keeps about two minutes ready. If your connection drops, Audre waits and tries again by itself. We tested this in a browser on a computer, not yet on many phones. If it still stops on yours, please [tell us](/contact) which phone and browser you use. Firefox still plays sentence by sentence.

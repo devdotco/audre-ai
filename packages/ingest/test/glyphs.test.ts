@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test } from 'vitest'
 import { importFile } from '../src/index.ts'
-import { letterOf } from '../src/glyphs.ts'
+import { letterOf, published } from '../src/glyphs.ts'
 
 const TEXT = ['Copyright 2014. The founders of AT&T don\'t agree (or so they say) about 1+1=2.', 'Barnes & Noble sold “naïve” books in the café, and nobody minded the rain at all.', 'It was a warm evening and the old lamp was still burning beside the window.']
 const usual = new Map(Array.from({ length: 184 }, (_, i) => [letterOf(i + 3), i + 3]))
@@ -23,4 +23,11 @@ test('a font in an unknown order is never read out as nonsense', async () => {
   const seen: string[] = [], own = (c: string) => { if (!seen.includes(c)) seen.push(c); return seen.indexOf(c) + 1 }
   await expect(importFile({ data: numbered(TEXT, own), name: 'a.pdf' })).rejects.toMatchObject({ scan: true })
   expect(await words(numbered(TEXT, own, 'This line is ordinary.'))).toBe('This line is ordinary.')
+})
+
+test('numbers, signs and small capitals that an old font keeps at private places are read', () => {
+  const at = (from: number, text: string, first: number) => [...text].map(c => String.fromCharCode(from + c.charCodeAt(0) - first)).join(''), old = (n: string) => at(0xf643, n, 48)
+  expect(published(`In mid-${old('2005')}, \uF653${old('460')} billion and \uF64E${old('14')} billion, or ${old('67')}\uF642`)).toBe('In mid-2005, $460 billion and €14 billion, or 67%')
+  expect(published(`${at(0xf730, '1987', 48)} ${at(0xf761, 'NATO', 65)} GLASS\uF6BASTEAGALL DRINK\uF6B0ING\uF6B1`)).toBe('1987 NATO GLASS-STEAGALL DRINK[ING]')
+  expect(published('\uF0B7 a bullet and 12 words \uF8EE')).toBe('\uF0B7 a bullet and 12 words \uF8EE')
 })
