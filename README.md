@@ -55,7 +55,7 @@ pnpm audre export <book id> --format m4b
 
 ## The website and billing
 
-`apps/marketing` is the audre.ai website: pages made ahead of time, articles from Payload, no tracking. `pnpm build:site`, then `node apps/marketing/scripts/serve.ts`.
+`apps/marketing` is the website: pages made ahead of time, articles from Payload, no tracking. Since 2027-01-02 people read it at [tlk.ai/books](https://tlk.ai/books), and audre.ai sends them there. The TLK.ai site takes its words, pictures, demo and free books from here, at one commit it names, so change them here. `pnpm build:site`, then `node apps/marketing/scripts/serve.ts`.
 
 `apps/cloud` serves many people with separate accounts, and `apps/billing` adds plans to it. The reader needs neither. See [docs/HOSTED.md](docs/HOSTED.md) and [docs/BILLING.md](docs/BILLING.md).
 

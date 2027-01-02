@@ -11,7 +11,7 @@ const books = data.books as unknown as { summary: DocumentSummary; document: Aud
 let settings = { ...data.settings, provider: 'kokoro-local', voice: 'audre', feeds: [], queue: [] } as unknown as Settings
 const LIMIT = 'This demo has only a few pages and four voices.'
 const status: Status = {
-  version: data.version, source: '/open-source', ffmpeg: true, keychain: false, audio: { files: 0, bytes: 0 },
+  version: data.version, source: 'https://github.com/devdotco/audre-ai', ffmpeg: true, keychain: false, audio: { files: 0, bytes: 0 },
   model: { selected: 'standard', ready: true, variants: [{ id: 'standard', label: 'Standard', installed: true }] },
   providers: [{ ...data.voices.provider, ready: true }] as unknown as Status['providers'],
 }
