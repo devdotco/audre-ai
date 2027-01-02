@@ -21,7 +21,7 @@ createServer((q, r) => {
   if (u.pathname === '/api/media/file/page.png') { r.writeHead(200, { 'content-type': 'text/html' }).end('<script>1</script>'); return }
   if (u.pathname === '/api/v1/ready') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, waiting: [] })); return }
   // The hosted service, with one plan on sale and the other withdrawn.
-  if (u.pathname === '/api/v1/plans') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ plans: [{ id: 'cloud', name: 'Audre Cloud', cents: 799, hours: 50, storageGigabytes: 5 }] })); return }
+  if (u.pathname === '/api/v1/plans') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ plans: [{ id: 'cloud', name: 'TLK.ai Books', cents: 799, hours: 50, storageGigabytes: 5 }] })); return }
   if (u.pathname !== '/api/posts' || u.searchParams.get('where[tenant][equals]') !== '7' || u.searchParams.get('where[_status][equals]') !== 'published') { r.writeHead(404).end(); return }
   const slug = u.searchParams.get('where[or][1][slug][equals]'), all = slug ? docs.filter(d => d.slug === slug) : docs, page = Number(u.searchParams.get('page'))
   // One article a page, so that reading only the first page would show.

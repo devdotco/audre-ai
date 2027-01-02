@@ -9,7 +9,7 @@ import { KokoroProvider, ModelStore } from '@audre/kokoro'
 import { findFfmpeg } from '@audre/narration'
 import { SOURCE_URL, VERSION } from '@audre/server'
 import { messages } from './mail.ts'
-import { Accounts, Admin, Allowances, createCloud, Database, Figures, FileStore, Hooks, Jobs, leakedPasswords, Ledger, S3Store, Seal, partOf, Services, smtp, Store, Worker } from './index.ts'
+import { Accounts, Admin, Allowances, createCloud, Database, Figures, FileStore, Hooks, Jobs, leakedPasswords, Ledger, S3Store, Seal, partOf, passSecret, Services, smtp, Store, Worker } from './index.ts'
 
 const HELP = `Audre hosted service
 
@@ -95,7 +95,7 @@ async function main(): Promise<void> {
       const address = origin(); if (!address.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(address)) throw new Error('AUDRE_ORIGIN must start with https://, because people send their passwords to it.')
       const mail = env.AUDRE_SMTP_URL ? smtp(env.AUDRE_SMTP_URL, need('AUDRE_MAIL_FROM'), partOf(env.AUDRE_PART_OF)) : undefined, legal = env.AUDRE_TERMS_VERSION ? { terms: need('AUDRE_TERMS_URL'), privacy: need('AUDRE_PRIVACY_URL'), version: env.AUDRE_TERMS_VERSION } : undefined
       const amount = (name: string) => { const n = Number(env[name] || 0); if (!(n >= 0)) throw new Error(`${name} needs a number.`); return n }
-      const app = createCloud({ partOf: partOf(env.AUDRE_PART_OF), leaked: env.AUDRE_LEAKED_PASSWORDS === 'off' ? undefined : leakedPasswords(), figures, hooks, services, mail, legal, billing: allowances, signUp: env.AUDRE_SIGNUP === '1' ? { hours: amount('AUDRE_SIGNUP_HOURS'), storageGigabytes: amount('AUDRE_SIGNUP_GB') } : undefined, accounts, store, jobs, ledger, limits: a => allowances.of(a.id), paying: allowances.paying, engine: engine.engineVersion(), origin: address, version: VERSION, source: SOURCE_URL, trustProxy: env.AUDRE_TRUST_PROXY === '1', webDir: resolve(env.AUDRE_WEB_DIR ?? join(import.meta.dirname, '../../web/dist')) })
+      const app = createCloud({ partOf: partOf(env.AUDRE_PART_OF), passSecret: passSecret(env.AUDRE_PASS_SECRET), leaked: env.AUDRE_LEAKED_PASSWORDS === 'off' ? undefined : leakedPasswords(), figures, hooks, services, mail, legal, billing: allowances, signUp: env.AUDRE_SIGNUP === '1' ? { hours: amount('AUDRE_SIGNUP_HOURS'), storageGigabytes: amount('AUDRE_SIGNUP_GB') } : undefined, accounts, store, jobs, ledger, limits: a => allowances.of(a.id), paying: allowances.paying, engine: engine.engineVersion(), origin: address, version: VERSION, source: SOURCE_URL, trustProxy: env.AUDRE_TRUST_PROXY === '1', webDir: resolve(env.AUDRE_WEB_DIR ?? join(import.meta.dirname, '../../web/dist')) })
       const server = serve({ fetch: app.fetch, hostname: env.AUDRE_HOST ?? '127.0.0.1', port: Number(env.AUDRE_PORT ?? 4748) }, i => console.log(`Audre is ready on port ${i.port}`))
       const tell = mail && allowances.sells ? setInterval(() => void allowances.deliver(mail, address).catch((e: Error) => console.error(`[audre] payment messages wait: ${e.name}`)), Number(env.AUDRE_NOTICE_SECONDS || 60) * 1000) : undefined
       stop = async () => { clearInterval(tell); server.close(); if ('closeIdleConnections' in server) server.closeIdleConnections(); await new Promise(r => setTimeout(r, 1000)); if ('closeAllConnections' in server) server.closeAllConnections() }

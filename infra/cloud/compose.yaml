@@ -29,6 +29,7 @@ x-env: &env
   # Set AUDRE_SIGNUP=1 to let anyone join. It needs email and your own terms and privacy policy.
   AUDRE_SIGNUP: ${AUDRE_SIGNUP:-}
   AUDRE_PART_OF: ${AUDRE_PART_OF:-}
+  AUDRE_PASS_SECRET: ${AUDRE_PASS_SECRET:-}
   AUDRE_TERMS_URL: ${AUDRE_TERMS_URL:-}
   AUDRE_PRIVACY_URL: ${AUDRE_PRIVACY_URL:-}
   AUDRE_TERMS_VERSION: ${AUDRE_TERMS_VERSION:-}

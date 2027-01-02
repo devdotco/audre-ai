@@ -37,6 +37,6 @@ The unit tests pass on Mac, Windows and Linux. The browser tests, which use the 
 
 ## A hosted version
 
-[Audre Cloud](/cloud) is a version that runs on our servers. It is a paid, separate choice with its own terms.
+[TLK.ai Books](/cloud) is a version that runs on our servers. It is a paid, separate choice with its own terms.
 
 [[get]]

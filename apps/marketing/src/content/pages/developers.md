@@ -11,7 +11,7 @@ group: dev
 | Command line | Works | [Reference](/cli) |
 | MCP server | Works | [Reference](/mcp) |
 | Client library for TypeScript | Works. Part of the source code, not on npm | [Example](/api#from-typescript) |
-| Hosted API, with signed messages to your server | Built. Opens with [Audre Cloud](/cloud) | [Differences](/api#on-audre-cloud) |
+| Hosted API, with signed messages to your server | Built. Opens with [TLK.ai Books](/cloud) | [Differences](/api#on-tlk-ai-books) |
 
 ## How it is put together
 

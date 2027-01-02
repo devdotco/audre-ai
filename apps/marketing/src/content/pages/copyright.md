@@ -6,7 +6,7 @@ group: legal
 ---
 ## What is yours stays yours
 
-Audre claims no rights in the books, documents and notes you add, or in the audio you make from them. The app does not send them to us. If you put them in Audre Cloud, we use them only to run it for you.
+Audre claims no rights in the books, documents and notes you add, or in the audio you make from them. The app does not send them to us. If you put them in TLK.ai Books, we use them only to run it for you.
 
 If you wrote the text, you hold the rights you always held. If someone else did, they hold theirs. Turning a text into audio does not move those rights to you, or to us.
 
@@ -38,4 +38,4 @@ The Audre program is copyright {owner} and is free software under the [AGPL, ver
 
 ## If your work appears on this site
 
-This website hosts no user uploads. If you believe something here, or in Audre Cloud, infringes your rights, [the terms list what to send us](/terms#copyright-complaints).
+This website hosts no user uploads. If you believe something here, or in TLK.ai Books, infringes your rights, [the terms list what to send us](/terms#copyright-complaints).

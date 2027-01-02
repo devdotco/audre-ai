@@ -24,7 +24,7 @@ import type { Hooks } from './hooks.ts'
 import type { Job, Jobs } from './jobs.ts'
 import type { Allowances } from './limits.ts'
 import { messages, type Mail, type Send } from './mail.ts'
-import { FILES, page, type PartOf } from './part-of.ts'
+import { ENTRANCE, FILES, page, readPass, type PartOf } from './part-of.ts'
 import { NewPasskey, Passkeys, UsedPasskey } from './passkeys.ts'
 import { deviceName, newDevice, Safety, type HappeningKind } from './safety.ts'
 import type { Services } from './services.ts'
@@ -62,6 +62,8 @@ export interface CloudOptions {
   connections?: Connections | undefined
   /** The larger site this copy is a part of, whose name and look it takes. */
   partOf?: PartOf | undefined
+  /** Shared with that site, whose sign-in then opens an account here too. */
+  passSecret?: string | undefined
 }
 type Env = { Variables: { account: Account; token: string }; Bindings: { incoming?: { socket: { remoteAddress?: string } } } }
 const NewHook = z.object({ url: z.url({ protocol: /^https?$/, message: 'Enter a full address, starting with https://.' }).max(500) }), Told = z.object({ id: z.string(), url: z.string(), createdAt: z.string(), lastStatus: z.number().nullable().describe('What your server answered last. 0 means it could not be reached'), lastAt: z.string().nullable() })
@@ -123,8 +125,15 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   const api = new Hono<Env>()
   api.get('/health', c => c.json({ ok: true, version: o.version }))
   api.get('/ready', async c => { await store.db.pool.query('SELECT 1'); return c.json({ ok: true, waiting: await jobs.waiting() }) })
-  api.get('/session', async c => { const a = await accounts.who(token(c)); return c.json({ hosted: true, passwordRequired: true, signedIn: !!a, signUp: !!o.signUp, mail: !!o.mail, legal: o.legal ?? null, ...(a ? { email: a.email, account: a.id } : {}) }) })
+  api.get('/session', async c => { const a = await accounts.who(token(c)); return c.json({ hosted: true, passwordRequired: true, signedIn: !!a, signUp: !!o.signUp, mail: !!o.mail, legal: o.legal ?? null, ...(o.passSecret ? { entrance: ENTRANCE } : {}), ...(a ? { email: a.email, account: a.id } : {}) }) })
   api.post('/session', json, async c => { const { email, password, code } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200), code: z.string().max(60).optional() })); const t = await accounts.signIn(email, password, from(c), code).catch(async (e: unknown) => { if (e instanceof CloudError && e.code === 'wrong_code') await safety.refused(email, device(c)); throw e }); await enter(c, t, { how: code?.trim() ? 'code' : 'password', notice: true }); return c.json({ signedIn: true }) })
+  api.post('/session/pass', json, async c => {
+    const b = await body(c, z.object({ pass: z.string().max(1200), state: z.string().min(20).max(100), code: z.string().max(60).optional(), terms: z.string().max(40).optional() })), pass = o.passSecret ? readPass(o.passSecret, b.pass, o.origin) : undefined
+    if (!pass || pass.state !== b.state) throw new CloudError(403, 'invalid_pass', 'That took too long, or was already used. Start again.')
+    if (b.terms !== undefined && b.terms !== o.legal?.version) throw new CloudError(422, 'terms', 'Accept the terms and privacy policy to continue.')
+    const { session, joined } = await accounts.vouched(pass, from(c), { code: b.code, terms: b.terms, start: o.signUp }).catch(async (e: unknown) => { if (e instanceof CloudError && e.code === 'wrong_code') await safety.refused(pass.email, device(c)); throw e })
+    await enter(c, session, joined ? {} : { how: 'tlk', notice: true }); if (joined) await note(c, (await accounts.who(session))!.id, 'joined'); return c.json({ signedIn: true }, joined ? 201 : 200)
+  })
   /** What is for sale, for the website's pricing page. Empty unless people can both join and pay. */
   api.get('/plans', async c => c.json({ plans: o.signUp && o.billing ? await o.billing.shown() : [] }, 200, { 'Cache-Control': 'public, max-age=60' }))
   const passkeys = new Passkeys(store.db, accounts, o.origin, o.partOf && 'TLK.ai Books')
@@ -216,7 +225,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     if (!b.email || !o.mail) return c.json({ link }); await o.mail({ to: b.email, ...messages.invited(link) }); return c.json({})
   })
 
-  const voices = () => ({ provider: { id: PROVIDER, name: 'Audre Cloud', local: false, timestamps: 'word', streaming: false, maxInputCharacters: 1200, license: 'Apache-2.0 (weights)' }, ready: true, voices: ALL_VOICES })
+  const voices = () => ({ provider: { id: PROVIDER, name: 'TLK.ai Books', local: false, timestamps: 'word', streaming: false, maxInputCharacters: 1200, license: 'Apache-2.0 (weights)' }, ready: true, voices: ALL_VOICES })
   const own = async (c: Context<Env>) => { const { remoteProviders } = await store.settings(me(c)), used = remoteProviders.length ? await o.services?.used(me(c)) : undefined; return remoteProviders.map(p => ({ provider: { id: p.id, name: p.name, local: false, timestamps: 'none', streaming: false, maxInputCharacters: 4000, license: 'Set by the provider', ...(p.usdPerMillionCharacters !== undefined ? { usdPerMillionCharacters: p.usdPerMillionCharacters } : {}) }, voices: p.voices.map(id => ({ id, name: id, locale: 'und' })), charactersThisMonth: used?.get(p.id) ?? 0 })) }
   const services = (c: Context<Env>) => { if (!o.services) throw new CloudError(501, 'unavailable', 'This server cannot keep keys for other services.'); inPerson(c); return o.services }
   api.post('/providers', json, async c => {

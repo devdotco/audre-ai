@@ -6,4 +6,4 @@
 export const TLK = typeof document !== 'undefined' && document.documentElement.dataset.partOf === 'tlk'
 export const NAME = TLK ? 'TLK.ai Books' : 'Audre'
 /** Messages from the server call the program by its own name. */
-export const named = (text: string) => TLK ? text.replace(/\bAudre\b(?! (?:app|Cloud|Pro)\b)/g, NAME) : text
+export const named = (text: string) => TLK ? text.replace(/\bAudre\b(?! app\b)/g, NAME) : text

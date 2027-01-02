@@ -31,7 +31,7 @@ It uses the same library as the app. Set `AUDRE_DATA_DIR` in the assistant's set
 
 ## Connect a hosted account
 
-This is for people with an account on an Audre server, such as [Audre Cloud](/cloud).
+This is for people with an account on an Audre server, such as [TLK.ai Books](/cloud).
 
 **With an assistant that asks you to sign in.** This is how remote connections work on the Claude website and in ChatGPT, if your plan there lets you add your own.
 

@@ -8,9 +8,9 @@ export const dynamic = 'force-dynamic'
 const page = () => pages().find(p => p.slug === 'status')!
 export const generateMetadata = async () => { const p = page(); return meta('/status', `${p.title} | Audre`, p.description) }
 const SAYS = {
-  working: ['Audre Cloud is working.', ''],
-  slow: ['Audre Cloud is working, but slowly.', ' Speech is waiting longer than two minutes to be made. What was made before plays as usual.'],
-  silent: ['Audre Cloud did not answer.', ' We asked twice. The free app on your computer does not need it and keeps working.'],
+  working: ['TLK.ai Books is working.', ''],
+  slow: ['TLK.ai Books is working, but slowly.', ' Speech is waiting longer than two minutes to be made. What was made before plays as usual.'],
+  silent: ['TLK.ai Books did not answer.', ' We asked twice. The free app on your computer does not need it and keeps working.'],
 } as const
 export default async function Status() {
   const now = await service()

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /** Everything that only exists when Audre is a hosted service: accounts, invitations and usage. */
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, message, request } from './api.ts'
 import { NAME, TLK } from './brand.ts'
 import { forget } from './offline.ts'
@@ -12,7 +12,7 @@ import { Dialog, Mark, megabytes, plural } from './ui.tsx'
 export const Top = () => TLK ? <header className="top suite alone"><SuiteBrand /></header> : <Mark />
 
 interface Legal { terms: string; privacy: string; version: string }
-export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; account?: string; email?: string; signUp?: boolean; mail?: boolean; legal?: Legal | null }
+export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; account?: string; email?: string; signUp?: boolean; mail?: boolean; /** Where TLK.ai signs people in to this service. */ entrance?: string; legal?: Legal | null }
 interface AccountInfo { email: string; blocked: { id: string; title: string; at: string }[]; twoStep: { available: boolean; on: boolean }; usage: { hours: number; bytes: number }; limits: { hours: number; storageGigabytes: number }; sessions: { id: string; name: string | null; device?: string; /** An assistant's key. */ reading: boolean; createdAt: string; usedAt: string; current: boolean }[] }
 
 const read = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = new FormData(e.currentTarget); return (name: string) => String(d.get(name) ?? '') }
@@ -34,14 +34,36 @@ function AskEmail({ title, path, note, onBack }: { title: string; path: string; 
   return <Gate key={path} title={title} button="Send the link" submit={f => { email = f('email').trim(); return api.post(path, { email }) }} onDone={() => setSent(email)} after={back}><p className="muted">{note}</p><label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label></Gate>
 }
 
+const STATE = 'audre.state'
+/** Off to TLK.ai, which sends this browser back with a pass. What we make up here has to come back with it. */
+function leaveFor(entrance: string) { const state = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join(''); sessionStorage.setItem(STATE, state); location.assign(`${entrance}?state=${state}`) }
+/** Opened from a link on TLK.ai, with a pass or, before that, without one. */
+export function FromTlk({ pass, onDone }: { pass: string; onDone: () => void }) {
+  const [session, setSession] = useState<Session>(), [need, setNeed] = useState<'code' | 'terms'>(), [error, setError] = useState(''), begun = useRef(false)
+  const show = (more: { code?: string; terms?: string } = {}) => api.post('/session/pass', { pass, state: sessionStorage.getItem(STATE) ?? '-'.repeat(20), ...more }).then(() => { sessionStorage.removeItem(STATE) }, (e: unknown) => { if (e instanceof ApiError && e.code === 'code_needed') setNeed('code'); else if (e instanceof ApiError && e.code === 'terms') setNeed('terms'); throw e })
+  useEffect(() => {
+    if (begun.current) return; begun.current = true
+    void api.get<Session>('/session').then(s => { setSession(s); if (s.signedIn && !pass) return onDone(); if (!s.entrance) return onDone(); if (!pass) return leaveFor(s.entrance); return show().then(onDone, (e: unknown) => { if (!(e instanceof ApiError && ['code_needed', 'terms'].includes(e.code))) setError(message(e)) }) }, e => setError(message(e)))
+  })
+  if (need === 'code') return <Gate title="Enter your code" button="Sign in" onDone={onDone} submit={f => show({ code: f('code') })}><label>Code<input name="code" autoComplete="one-time-code" autoCapitalize="off" required autoFocus aria-describedby="code-hint" /></label><small id="code-hint" className="muted">From your authenticator app, or one of your recovery codes.</small></Gate>
+  const legal = session?.legal
+  if (need === 'terms' && legal) return <Gate title="Start your library" button="Start" onDone={onDone} submit={() => show({ terms: legal.version })}>
+    <label className="check"><input type="checkbox" required /><span>I am 18 or older, and I accept the <a href={legal.terms} target="_blank" rel="noopener">terms of service</a> and the <a href={legal.privacy} target="_blank" rel="noopener">privacy policy</a>.</span></label>
+    <label className="check"><input type="checkbox" required />I understand that the books I add are sent to this service, which opens them and reads them aloud for me.</label></Gate>
+  return <main className="signin" aria-busy={!error}><Top />{error && <><h1>That did not work</h1><p role="alert">{error}</p>{session?.entrance && <button className="primary" onClick={() => leaveFor(session.entrance!)}>Try again</button>}</>}</main>
+}
+
 export function SignIn({ onDone }: { onDone: () => void }) {
-  const [session, setSession] = useState<Session>(), [code, setCode] = useState(false), [ask, setAsk] = useState<'sign-up' | 'forgot'>()
+  const [session, setSession] = useState<Session>(), [code, setCode] = useState(false), [ask, setAsk] = useState<'sign-up' | 'forgot'>(), [own, setOwn] = useState(false)
   useEffect(() => { api.get<Session>('/session').then(setSession, () => setSession({ passwordRequired: true, signedIn: false })) }, [])
   if (!session) return <main className="signin" aria-busy="true"><Top /></main>
   if (ask === 'sign-up') return <AskEmail title="Create an account" path="/account/sign-up" note="We send a link to make sure the address is yours." onBack={() => setAsk(undefined)} />
   if (ask === 'forgot') return <AskEmail title="Reset your password" path="/account/forgot" note="We send a link for choosing a new one." onBack={() => setAsk(undefined)} />
-  return <Gate title="Open your library" note={TLK ? 'Books has its own account, separate from your sign-in for stations.' : undefined} button={session.hosted ? 'Sign in' : 'Open'} onDone={onDone} submit={f => api.post('/session', session.hosted ? { email: f('email'), password: f('password'), ...(code ? { code: f('code') } : {}) } : { password: f('password') }).catch(e => { if (e instanceof ApiError && e.code === 'code_needed') setCode(true); throw e })}
-    after={session.hosted && <><PasskeySignIn onDone={onDone} />{session.mail && <p><button className="text-button" onClick={() => setAsk('forgot')}>Forgot your password?</button></p>}{session.signUp ? <p>New here? <button className="text-button" onClick={() => setAsk('sign-up')}>Create an account</button></p> : <p className="muted">New accounts need an invitation.{!session.mail && ' Forgot your password? Ask whoever invited you for a new link.'}</p>}</>}>
+  const entrance = session.entrance
+  // An assistant's page has to keep its own address, so it asks for the password.
+  if (entrance && !own && location.pathname === '/') return <main className="signin"><Top /><h1>Open your library</h1><p className="muted">One TLK.ai account opens your stations and your books.</p><button className="primary large" onClick={() => leaveFor(entrance)}>Continue with TLK.ai</button><p><button className="text-button" onClick={() => setOwn(true)}>Use a passkey or password</button></p></main>
+  return <Gate title="Open your library" button={session.hosted ? 'Sign in' : 'Open'} onDone={onDone} submit={f => api.post('/session', session.hosted ? { email: f('email'), password: f('password'), ...(code ? { code: f('code') } : {}) } : { password: f('password') }).catch(e => { if (e instanceof ApiError && e.code === 'code_needed') setCode(true); throw e })}
+    after={session.hosted && <><PasskeySignIn onDone={onDone} />{session.mail && <p><button className="text-button" onClick={() => setAsk('forgot')}>Forgot your password?</button></p>}{session.entrance ? <p><button className="text-button" onClick={() => location.pathname === '/' ? setOwn(false) : location.assign('/')}>Sign in with TLK.ai instead</button></p> : session.signUp ? <p>New here? <button className="text-button" onClick={() => setAsk('sign-up')}>Create an account</button></p> : <p className="muted">New accounts need an invitation.{!session.mail && ' Forgot your password? Ask whoever invited you for a new link.'}</p>}</>}>
     {session.hosted && <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>}
     <label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus={!session.hosted} /></label>
     {code && <label>Code<input name="code" autoComplete="one-time-code" autoCapitalize="off" required autoFocus aria-describedby="code-hint" /></label>}{code && <small id="code-hint" className="muted">From your authenticator app, or one of your recovery codes.</small>}</Gate>
@@ -77,6 +99,7 @@ export function AccountSection() {
     <h3>Where you are signed in</h3>
     <ul className="jobs">{sessions.map(s => <li key={s.id}><div><strong>{s.name ?? (s.device || 'Browser')}</strong> <span className="muted">{s.reading && 'Assistant, only reads. '}{s.current ? 'This one' : `Last used ${day(s.usedAt)}`}</span></div>{!s.current && <button aria-label={`Sign out ${s.name ?? (s.device || 'browser')}, last used ${day(s.usedAt)}`} onClick={() => void act(api.delete(`/account/sessions/${s.id}`), 'Signed out there.')}>Sign out</button>}</li>)}</ul>
     <Activity />
+    {TLK && mail && <p className="muted">If you sign in with TLK.ai, you may not have a password here yet. Access keys, passkeys and deleting the account ask for one. <button className="text-button" onClick={() => void act(api.post('/account/forgot', { email: account.email }), `We sent a link to ${account.email}. Open it to choose a password.`)}>Email me a link to choose one</button></p>}
     <p className="row"><button onClick={() => void api.delete('/session').then(forget).then(() => location.reload())}>Sign out</button><button onClick={() => { setNote(undefined); setPanel('password') }}>Change password</button>{mail && <button onClick={() => { setNote(undefined); setPanel('email') }}>Change email</button>}{account.twoStep.available && <button onClick={() => { setNote(undefined); setPanel('two-step') }}>{account.twoStep.on ? 'Turn off two-step sign-in' : 'Turn on two-step sign-in'}</button>}<button onClick={() => { setNote(undefined); setSecret(''); setReading(false); setPanel('token') }}>Create an access key</button><button className="destructive" onClick={() => { setNote(undefined); setPanel('delete') }}>Delete account…</button></p>
     {panel === 'password' && <Dialog title="Change password" onClose={() => setPanel(undefined)}><form onSubmit={e => { const f = read(e); void act(api.post('/account/password', { current: f('current'), password: f('password') }), 'Password changed. You are signed out everywhere else.') }}>
       <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label><NewPassword label="New password" />{inUse}<button className="primary">Change password</button></form></Dialog>}
@@ -91,7 +114,7 @@ export function AccountSection() {
 }
 
 interface Happening { at: string; kind: string; detail: string; device: string }
-const HOW: Record<string, string> = { password: 'with your password', code: 'with your password and a code', passkey: 'with a passkey' }
+const HOW: Record<string, string> = { password: 'with your password', code: 'with your password and a code', passkey: 'with a passkey', tlk: 'with TLK.ai' }
 const HAPPENED: Record<string, (detail: string) => string> = {
   joined: () => 'Account created', signed_in: d => `Signed in ${HOW[d] ?? ''}`, code_refused: () => 'Right password, but a wrong code. Nobody got in', password_changed: () => 'Password changed', password_reset: () => 'Password reset with a link from email', email_changed: () => 'Email address changed',
   two_step_on: () => 'Two-step sign-in turned on', two_step_off: () => 'Two-step sign-in turned off', passkey_added: d => `Passkey added: ${d}`, passkey_removed: () => 'Passkey removed', key_created: d => `Access key created: ${d}`, assistant_allowed: d => `Assistant let in: ${d}`,

@@ -51,6 +51,27 @@ export class Accounts {
     await this.#db.pool.query('DELETE FROM attempts WHERE key = $1', [hash(`email ${email}`)])
     return this.#session(a.id, { strong: !!a.totp, sealed: a.password })
   }
+  /**
+   * TLK.ai vouches for the address, as an emailed link would. Two-step sign-in is still asked for, and a locked account stays locked.
+   * Someone new gets an account with a password nobody knows. They can choose one later with an emailed link.
+   */
+  async vouched(pass: { email: string; id: string }, from: string, { code = '', terms, start }: { code?: string | undefined; terms?: string | undefined; start?: { hours: number; storageGigabytes: number } | undefined }): Promise<{ session: string; joined: boolean }> {
+    await this.limit(`from ${from}`, 30, 900)
+    const find = async () => (await this.#db.pool.query('SELECT id, disabled, totp, password FROM accounts WHERE email = $1', [pass.email])).rows[0]
+    let a = await find(); const joined = !a
+    if (a?.disabled) throw new CloudError(403, 'locked', 'This account is locked. Contact us if you think that is a mistake.')
+    if (a?.totp) {
+      await this.limit(`email ${pass.email}`, 10, 900)
+      if (!code.trim()) throw new CloudError(401, 'code_needed', 'Enter the code from your authenticator app.')
+      if (!await this.#passes(a.id, code)) throw new CloudError(401, 'wrong_code', 'That code is not right, or was already used. Wait for the next one, or use a recovery code.')
+    }
+    if (!a && !start) throw new CloudError(403, 'closed', 'New accounts need an invitation.')
+    if (!a && !terms) throw new CloudError(409, 'terms', 'Accept the terms and privacy policy to continue.')
+    // Counting to one is what uses a pass up.
+    await this.limit(`pass ${pass.id}`, 1, 600)
+    if (!a) { await this.#db.pool.query('INSERT INTO accounts (email, password, hours, storage_gb, terms, terms_at) VALUES ($1, $2, $3, $4, $5, now()) ON CONFLICT DO NOTHING', [pass.email, await seal(token()), start!.hours, start!.storageGigabytes, terms]); a = await find() }
+    return { session: await this.#session(a.id, { strong: !!a.totp, sealed: a.password }), joined }
+  }
   /** An assistant's key is nobody, except where `reading` is asked for. There, every other key is nobody. */
   async who(t: string | undefined, reading = false): Promise<Account | undefined> {
     if (!t) return undefined

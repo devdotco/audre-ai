@@ -56,7 +56,7 @@ describe('plans over time', () => {
     expect(billing.entitlement('ann').plan).toBe('cloud'); now += 2 * DAY; expect(billing.entitlement('ann').plan).toBeNull()
   })
   it('keeps a cancelled plan until its end, and shows it will not renew', async () => { await billing.handle(event(subscription({ cancel_at_period_end: true }))); expect(billing.entitlement('ann')).toMatchObject({ plan: 'cloud', renews: false }) })
-  it('counts people on each plan', async () => { expect(billing.summary().plans.map(p => p.people)).toEqual([0, 0]); await billing.handle(event(subscription())); expect(billing.summary()).toEqual({ plans: [{ name: 'Audre Cloud', people: 1 }, { name: 'Audre Pro', people: 0 }], unpaid: 0 }); await billing.handle(event(subscription({ status: 'past_due' }))); expect(billing.summary().unpaid).toBe(1); expect(JSON.stringify(billing.summary())).not.toContain('ann') })
+  it('counts people on each plan', async () => { expect(billing.summary().plans.map(p => p.people)).toEqual([0, 0]); await billing.handle(event(subscription())); expect(billing.summary()).toEqual({ plans: [{ name: 'TLK.ai Books', people: 1 }, { name: 'TLK.ai Books Pro', people: 0 }], unpaid: 0 }); await billing.handle(event(subscription({ status: 'past_due' }))); expect(billing.summary().unpaid).toBe(1); expect(JSON.stringify(billing.summary())).not.toContain('ann') })
   it('grants nothing for an unknown price', async () => { await billing.handle(event(subscription({ items: { data: [{ current_period_end: now, price: { id: 'p', lookup_key: null } }] } }))); expect(billing.entitlement('ann').plan).toBeNull() })
 })
 describe('without a webhook', () => {
@@ -93,7 +93,7 @@ describe('checkout', () => {
   })
   it('says what someone pays, also after checkout closed or the price changed for others', async () => {
     const shut = new Billing(stripe, { ...config, open: false, seller: 'Our Company' }, () => now), s = subscription(); s.items.data[0].price.unit_amount = 599; await shut.handle(event(s))
-    expect(shut.plans()).toEqual([]); expect(shut.entitlement('ann')).toMatchObject({ plan: 'cloud', name: 'Audre Cloud', cents: 599, seller: 'Our Company' }); expect(shut.entitlement('bob')).toMatchObject({ plan: null, name: null, cents: null }); shut.close()
+    expect(shut.plans()).toEqual([]); expect(shut.entitlement('ann')).toMatchObject({ plan: 'cloud', name: 'TLK.ai Books', cents: 599, seller: 'Our Company' }); expect(shut.entitlement('bob')).toMatchObject({ plan: null, name: null, cents: null }); shut.close()
   })
   it('asks Stripe before an account goes, and closes pages that could still be paid', async () => {
     const leave = async (account = 'ann') => (await (await call('/v1/leave', { account })).json() as { paying: boolean }).paying

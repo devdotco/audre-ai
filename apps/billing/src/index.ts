@@ -107,7 +107,7 @@ export class Billing {
   }
   checkout(account: string, email: string, planId: string): Promise<string> { return this.inTurn(account, () => this.openCheckout(account, email, planId)) }
   private async openCheckout(account: string, email: string, planId: string): Promise<string> {
-    if (!this.config.open) throw new BillingError(503, 'Audre Cloud is not on sale yet.')
+    if (!this.config.open) throw new BillingError(503, 'TLK.ai Books is not on sale yet.')
     if (this.full()) throw new BillingError(503, 'All places are taken for now. We sell only as many plans as our servers can carry. Please try again later.')
     const plan = PLANS.find(p => p.id === planId)
     if (!plan) throw new BillingError(404, 'There is no such plan.')

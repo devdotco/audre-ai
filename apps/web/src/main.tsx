@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { StrictMode, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Invited, type Session, SignIn, Top } from './account.tsx'
+import { FromTlk, Invited, type Session, SignIn, Top } from './account.tsx'
 import { AdminView } from './admin.tsx'
 import { api, message, type Settings, type Status } from './api.ts'
 import { TLK } from './brand.ts'
@@ -45,6 +45,7 @@ function App() {
   // Someone else may have signed in, so what is kept here for the last person goes before anything is shown.
   const enter = () => void api.get<Session>('/session').then(s => belongsTo(s.account), () => {}).then(() => { setLocked(false); void refresh() })
   if ((at.page === 'join' || at.page === 'start' || at.page === 'reset' || at.page === 'email') && at.id) return <Invited kind={at.page} secret={at.id} onDone={() => { history.replaceState(null, '', '#/'); setAt(route()); enter() }} />
+  if (at.page === 'tlk') return <FromTlk key={at.id} pass={at.id} onDone={() => { history.replaceState(null, '', '#/'); setAt(route()); enter() }} />
   if (locked) return <SignIn onDone={enter} />
   if (!status || !settings) return <main className="signin" aria-busy={!error}><Top />{error && <><p role="alert">{error}</p><button className="primary" onClick={() => void refresh()}>Try again</button></>}</main>
   const shared = { status, settings, refresh }

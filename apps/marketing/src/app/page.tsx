@@ -47,7 +47,7 @@ export default function Home() {
 
     <section className="band"><div className="intro"><h2>Where it runs</h2></div>
       <div className="paths"><div><h3>On your computer</h3><p className="state yes">Works now</p><p>The whole reader, free, for any purpose. Use the Mac app, a browser on the same computer, or the command line. Put it on a home server to reach it from your other devices.</p><p><a href="/open-source">Open source</a> <a href="/self-hosted">Self-hosting</a></p></div>
-        <div><h3>In our cloud</h3><p className="state">Paid</p><p>For listening on any device without running anything. From {money(PLANS[0]!.cents)} a month, with a clear allowance and no surprise charges. Nothing in the free app is held back to sell it.</p><p><a href="/cloud">About Audre Cloud</a> <a href="/pricing">Pricing</a></p></div></div><Get /></section>
+        <div><h3>In our cloud</h3><p className="state">Paid</p><p>For listening on any device without running anything. From {money(PLANS[0]!.cents)} a month, with a clear allowance and no surprise charges. Nothing in the free app is held back to sell it.</p><p><a href="/cloud">About TLK.ai Books</a> <a href="/pricing">Pricing</a></p></div></div><Get /></section>
 
     <section className="band questions"><div className="intro"><h2>Questions</h2><p><a href="/faq">All questions</a></p></div><div>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></section>
   </>

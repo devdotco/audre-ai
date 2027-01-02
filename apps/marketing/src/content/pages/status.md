@@ -23,7 +23,7 @@ group: resources
 | Marking each word as it is spoken | Tests with the real voice in a browser. A separate speech recognizer agreed within 0.03 seconds for a typical word, and 0.2 at worst, on a 43-word passage. Needs Safari 17.2, Chrome 105, Firefox 140 or newer |
 | Voices your device already has | Browser tests with a stand-in, and by hand with a Spanish voice on a Mac. Not tried on phones |
 | Reading scanned PDFs, in English | Tests with made-up scans, and four pages of real ones from 1860 to 1915. Mostly right, with some wrong words. Handwriting is not supported |
-| Listening to Audre Cloud without a stop between sentences | Browser tests with a slow and failing server, in Chromium on a computer. Not tried on many real phones with the screen locked |
+| Listening to TLK.ai Books without a stop between sentences | Browser tests with a slow and failing server, in Chromium on a computer. Not tried on many real phones with the screen locked |
 | Saving books in a browser and playing them offline | Browser tests with the real voice and the network switched off, in Chromium on a computer. Not tried on many real phones |
 | A PDF's printed pages beside the text | Browser tests |
 | Up next, and saving notes, text and sentence times | Browser tests |
@@ -53,7 +53,7 @@ group: resources
 - **Screen readers.** Nobody has tested Audre with VoiceOver or NVDA yet.
 - **Docker on a Raspberry Pi.** It runs on ARM servers, but nobody has tried a small computer.
 
-- **Audre Cloud.** It opened on December 30, 2026, on one small server. It has been tested by programs and by its makers, not yet by many people at once. Nobody outside the project has reviewed its security.
+- **TLK.ai Books.** It opened on December 30, 2026, on one small server. It has been tested by programs and by its makers, not yet by many people at once. Nobody outside the project has reviewed its security.
 
 ## Not built
 
@@ -65,4 +65,4 @@ group: resources
 
 ## If a service is down
 
-The free app runs on your computer, so no service of ours can stop it. Audre Cloud runs on our server, and the top of this page says whether it answers now. We do not keep a public record of past outages yet. Downloading the voice depends on Hugging Face, which has [its own status page](https://status.huggingface.co).
+The free app runs on your computer, so no service of ours can stop it. TLK.ai Books runs on our server, and the top of this page says whether it answers now. We do not keep a public record of past outages yet. Downloading the voice depends on Hugging Face, which has [its own status page](https://status.huggingface.co).
