@@ -93,6 +93,7 @@ Names and purposes only. Keep the values in `.env` or your host's secret store, 
 | `AUDRE_TRUST_PROXY`, `AUDRE_OWN_ADDRESSES` | Your proxy may name visitors, and addresses Audre must never fetch from |
 | `AUDRE_SMTP_URL`, `AUDRE_MAIL_FROM` | Email. The address holds the mail service's password |
 | `AUDRE_SIGNUP`, `AUDRE_SIGNUP_HOURS`, `AUDRE_SIGNUP_GB` | Open sign-up, and what a new account gets |
+| `AUDRE_PART_OF` | Only for the copy that is TLK.ai Books: `tlk` gives it that name and look. Leave it out on your own server |
 | `AUDRE_TERMS_URL`, `AUDRE_PRIVACY_URL`, `AUDRE_TERMS_VERSION` | Your terms |
 | `AUDRE_LEAKED_PASSWORDS` | `off` stops the check against leaked passwords |
 | `AUDRE_BILLING_URL`, `AUDRE_BILLING_TOKEN` | The billing service, and the secret shared with it |

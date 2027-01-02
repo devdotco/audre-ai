@@ -9,6 +9,7 @@
 import { CHARACTERS_PER_SECOND } from '../../../packages/document-format/src/segment.ts'
 import { readWordHeader, wordTimes, type WordTime } from '../../../packages/tts-contract/src/wav.ts'
 
+import { NAME } from './brand.ts'
 import { deviceVoices, hush, say } from './device.ts'
 import { canStream, Stream } from './stream.ts'
 
@@ -91,7 +92,7 @@ export class Player {
         r = await fetch(this.#source.url(n), { signal, ...(this.#source.small ? { headers: { accept: 'audio/mpeg' } } : {}) })
         if (r.status === 204) return null
         if (r.ok) { const blob = await r.blob(); return { blob, words: blob.type === 'audio/wav' ? wordTimes(new Uint8Array(await blob.arrayBuffer())) : readWordHeader(r.headers.get('x-audre-words')) } }
-      } catch (error) { if (signal.aborted) throw error; if (last) throw new Error('Audre could not be reached, and this passage is not saved on this device. Check your connection, then press play.') }
+      } catch (error) { if (signal.aborted) throw error; if (last) throw new Error(`${NAME} could not be reached, and this passage is not saved on this device. Check your connection, then press play.`) }
       if (r && !r.ok && (last || (r.status < 500 && r.status !== 429))) throw new Error(((await r.json().catch(() => null)) as { error?: { message: string } } | null)?.error?.message ?? 'This passage could not be read aloud.')
       await new Promise<void>(done => { const t = setTimeout(done, AGAIN[tries]! * 1000); signal.addEventListener('abort', () => { clearTimeout(t); done() }, { once: true }) }); signal.throwIfAborted()
     }

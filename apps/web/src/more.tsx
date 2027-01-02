@@ -2,6 +2,7 @@
 /** What can be done with a book besides reading it: keep it on this device, line up what comes next, and save its words. */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api, message, type AudreDocument, type DocumentSummary, type Settings } from './api.ts'
+import { NAME } from './brand.ts'
 import type { Shared } from './library.tsx'
 import { isFor, keep, KEPT_BYTES_PER_SECOND, needsKeeping, snapshot, stopKeeping, subscribe, unkeep } from './offline.ts'
 import { CHARACTERS_PER_SECOND } from './player.ts'
@@ -36,7 +37,7 @@ export function KeepHere({ summary, doc, starts, count, section, status, setting
   const characters = doc.sections.flatMap((s, i) => scope === 'all' || i === section ? s.blocks : []).reduce((n, b) => n + (b.kind === 'image' ? 0 : b.text.length), 0), seconds = characters / CHARACTERS_PER_SECOND, size = seconds * KEPT_BYTES_PER_SECOND
   const start = () => { setError(''); keep(summary.id, summary.title, doc, Array.from({ length: to - from }, (_, i) => from + i), settings).catch(e => setError(message(e))) }
   return <section className="keep"><h3>Listen without a connection</h3>
-    {mine && !mine.error ? <><p role="status">Saving to this device: {mine.done.toLocaleString()} of {mine.total.toLocaleString()} sentences. Keep Audre open until it is done.</p><progress value={mine.done} max={mine.total || 1} aria-label="Saving" /><button onClick={stopKeeping}>Stop</button></>
+    {mine && !mine.error ? <><p role="status">Saving to this device: {mine.done.toLocaleString()} of {mine.total.toLocaleString()} sentences. Keep {NAME} open until it is done.</p><progress value={mine.done} max={mine.total || 1} aria-label="Saving" /><button onClick={stopKeeping}>Stop</button></>
       : <>{have && <p role="status">{have.done >= have.total ? 'Saved on this device' : `Partly saved on this device: ${have.done.toLocaleString()} of ${have.total.toLocaleString()} sentences`}.{!isFor(have, settings) && ` It was saved with another voice or pace. Choose ${voiceName(have.voice.split('|')[1] ?? '')} again to hear it without a connection.`}</p>}
         {(mine?.error || error) && <p className="error" role="alert">{mine?.error ?? error}</p>}
         {doc.sections.length > 1 && <label>Save<select value={scope} onChange={e => setScope(e.target.value)}><option value="all">The whole book</option><option value="chapter">This chapter: {doc.sections[section]!.title.slice(0, 50)}</option></select></label>}

@@ -120,7 +120,7 @@ export class Billing {
     if (!price || price.metadata.app !== TAG.app || price.unit_amount !== plan.cents) throw new BillingError(503, 'This plan is not set up in Stripe.')
     const metadata = { ...TAG, account }
     const session = await this.stripe.checkout.sessions.create({ mode: 'subscription', customer, client_reference_id: account, line_items: [{ price: price.id, quantity: 1 }], metadata, subscription_data: { metadata, description: `${plan.name}, from Nead, LLC` },
-      branding_settings: { display_name: 'Audre.ai', button_color: '#0d6670', ...(this.config.returnUrl.startsWith('https:') ? { icon: { type: 'url' as const, url: new URL('/icon-512.png', this.config.returnUrl).href } } : {}) }, custom_text: { submit: { message: `$${(plan.cents / 100).toFixed(2)} is charged every month, plus any tax, until you cancel. Cancel any time in Audre under Settings.` } },
+      branding_settings: { display_name: this.config.brand ?? 'Audre.ai', button_color: this.config.brand ? '#101312' : '#0d6670', ...(this.config.returnUrl.startsWith('https:') ? { icon: { type: 'url' as const, url: new URL('/icon-512.png', this.config.returnUrl).href } } : {}) }, custom_text: { submit: { message: `$${(plan.cents / 100).toFixed(2)} is charged every month, plus any tax, until you cancel. Cancel any time in ${this.config.brand ?? 'Audre'} under Settings.` } },
       ...(this.config.tax ? { automatic_tax: { enabled: true }, billing_address_collection: 'required' as const, customer_update: { address: 'auto' as const, name: 'auto' as const } } : {}), success_url: this.returned(), cancel_url: this.config.returnUrl })
     if (!session.url) throw new Error('Stripe returned no checkout address.')
     return session.url

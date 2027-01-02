@@ -34,9 +34,10 @@ interface Client { name: string; redirects: string[] }
 
 export class Connections {
   readonly #db: Database; readonly #origin: string; readonly #read: typeof fetchPublic; readonly resource: string
-  constructor(db: Database, origin: string, read: typeof fetchPublic = fetchPublic) { this.#db = db; this.#origin = origin; this.#read = read; this.resource = `${origin}/api/v1/mcp` }
+  readonly #name: string
+  constructor(db: Database, origin: string, read: typeof fetchPublic = fetchPublic, name = 'Audre') { this.#name = name; this.#db = db; this.#origin = origin; this.#read = read; this.resource = `${origin}/api/v1/mcp` }
 
-  get about() { return { resource: this.resource, authorization_servers: [this.#origin], scopes_supported: [SCOPE], bearer_methods_supported: ['header'], resource_name: 'Audre' } }
+  get about() { return { resource: this.resource, authorization_servers: [this.#origin], scopes_supported: [SCOPE], bearer_methods_supported: ['header'], resource_name: this.#name } }
   get server() {
     return { issuer: this.#origin, authorization_endpoint: `${this.#origin}/oauth/authorize`, token_endpoint: `${this.#origin}/oauth/token`, registration_endpoint: `${this.#origin}/oauth/register`, revocation_endpoint: `${this.#origin}/oauth/revoke`, response_types_supported: ['code'], response_modes_supported: ['query'], grant_types_supported: ['authorization_code', 'refresh_token'],
       token_endpoint_auth_methods_supported: ['none'], revocation_endpoint_auth_methods_supported: ['none'], code_challenge_methods_supported: ['S256'], scopes_supported: [SCOPE], client_id_metadata_document_supported: true, authorization_response_iss_parameter_supported: true }

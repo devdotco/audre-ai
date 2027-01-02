@@ -28,6 +28,7 @@ x-env: &env
   AUDRE_S3_SECRET: ${AUDRE_S3_SECRET:-}
   # Set AUDRE_SIGNUP=1 to let anyone join. It needs email and your own terms and privacy policy.
   AUDRE_SIGNUP: ${AUDRE_SIGNUP:-}
+  AUDRE_PART_OF: ${AUDRE_PART_OF:-}
   AUDRE_TERMS_URL: ${AUDRE_TERMS_URL:-}
   AUDRE_PRIVACY_URL: ${AUDRE_PRIVACY_URL:-}
   AUDRE_TERMS_VERSION: ${AUDRE_TERMS_VERSION:-}
@@ -98,7 +99,7 @@ services:
     profiles: [billing]
     depends_on: {}
     command: [node, apps/billing/src/main.ts]
-    environment: { STRIPE_SECRET_KEY: "${STRIPE_SECRET_KEY:-}", STRIPE_ACCOUNT_ID: "${STRIPE_ACCOUNT_ID:-}", AUDRE_BILLING_TOKEN: "${AUDRE_BILLING_TOKEN:-}", AUDRE_BILLING_DATA_DIR: /data, AUDRE_BILLING_PLACES: "${AUDRE_BILLING_PLACES:-}", AUDRE_BILLING_HOST: 0.0.0.0, AUDRE_BILLING_RETURN_URL: "${AUDRE_ORIGIN}/#/settings", AUDRE_BILLING_LIVE: "${AUDRE_BILLING_LIVE:-}", AUDRE_BILLING_OPEN: "${AUDRE_BILLING_OPEN:-}", AUDRE_BILLING_TAX: "${AUDRE_BILLING_TAX:-}", AUDRE_BILLING_SELLER: "${AUDRE_BILLING_SELLER:-}" }
+    environment: { STRIPE_SECRET_KEY: "${STRIPE_SECRET_KEY:-}", STRIPE_ACCOUNT_ID: "${STRIPE_ACCOUNT_ID:-}", AUDRE_BILLING_TOKEN: "${AUDRE_BILLING_TOKEN:-}", AUDRE_BILLING_DATA_DIR: /data, AUDRE_BILLING_PLACES: "${AUDRE_BILLING_PLACES:-}", AUDRE_BILLING_HOST: 0.0.0.0, AUDRE_BILLING_RETURN_URL: "${AUDRE_ORIGIN}/#/settings", AUDRE_BILLING_LIVE: "${AUDRE_BILLING_LIVE:-}", AUDRE_BILLING_OPEN: "${AUDRE_BILLING_OPEN:-}", AUDRE_BILLING_TAX: "${AUDRE_BILLING_TAX:-}", AUDRE_PART_OF: "${AUDRE_PART_OF:-}", AUDRE_BILLING_SELLER: "${AUDRE_BILLING_SELLER:-}" }
     volumes: [billing:/data]
     mem_limit: 512m
     healthcheck: { test: [CMD, node, -e, "fetch('http://localhost:4760/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 5s, retries: 12, start_period: 10s }

@@ -24,13 +24,14 @@ import type { Hooks } from './hooks.ts'
 import type { Job, Jobs } from './jobs.ts'
 import type { Allowances } from './limits.ts'
 import { messages, type Mail, type Send } from './mail.ts'
+import { FILES, page, type PartOf } from './part-of.ts'
 import { NewPasskey, Passkeys, UsedPasskey } from './passkeys.ts'
 import { deviceName, newDevice, Safety, type HappeningKind } from './safety.ts'
 import type { Services } from './services.ts'
 import { PROVIDER, type Ledger, type Store } from './store.ts'
 import { exportFolder, sampleName, sayFolder, speechKey, withVoice, type HostedVoice, type Limits } from './worker.ts'
 
-export * from './accounts.ts'; export * from './admin.ts'; export * from './connections.ts'; export * from './db.ts'; export * from './figures.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './passkeys.ts'; export * from './safety.ts'; export * from './services.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
+export * from './accounts.ts'; export * from './admin.ts'; export * from './connections.ts'; export * from './db.ts'; export * from './figures.ts'; export * from './hooks.ts'; export * from './jobs.ts'; export * from './limits.ts'; export * from './mail.ts'; export * from './objects.ts'; export * from './part-of.ts'; export * from './passkeys.ts'; export * from './safety.ts'; export * from './services.ts'; export * from './store.ts'; export * from './two-step.ts'; export * from './worker.ts'
 
 export interface CloudOptions {
   accounts: Accounts; store: Store; jobs: Jobs; ledger: Ledger; limits: (account: Account) => Promise<Limits>
@@ -59,6 +60,8 @@ export interface CloudOptions {
   leaked?: ((password: string) => Promise<boolean>) | undefined
   /** Lets assistants ask people for access. */
   connections?: Connections | undefined
+  /** The larger site this copy is a part of, whose name and look it takes. */
+  partOf?: PartOf | undefined
 }
 type Env = { Variables: { account: Account; token: string }; Bindings: { incoming?: { socket: { remoteAddress?: string } } } }
 const NewHook = z.object({ url: z.url({ protocol: /^https?$/, message: 'Enter a full address, starting with https://.' }).max(500) }), Told = z.object({ id: z.string(), url: z.string(), createdAt: z.string(), lastStatus: z.number().nullable().describe('What your server answered last. 0 means it could not be reached'), lastAt: z.string().nullable() })
@@ -124,7 +127,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   api.post('/session', json, async c => { const { email, password, code } = await body(c, z.object({ email: z.string().max(254), password: z.string().max(200), code: z.string().max(60).optional() })); const t = await accounts.signIn(email, password, from(c), code).catch(async (e: unknown) => { if (e instanceof CloudError && e.code === 'wrong_code') await safety.refused(email, device(c)); throw e }); await enter(c, t, { how: code?.trim() ? 'code' : 'password', notice: true }); return c.json({ signedIn: true }) })
   /** What is for sale, for the website's pricing page. Empty unless people can both join and pay. */
   api.get('/plans', async c => c.json({ plans: o.signUp && o.billing ? await o.billing.shown() : [] }, 200, { 'Cache-Control': 'public, max-age=60' }))
-  const passkeys = new Passkeys(store.db, accounts, o.origin)
+  const passkeys = new Passkeys(store.db, accounts, o.origin, o.partOf && 'TLK.ai Books')
   api.post('/session/passkey/question', async c => c.json(await passkeys.question(from(c))))
   api.post('/session/passkey', json, async c => { await enter(c, await passkeys.signIn(await body(c, UsedPasskey), from(c)), { how: 'passkey', notice: true }); return c.json({ signedIn: true }) })
   api.delete('/session', async c => { const t = token(c); if (t) await accounts.signOut(t); leave(c); return c.body(null, 204) })
@@ -143,7 +146,7 @@ export function createCloud(o: CloudOptions): Hono<Env> {
   let described: object | undefined
   api.get('/openapi.json', c => c.json(described ??= openapi(o.version, { title: 'Audre hosted API', description: 'The same library API as the free app, for an account on this service. May change until version 1.0.', server: `${o.origin}/api/v1`, key: 'An access key from Settings', routes: { ...Object.fromEntries(Object.entries(ROUTES).filter(([k]) => PUBLIC.has(k) && k !== 'POST /session' && k !== 'DELETE /session')), ...HOOKS } })))
 
-  const connections = o.connections ?? new Connections(store.db, o.origin)
+  const connections = o.connections ?? new Connections(store.db, o.origin, undefined, o.partOf && 'TLK.ai Books')
   app.get('/.well-known/oauth-protected-resource', c => c.json(connections.about)); app.get('/.well-known/oauth-protected-resource/api/v1/mcp', c => c.json(connections.about)); app.get('/.well-known/oauth-authorization-server', c => c.json(connections.server))
   app.all('/.well-known/*', c => c.json({ error: { code: 'not_found', message: 'There is nothing here.' } }, 404))
   const small = bodyLimit({ maxSize: 20_000, onError: () => { throw new CloudError(413, 'too_large', 'That is too long.') } })
@@ -372,11 +375,13 @@ export function createCloud(o: CloudOptions): Hono<Env> {
     const root = resolve(o.webDir)
     app.get('*', c => {
       let path = '/'; try { path = decodeURIComponent(c.req.path) } catch { /* serve the app */ }
+      if (o.partOf && FILES.has(path)) path = `/${o.partOf}${path}`
       const target = resolve(root, `.${path}`), found = target.startsWith(root + sep) && existsSync(target) && statSync(target).isFile()
       // A missing file is missing. A CDN would keep the app's page in its place for hours.
       if (!found && (extname(path) || path.startsWith('/assets/'))) return c.text('Not found', 404, { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
       const file = found ? target : join(root, 'index.html')
-      return c.body(readFileSync(file) as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': found && path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'X-Robots-Tag': 'noindex' })
+      const held = o.partOf && file.endsWith('index.html') ? new TextEncoder().encode(page(readFileSync(file, 'utf8'))) : readFileSync(file)
+      return c.body(held as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': found && path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache', 'X-Robots-Tag': 'noindex' })
     })
   }
   return app

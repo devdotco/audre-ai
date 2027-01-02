@@ -13,7 +13,8 @@ const MOST = 10, failed = () => new CloudError(400, 'passkey_failed', 'That pass
 
 export class Passkeys {
   readonly #db: Database; readonly #accounts: Accounts; readonly #origin: string; readonly #site: string
-  constructor(db: Database, accounts: Accounts, origin: string) { this.#db = db; this.#accounts = accounts; this.#origin = origin; this.#site = new URL(origin).hostname }
+  readonly #name: string
+  constructor(db: Database, accounts: Accounts, origin: string, name = 'Audre') { this.#name = name; this.#db = db; this.#accounts = accounts; this.#origin = origin; this.#site = new URL(origin).hostname }
   /** Each question can be answered once, within five minutes. */
   async #ask(challenge: string, account: string | null): Promise<void> { await this.#db.pool.query('WITH old AS (DELETE FROM challenges WHERE expires_at < now()) INSERT INTO challenges VALUES ($1, $2, now() + interval \'5 minutes\')', [challenge, account]) }
   #answered(account: string | null) { return async (challenge: string) => !!(await this.#db.pool.query('DELETE FROM challenges WHERE challenge = $1 AND account_id IS NOT DISTINCT FROM $2 AND expires_at > now()', [challenge, account])).rowCount }
@@ -22,7 +23,7 @@ export class Passkeys {
   /** The caller has checked the password. */
   async start(account: string, email: string) {
     const { rows } = await this.#db.pool.query('SELECT id, transports FROM passkeys WHERE account_id = $1', [account]); if (rows.length >= MOST) throw new CloudError(409, 'too_many', `You can have ${MOST} passkeys. Remove one first.`)
-    const options = await generateRegistrationOptions({ rpName: 'Audre', rpID: this.#site, userName: email, userID: new TextEncoder().encode(account), attestationType: 'none', excludeCredentials: rows, authenticatorSelection: { residentKey: 'required', userVerification: 'required' } })
+    const options = await generateRegistrationOptions({ rpName: this.#name, rpID: this.#site, userName: email, userID: new TextEncoder().encode(account), attestationType: 'none', excludeCredentials: rows, authenticatorSelection: { residentKey: 'required', userVerification: 'required' } })
     await this.#ask(options.challenge, account); return options
   }
   async finish(account: string, name: string, response: z.infer<typeof NewPasskey>): Promise<void> {

@@ -2,9 +2,14 @@
 /** Everything that only exists when Audre is a hosted service: accounts, invitations and usage. */
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError, message, request } from './api.ts'
+import { NAME, TLK } from './brand.ts'
 import { forget } from './offline.ts'
 import { PasskeyList, PasskeySignIn } from './passkeys.tsx'
+import { SuiteBrand } from './suite.tsx'
 import { Dialog, Mark, megabytes, plural } from './ui.tsx'
+
+/** What stands above a form on an otherwise empty page. */
+export const Top = () => TLK ? <header className="top suite alone"><SuiteBrand /></header> : <Mark />
 
 interface Legal { terms: string; privacy: string; version: string }
 export interface Session { passwordRequired: boolean; signedIn: boolean; hosted?: boolean; account?: string; email?: string; signUp?: boolean; mail?: boolean; legal?: Legal | null }
@@ -14,9 +19,9 @@ const read = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const d = 
 const NewPassword = ({ label = 'Password' }: { label?: string }) => <div><label>{label}<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={200} required aria-describedby="password-hint" /></label><small id="password-hint" className="muted">At least 12 characters.</small></div>
 
 /** The one form on an otherwise empty page. */
-function Gate({ title, button, submit, onDone, children, after }: { title: string; button: string; submit: (field: (name: string) => string) => Promise<unknown>; onDone: () => void; children: ReactNode; after?: ReactNode }) {
+function Gate({ title, note, button, submit, onDone, children, after }: { title: string; note?: string | undefined; button: string; submit: (field: (name: string) => string) => Promise<unknown>; onDone: () => void; children: ReactNode; after?: ReactNode }) {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  return <main className="signin"><Mark /><h1>{title}</h1>
+  return <main className="signin"><Top /><h1>{title}</h1>{note && <p className="muted">{note}</p>}
     <form onSubmit={e => { const field = read(e); setBusy(true); setError(''); submit(field).then(onDone, x => { setError(message(x)); setBusy(false) }) }}>
       {children}{error && <p className="error" role="alert">{error}</p>}<button className="primary" disabled={busy}>{button}</button></form>{after}</main>
 }
@@ -24,7 +29,7 @@ function Gate({ title, button, submit, onDone, children, after }: { title: strin
 /** Asks for an address and sends a link there. The answer is the same whether or not it has an account. */
 function AskEmail({ title, path, note, onBack }: { title: string; path: string; note: string; onBack: () => void }) {
   const [sent, setSent] = useState(''), back = <p><button className="text-button" onClick={onBack}>Back to sign in</button></p>
-  if (sent) return <main className="signin"><Mark /><h1>Check your email</h1><p role="status">We sent a message to <strong>{sent}</strong>. Open the link in it to go on. It can take a few minutes, and may be in your spam folder.</p>{back}</main>
+  if (sent) return <main className="signin"><Top /><h1>Check your email</h1><p role="status">We sent a message to <strong>{sent}</strong>. Open the link in it to go on. It can take a few minutes, and may be in your spam folder.</p>{back}</main>
   let email = ''
   return <Gate key={path} title={title} button="Send the link" submit={f => { email = f('email').trim(); return api.post(path, { email }) }} onDone={() => setSent(email)} after={back}><p className="muted">{note}</p><label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label></Gate>
 }
@@ -32,10 +37,10 @@ function AskEmail({ title, path, note, onBack }: { title: string; path: string; 
 export function SignIn({ onDone }: { onDone: () => void }) {
   const [session, setSession] = useState<Session>(), [code, setCode] = useState(false), [ask, setAsk] = useState<'sign-up' | 'forgot'>()
   useEffect(() => { api.get<Session>('/session').then(setSession, () => setSession({ passwordRequired: true, signedIn: false })) }, [])
-  if (!session) return <main className="signin" aria-busy="true"><Mark /></main>
+  if (!session) return <main className="signin" aria-busy="true"><Top /></main>
   if (ask === 'sign-up') return <AskEmail title="Create an account" path="/account/sign-up" note="We send a link to make sure the address is yours." onBack={() => setAsk(undefined)} />
   if (ask === 'forgot') return <AskEmail title="Reset your password" path="/account/forgot" note="We send a link for choosing a new one." onBack={() => setAsk(undefined)} />
-  return <Gate title="Open your library" button={session.hosted ? 'Sign in' : 'Open'} onDone={onDone} submit={f => api.post('/session', session.hosted ? { email: f('email'), password: f('password'), ...(code ? { code: f('code') } : {}) } : { password: f('password') }).catch(e => { if (e instanceof ApiError && e.code === 'code_needed') setCode(true); throw e })}
+  return <Gate title="Open your library" note={TLK ? 'Books has its own account, separate from your sign-in for stations.' : undefined} button={session.hosted ? 'Sign in' : 'Open'} onDone={onDone} submit={f => api.post('/session', session.hosted ? { email: f('email'), password: f('password'), ...(code ? { code: f('code') } : {}) } : { password: f('password') }).catch(e => { if (e instanceof ApiError && e.code === 'code_needed') setCode(true); throw e })}
     after={session.hosted && <><PasskeySignIn onDone={onDone} />{session.mail && <p><button className="text-button" onClick={() => setAsk('forgot')}>Forgot your password?</button></p>}{session.signUp ? <p>New here? <button className="text-button" onClick={() => setAsk('sign-up')}>Create an account</button></p> : <p className="muted">New accounts need an invitation.{!session.mail && ' Forgot your password? Ask whoever invited you for a new link.'}</p>}</>}>
     {session.hosted && <label>Email<input name="email" type="email" autoComplete="username" required autoFocus /></label>}
     <label>Password<input name="password" type="password" autoComplete="current-password" required autoFocus={!session.hosted} /></label>
@@ -140,7 +145,7 @@ function TwoStep({ on, onClose }: { on: boolean; onClose: () => void }) {
   return <Dialog title="Turn on two-step sign-in" onClose={onClose}>{start ? <form key="code" onSubmit={e => { const f = read(e); run(finish(f('code'))) }}>
       <p>Scan this with an authenticator app, then enter the code it shows.</p>{picture && <svg className="qr" viewBox={`0 0 ${picture.size} ${picture.size}`} role="img" aria-label="QR code for your authenticator app" shapeRendering="crispEdges"><path d={picture.path} /></svg>}
       <p className="muted">On this device, <a href={start.link}>open your authenticator app</a>, or type this key: <code>{start.secret.replace(/(.{4})(?=.)/g, '$1 ')}</code></p>{code('Six digits.')}{problem}<button className="primary">Turn on</button></form>
-    : <form key="password" onSubmit={e => { const f = read(e); run(begin(f('password'))) }}><p className="muted">After your password, Audre will also ask for a code from an app on your phone. This signs you out everywhere else, and ends your access keys.</p>{password}{problem}<button className="primary">Continue</button></form>}</Dialog>
+    : <form key="password" onSubmit={e => { const f = read(e); run(begin(f('password'))) }}><p className="muted">After your password, {NAME} will also ask for a code from an app on your phone. This signs you out everywhere else, and ends your access keys.</p>{password}{problem}<button className="primary">Continue</button></form>}</Dialog>
 }
 
 interface SyncStatus { url: string; include: 'places' | 'books'; busy: boolean; lastAt: string | null; error: string | null; moving: string | null }
