@@ -4,17 +4,19 @@ import { READER_VERSION } from '../../../packages/document-format/src/types.ts'
 import { canReread } from '../../../packages/document-format/src/source.ts'
 import { bookAddress, FREE_BOOKS, firstSentence, fromLibrary, type FreeBook } from './catalog.ts'
 import { api, ApiError, message, request, type AudreDocument, type DocumentSummary, type Imported, type Scan, type Settings, type Status } from './api.ts'
+import { NAME, TLK } from './brand.ts'
 import type { SharedIn } from './main.tsx'
 import { setQueue as lineUp, UpNext } from './more.tsx'
 import { snapshot, subscribe, unkeep } from './offline.ts'
 import { Passages } from './passages.tsx'
 import { CHARACTERS_PER_SECOND } from './player.ts'
+import { SuiteBrand, SuiteFoot } from './suite.tsx'
 import { Dialog, duration, Icon, Mark, megabytes } from './ui.tsx'
 
 export interface Shared { status: Status; settings: Settings; refresh: () => Promise<void> }
 const hue = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 5, 7)
 
-export const Header = ({ children }: { children?: React.ReactNode }) => <header className="top"><a className="brand" href="#/"><Mark /><span>Audre</span></a><div className="spacer" />{children}<a className="icon" href="#/settings" aria-label="Settings"><Icon name="settings" /></a></header>
+export const Header = ({ children }: { children?: React.ReactNode }) => <header className={TLK ? 'top suite' : 'top'}>{TLK ? <SuiteBrand /> : <a className="brand" href="#/"><Mark /><span>Audre</span></a>}<div className="spacer" />{children}<a className="icon" href="#/settings" aria-label="Settings"><Icon name="settings" /></a></header>
 
 export function ModelNotice({ status, refresh }: Pick<Shared, 'status' | 'refresh'>) {
   const { model } = status, [error, setError] = useState('')
@@ -43,7 +45,7 @@ function OlderBooks({ books, hosted, onDone }: { books: DocumentSummary[]; hoste
     setAt(undefined); onDone(`${better ? `${better} ${better === 1 ? 'book was' : 'books were'} improved. Your places and notes were kept.` : 'Nothing needed to change.'}${device ? ` Save ${device === 1 ? 'one' : device} of them on this device again to listen offline.` : ''}${failed ? ` ${failed} could not be read again and stayed as they were.` : ''}`)
   }
   return <section className="notice" aria-label="Better reading">{at !== undefined ? <><div role="status"><h2>Reading your books again</h2><p>{Math.min(at + 1, n)} of {n}</p></div><button onClick={() => { stop.current = true }}>Stop</button></>
-    : <><div><h2>Audre reads files better now</h2><p>It passes over footnotes, formulas and chart labels, and keeps tables in order. {one ? 'One book' : `${n} books`} in your library came before that. {one ? 'It' : 'They'} can be read again from the {one ? 'file' : 'files'} you added. Your places and notes stay. {hosted && 'Only sentences that change count toward your hours again.'}</p></div>
+    : <><div><h2>{NAME} reads files better now</h2><p>It passes over footnotes, formulas and chart labels, and keeps tables in order. {one ? 'One book' : `${n} books`} in your library came before that. {one ? 'It' : 'They'} can be read again from the {one ? 'file' : 'files'} you added. Your places and notes stay. {hosted && 'Only sentences that change count toward your hours again.'}</p></div>
       <div className="row"><button className="primary" onClick={() => void all()}>{one ? 'Read it again' : 'Read them again'}</button><button onClick={() => { localStorage.setItem(KEY, String(READER_VERSION)); setHidden(true) }}>Not now</button></div></>}</section>
 }
 
@@ -86,8 +88,8 @@ export function LibraryView({ status, settings, refresh, given, onGiven }: Share
       <ModelNotice status={status} refresh={refresh} />
       {books && <OlderBooks books={books} hosted={hosted} onDone={n => { setNote(n); void load() }} />}
       {error && <p className="error" role="alert">{error}</p>}<p role="status" className="muted note">{note}</p>
-      {queue.length > 0 && <section className="imports" aria-live="polite">{queue.map((q, i) => <p key={i} className={q.state}><strong>{q.name}</strong> {q.state === 'waiting' ? q.note ?? 'Opening…' : q.state === 'done' ? `Added. ${q.note ?? ''}` : q.note}{q.scan && <> <button onClick={() => void readScan(q.scan!, q.replaces)}>Read the pictures</button> <span className="muted">{hosted ? 'Your Audre account does this, for up to 600 pages a month.' : 'This happens on your computer.'} A page takes a few seconds, and some words may come out wrong. English only.</span></>}{q.reading && <> <button onClick={() => void api.delete(`/scans/${q.reading}`)}>Cancel</button></>}</p>)}{queue.every(q => q.state !== 'waiting') && <button className="quiet" onClick={() => setQueue([])}>Dismiss</button>}</section>}
-      {books && !books.length ? <section className="empty"><h1>What would you like to hear?</h1><p>Add a book, paper or article and Audre reads it to you. {hosted ? 'What you add is sent to your Audre account.' : 'Your files stay on this computer.'}</p><button className="primary large" onClick={() => setAdding(true)}><Icon name="plus" />Add something to read</button><p className="muted">EPUB, PDF, Word, Markdown, HTML, plain text or a web address. You can also drop files here.</p></section>
+      {queue.length > 0 && <section className="imports" aria-live="polite">{queue.map((q, i) => <p key={i} className={q.state}><strong>{q.name}</strong> {q.state === 'waiting' ? q.note ?? 'Opening…' : q.state === 'done' ? `Added. ${q.note ?? ''}` : q.note}{q.scan && <> <button onClick={() => void readScan(q.scan!, q.replaces)}>Read the pictures</button> <span className="muted">{hosted ? `Your ${NAME} account does this, for up to 600 pages a month.` : 'This happens on your computer.'} A page takes a few seconds, and some words may come out wrong. English only.</span></>}{q.reading && <> <button onClick={() => void api.delete(`/scans/${q.reading}`)}>Cancel</button></>}</p>)}{queue.every(q => q.state !== 'waiting') && <button className="quiet" onClick={() => setQueue([])}>Dismiss</button>}</section>}
+      {books && !books.length ? <section className="empty"><h1>What would you like to hear?</h1><p>Add a book, paper or article and {NAME} reads it to you. {hosted ? `What you add is sent to your ${NAME} account.` : 'Your files stay on this computer.'}</p><button className="primary large" onClick={() => setAdding(true)}><Icon name="plus" />Add something to read</button><p className="muted">EPUB, PDF, Word, Markdown, HTML, plain text or a web address. You can also drop files here.</p></section>
         : books && <><div className="tools"><h1>Library</h1><div className="spacer" />{books.length > 1 && <button onClick={() => setNext(true)}>Up next{settings.queue.length > 0 && ` (${settings.queue.filter(id => books.some(b => b.id === id)).length})`}</button>}
           <label className="search"><Icon name="search" size={17} /><input type="search" placeholder="Search" aria-label="Search the library" value={query} onChange={e => setQuery(e.target.value)} /></label>
           {tags.length > 0 && <select aria-label="Filter by tag" value={tag} onChange={e => setTag(e.target.value)}><option value="">All tags</option>{tags.map(t => <option key={t}>{t}</option>)}</select>}
@@ -101,7 +103,7 @@ export function LibraryView({ status, settings, refresh, given, onGiven }: Share
               <div className="about"><h2>{b.title}</h2>{b.author && <p>{b.author}</p>}<p className="muted">{kept[b.id] && <span className="badge">{kept[b.id]!.done >= kept[b.id]!.total ? 'On this device' : 'Partly on this device'}</span>} {read >= 1 ? 'Finished' : read > 0 ? `${Math.max(1, Math.round(read * 100))}% · about ${duration(left)} left` : `About ${duration(left)}`}</p>{read > 0 && read < 1 && <div className="bar" aria-hidden="true"><i style={{ width: `${read * 100}%` }} /></div>}</div>
             </a><button className="icon more" aria-label={`Edit ${b.title}`} onClick={() => setEditing(b)}><Icon name="more" /></button></li>
           })}</ul> : <p className="muted">No title, author or tag matches that search.</p>}{query.trim().length > 1 && <Passages words={query.trim()} />}</>}
-    </main>
+    </main>{TLK && <SuiteFoot />}
     {next && <UpNext settings={settings} refresh={refresh} onClose={() => setNext(false)} />}
     {adding && <AddDialog hosted={hosted} given={given} onClose={() => { setAdding(false); onGiven?.() }} onFiles={f => void add(f)} />}
     {naming && inside !== undefined && <RenameFolder name={inside} taken={folders.map(([f]) => f)} books={books!.filter(b => b.folder === inside)} onClose={() => setNaming(false)} onSaved={to => { setNaming(false); setFolder(to); void load() }} />}
@@ -122,11 +124,11 @@ function AddDialog({ hosted, given, onClose, onFiles }: { hosted: boolean; given
     })().catch(e => { setError(message(e)); setBusy(false) })
   }
   return <Dialog title="Add something to read" onClose={onClose}>
-    {hosted && <p className="muted">What you add is sent to your Audre account, which opens it and reads it aloud. Only add what you may use this way.</p>}
+    {hosted && <p className="muted">What you add is sent to your {NAME} account, which opens it and reads it aloud. Only add what you may use this way.</p>}
     {given && fromLibrary(given.url) && <section className="offer" aria-label="From tlk.ai"><p><strong>{given.title || 'A free book'}</strong> <span className="muted">from the free books at tlk.ai</span></p><button className="primary" disabled={!!busy} onClick={() => submit('/documents/url', { url: given.url })}>{busy ? 'Adding…' : 'Add this book'}</button></section>}
     <button className="drop" onClick={() => picker.current!.click()}><strong>Choose files</strong><span>EPUB, PDF, DOCX, Markdown, HTML or text</span></button>
     <input ref={picker} type="file" hidden multiple accept=".epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml" onChange={e => { if (e.target.files?.length) onFiles([...e.target.files]) }} />
-    <form onSubmit={e => { e.preventDefault(); submit('/documents/url', { url: String(new FormData(e.currentTarget).get('url')) }) }}><label>Web address<div className="join"><input name="url" type="url" required placeholder="https://" defaultValue={given?.url} /><button disabled={!!busy}>Fetch</button></div></label><small className="muted">Audre contacts that website to get the page.</small></form>
+    <form onSubmit={e => { e.preventDefault(); submit('/documents/url', { url: String(new FormData(e.currentTarget).get('url')) }) }}><label>Web address<div className="join"><input name="url" type="url" required placeholder="https://" defaultValue={given?.url} /><button disabled={!!busy}>Fetch</button></div></label><small className="muted">{NAME} contacts that website to get the page.</small></form>
     <p><a href="#/feeds" onClick={onClose}>Feeds and book catalogs</a></p>
     <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget); submit('/documents/text', { title: d.get('title'), text: d.get('text') }) }}><label>Paste text<textarea name="text" rows={4} required defaultValue={given?.text} /></label><div className="join"><input name="title" aria-label="Title (optional)" placeholder="Title (optional)" defaultValue={given?.text ? given.title : ''} /><button disabled={!!busy}>Add text</button></div></form>
     {hosted && <p><a href="#/feeds/free" onClick={onClose}>Free books from tlk.ai</a></p>}
@@ -146,7 +148,7 @@ function RenameFolder({ name, taken, books, onClose, onSaved }: { name: string; 
 
 function EditDialog({ hosted, folders, book, queued, onQueue, onClose, onSaved }: { hosted: boolean; queued: boolean; onQueue: () => void; folders: string[]; book: DocumentSummary; onClose: () => void; onSaved: () => void }) {
   const [error, setError] = useState(''), [confirm, setConfirm] = useState(false), [again, setAgain] = useState('')
-  const reread = () => { setError(''); setAgain('Reading the file…'); api.post<Imported>(`/documents/${book.id}/reread`, {}).then(async r => { const device = !!r.updated && !!snapshot().kept[book.id]; if (device) await unkeep(book.id); setAgain(r.updated ? `The text was replaced. Your place and notes were kept.${device ? ' Save it on this device again to listen offline.' : ''}` : 'Nothing changed. This is already the best reading Audre has.') }, e => { setAgain(''); setError(message(e)) }) }
+  const reread = () => { setError(''); setAgain('Reading the file…'); api.post<Imported>(`/documents/${book.id}/reread`, {}).then(async r => { const device = !!r.updated && !!snapshot().kept[book.id]; if (device) await unkeep(book.id); setAgain(r.updated ? `The text was replaced. Your place and notes were kept.${device ? ' Save it on this device again to listen offline.' : ''}` : `Nothing changed. This is already the best reading ${NAME} has.`) }, e => { setAgain(''); setError(message(e)) }) }
   const run = (work: Promise<unknown>) => work.then(onSaved, e => setError(message(e)))
   return <Dialog title="Edit details" onClose={onClose}>
     <form onSubmit={e => { e.preventDefault(); const d = new FormData(e.currentTarget), cover = d.get('cover') as File; void run((async () => {

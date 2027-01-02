@@ -1,14 +1,14 @@
 ---
 title: What’s new in Audre
 heading: What’s new
-description: What changed in Audre, newest first, in the free app, Audre Cloud and the free library. Includes the mistakes we fixed.
+description: What changed in Audre, newest first, in the free app, TLK.ai Books and the free library. Includes the mistakes we fixed.
 group: resources
 ---
-Audre Cloud always has the newest version. For the free app, get the [latest source](/download) and build it again. Your library stays as it is.
+TLK.ai Books always has the newest version. For the free app, get the [latest source](/download) and build it again. Your library stays as it is.
 
 ## January 2, 2027
 
-**Audre is now part of TLK.ai.** These pages and the free library moved from audre.ai to tlk.ai/books. Old addresses lead to the same page in its new place, so your bookmarks and book catalogs keep working. Your Audre Cloud account, your books and your sign-in are where they were, at app.audre.ai.
+**Audre is now part of TLK.ai.** These pages and the free library moved from audre.ai to tlk.ai/books. Old addresses lead to the same page in its new place, so your bookmarks and book catalogs keep working. Your TLK.ai Books account, your books and your sign-in are where they were, at app.audre.ai.
 
 **New colors.** Audre now wears the colors of TLK.ai: gray, black and one orange, which marks the sound. The sentence and the word being read are orange. Light, dark and sepia are all still there.
 
@@ -22,11 +22,11 @@ If you have a PDF like these, open it and choose to have it read again when Audr
 
 ## December 31, 2026
 
-**Listening on a phone should no longer stop after a minute.** In Audre Cloud, each sentence was a separate sound. Between two of them a phone with a locked screen could decide that nothing was playing, and stop the page until you pressed play again. Now a book is one continuous sound that sentences are added to, and it keeps about two minutes ready. If your connection drops, Audre waits and tries again by itself. We tested this in a browser on a computer, not yet on many phones. If it still stops on yours, please [tell us](/contact) which phone and browser you use. Firefox still plays sentence by sentence.
+**Listening on a phone should no longer stop after a minute.** In TLK.ai Books, each sentence was a separate sound. Between two of them a phone with a locked screen could decide that nothing was playing, and stop the page until you pressed play again. Now a book is one continuous sound that sentences are added to, and it keeps about two minutes ready. If your connection drops, Audre waits and tries again by itself. We tested this in a browser on a computer, not yet on many phones. If it still stops on yours, please [tell us](/contact) which phone and browser you use. Firefox still plays sentence by sentence.
 
-**A faster server for Audre Cloud.** It has twice the cores, and makes the voice at about three times the speed of speech, where it was one and a half. So listening at 2× should now play at 2× without slowing down. If several people listen to new chapters at the same moment, it can still slow down a little.
+**A faster server for TLK.ai Books.** It has twice the cores, and makes the voice at about three times the speed of speech, where it was one and a half. So listening at 2× should now play at 2× without slowing down. If several people listen to new chapters at the same moment, it can still slow down a little.
 
-**Fast listening no longer stops and starts.** In Audre Cloud, our server made the voice at about one and a half times the speed of speech. If you listened at 2×, you ran ahead of it, and the sound stopped every few sentences. Audre now slows down a little instead, shows the speed it is playing at, and goes back to yours when it can. It also gets up to five minutes ready ahead of you, where it was two. To hear a new chapter at your full speed from start to end, save it to your device first: open More, then "Listen without a connection". Audre on your own computer is not affected.
+**Fast listening no longer stops and starts.** In TLK.ai Books, our server made the voice at about one and a half times the speed of speech. If you listened at 2×, you ran ahead of it, and the sound stopped every few sentences. Audre now slows down a little instead, shows the speed it is playing at, and goes back to yours when it can. It also gets up to five minutes ready ahead of you, where it was two. To hear a new chapter at your full speed from start to end, save it to your device first: open More, then "Listen without a connection". Audre on your own computer is not affected.
 
 **A name beside a long text.** Guides often set a short name on the left and a long text on the right, such as "October 15 to December 7" and what you can do then. When the text was longer than about nine lines, or the name took two lines, Audre could drop the name into the middle of a sentence: "managing cybersecurity Adaptive risks". The name now comes first, then the text to its end. A long list beside a short address, such as twenty states and where to send a form, is read the same way. Of 55 guides we tried, ten had such places, and all read better or the same.
 
@@ -84,7 +84,7 @@ The library offers to read your older books again. Your places and notes stay.
 
 **Powers are said as powers.** "10⁶" in a PDF used to be read as "one hundred and six". The number of a source after a full stop is no longer read out either.
 
-**Numbers and short forms sound right.** "Chapter IV" was read as "chapter Roman four", "7:00 p.m." as "seven zero zero", "$3M" as "three dollars M" and "Col." as "Cal". Audre now says chapter four, seven p.m., three million dollars and Colonel. It also says "less than" and "greater than", which it used to leave out. This is for English. Sentences that change are read again the next time you play them, which counts toward your hours on Audre Cloud.
+**Numbers and short forms sound right.** "Chapter IV" was read as "chapter Roman four", "7:00 p.m." as "seven zero zero", "$3M" as "three dollars M" and "Col." as "Cal". Audre now says chapter four, seven p.m., three million dollars and Colonel. It also says "less than" and "greater than", which it used to leave out. This is for English. Sentences that change are read again the next time you play them, which counts toward your hours on TLK.ai Books.
 
 **Tables look and sound like tables.** They used to appear as lines of text, and an empty cell pushed the next one under the wrong heading. If you turn on "Read all tables" in Settings, each row is now read with the names of its columns. Web pages that are mostly a table keep it. Tables in a PDF are still passed over.
 
@@ -94,11 +94,11 @@ The library offers to read your older books again. Your places and notes stay.
 
 **Fixed: one setting reset the others.** From December 28, changing any setting put the rest back to how they started: the voice, pronunciations, followed feeds and Up next. That was our mistake. Settings that were lost have to be made again.
 
-**A free library.** [Search classics](/books), read them on the site, download them or add them to Audre Cloud. Each one has a record of why it is free to share.
+**A free library.** [Search classics](/books), read them on the site, download them or add them to TLK.ai Books. Each one has a record of why it is free to share.
 
-**See whether Audre Cloud is working,** on the [status page](/status).
+**See whether TLK.ai Books is working,** on the [status page](/status).
 
-**Audre Cloud is open to everyone,** with a small number of places to start. [Plans and limits](/pricing)
+**TLK.ai Books is open to everyone,** with a small number of places to start. [Plans and limits](/pricing)
 
 ## December 29, 2026
 
@@ -108,7 +108,7 @@ The library offers to read your older books again. Your places and notes stay.
 - **Questions about a book,** through an AI service you connect yourself.
 - **Search the text of every book** at once.
 - **Typefaces for easier reading,** and paragraphs in Arabic and Hebrew that run from the right.
-- **Passkeys,** two-step sign-in and a list of recent activity on Audre Cloud.
+- **Passkeys,** two-step sign-in and a list of recent activity on TLK.ai Books.
 - **For developers:** speech for any text, signed messages to your own server, and assistants that may read your library but not change it. [Developer tools](/developers)
 
 ## December 28, 2026

@@ -9,6 +9,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "6.0.3",
     "@fontsource/atkinson-hyperlegible": "6.0.0",
     "@fontsource/opendyslexic": "6.0.0",
     "@simplewebauthn/browser": "14.2.0",

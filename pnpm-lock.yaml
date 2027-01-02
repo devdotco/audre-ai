@@ -396,6 +396,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource-variable/archivo':
+        specifier: 6.0.3
+        version: 6.0.3
       '@fontsource/atkinson-hyperlegible':
         specifier: 6.0.0
         version: 6.0.0
@@ -748,6 +751,9 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/archivo@6.0.3':
+    resolution: {integrity: sha512-VSUAY9KtFEdHErpz5WUjWcJmFwhl0wg2gEZqCO59yQgjooh45ah+3XlMeP1WHEO7sZHE17EdXYvpE2TUJOgwfw==}
 
   '@fontsource/atkinson-hyperlegible@6.0.0':
     resolution: {integrity: sha512-50jlNlsmF3ty63hiY88tL/ECFBXuPYOSxZQEOxOP6nZpGqF9F+yFCPzaetFqyApQzczAkS5p0UDPuYVTOgUWhg==}
@@ -2565,6 +2571,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource-variable/archivo@6.0.3': {}
 
   '@fontsource/atkinson-hyperlegible@6.0.0': {}
 

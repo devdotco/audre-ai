@@ -1,22 +1,22 @@
 ---
 title: Terms of service
 heading: Terms of service
-description: The agreement for using tlk.ai/books and Audre Cloud, and how it relates to the license of the free app.
+description: The agreement for using tlk.ai/books and TLK.ai Books, and how it relates to the license of the free app.
 group: legal
 ---
 {effective}
 
-These terms are an agreement between you and {owner} ("Audre", "we" or "us"). By using this website, or by creating an Audre Cloud account, you agree to them. If you do not agree, do not use them. The free app remains available to you under its own license.
+These terms are an agreement between you and {owner} ("Audre", "we" or "us"). By using this website, or by creating a TLK.ai Books account, you agree to them. If you do not agree, do not use them. The free app remains available to you under its own license.
 
 ## What these terms cover
 
-**The Services** are Audre's website at tlk.ai/books, which was at audre.ai until January 2, 2027, and Audre Cloud, the hosted service we run, including its accounts, sync and interfaces for other programs.
+**The Services** are Audre's website at tlk.ai/books, which was at audre.ai until January 2, 2027, and TLK.ai Books, the hosted service we run, including its accounts, sync and interfaces for other programs.
 
 **The Software** is the Audre app and the rest of our published source code. It is licensed under the GNU Affero General Public License, version 3 only (the "AGPL"). **These terms do not apply to your use of the Software, and nothing here limits a right the AGPL gives you.** That includes the sections on indemnity and acceptable use. If you run the Software yourself, only its license applies, including its statement that it comes without warranty.
 
-## Who may use Audre Cloud
+## Who may use TLK.ai Books
 
-You must be at least 18 and able to make a binding contract. If you use Audre Cloud for a company or other organization, you confirm that you may accept these terms for it, and "you" then includes it. You may not use it if the law of the United States or your own country forbids us to provide it to you.
+You must be at least 18 and able to make a binding contract. If you use TLK.ai Books for a company or other organization, you confirm that you may accept these terms for it, and "you" then includes it. You may not use it if the law of the United States or your own country forbids us to provide it to you.
 
 ## Your account
 
@@ -42,7 +42,7 @@ You must be at least 18 and able to make a binding contract. If you use Audre Cl
 
 Being able to open a file in Audre does not mean that you are allowed to copy, share or sell a recording of it. [Copyright](/copyright) explains this in plain words.
 
-**We do not check it first.** We are not required to review Your Content, and we do not endorse it. Keep your own copy of anything that matters. Audre Cloud is not a backup service.
+**We do not check it first.** We are not required to review Your Content, and we do not endorse it. Keep your own copy of anything that matters. TLK.ai Books is not a backup service.
 
 ## Acceptable use
 
@@ -92,7 +92,7 @@ If your plan ends, you can still open and download your library for at least 60 
 
 ## Changes to the Services
 
-We may improve or change the Services, and may limit or stop a feature. If we remove something important that you pay for, or close Audre Cloud, we will give you at least 30 days' notice where we can, time to download your library, and a refund for the unused part of your plan.
+We may improve or change the Services, and may limit or stop a feature. If we remove something important that you pay for, or close TLK.ai Books, we will give you at least 30 days' notice where we can, time to download your library, and a refund for the unused part of your plan.
 
 Anything marked as a preview or test may change or disappear, and is offered as it is.
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-/** Whether Audre Cloud answers, asked from the website's server, which is another machine. */
+/** Whether TLK.ai Books answers, asked from the website's server, which is another machine. */
 const CLOUD = process.env.AUDRE_CLOUD_URL?.replace(/\/$/, ''), KEEP = 30_000, SLOW = 120
 export interface Answer { state: 'working' | 'slow' | 'silent'; at: Date }
 let last: Promise<Answer> | undefined, asked = 0

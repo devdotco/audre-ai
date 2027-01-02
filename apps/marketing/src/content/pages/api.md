@@ -114,9 +114,9 @@ The full description, in OpenAPI 3.1 form, is at `/openapi.json`. It includes ev
 | `GET /exports/:id/file` | The finished file |
 | `GET /backup` and `POST /restore` | Back up and restore |
 
-## On Audre Cloud
+## On TLK.ai Books
 
-[Audre Cloud](/cloud) answers the same addresses for books, speech and audiobooks. The differences:
+[TLK.ai Books](/cloud) answers the same addresses for books, speech and audiobooks. The differences:
 
 - Each request needs an access key from your account, sent as `Authorization: Bearer YOUR_KEY`.
 - Speech counts toward your monthly hours. A WAV of loose text holds up to 1,000 characters.

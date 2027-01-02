@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { Feed, FeedEntry } from '../../../packages/ingest/src/feed.ts'
 import { LIBRARY_CATALOG } from './catalog.ts'
 import { api, message, type DocumentSummary, type Imported } from './api.ts'
+import { NAME } from './brand.ts'
 import { Header, type Shared } from './library.tsx'
 
 /** `free` opens our own library, without following it. */
@@ -24,7 +25,7 @@ export function Feeds({ status, settings, refresh, free }: Shared & { free?: boo
           {mine.has(e.url) ? <a className="button" href={`#/book/${mine.get(e.url)}`} aria-label={`Listen to ${e.title}`}>Listen</a> : e.kind === 'catalog' ? <button disabled={!!busy} aria-label={`Open ${e.title}`} onClick={() => void show([...path, { url: e.url, saved: at.saved }])}>Open</button> : e.kind === 'other' ? <span className="muted">Cannot be opened</span> : <button disabled={!!busy} aria-label={`Get ${e.title}`} onClick={() => void get(e)}>{busy === e.url ? 'Getting…' : 'Get'}</button>}</li>)}</ul> : <p>There is nothing in this list.</p>}
         {feed.next && <p><button disabled={!!busy} onClick={() => void more()}>Show more</button></p>}
         {path.length === 1 && feeds.some(f => f.url === at.saved) && <p><button className="destructive" disabled={!!busy} onClick={() => void api.patch('/settings', { feeds: feeds.filter(f => f.url !== at.saved) }).then(async () => { await refresh(); await show([]) }, fail)}>Stop following</button></p>}</section>
-      : free && busy ? <p role="status" className="muted">Opening the free books…</p> : <section className="feed"><h1>Feeds and catalogs</h1><p className="muted">Follow a website’s RSS or Atom feed, or a book catalog in the OPDS format. {status.hosted ? 'A catalog on your home network cannot be reached from here.' : 'Calibre’s content server works too, on this computer or your home network.'} Audre looks only when you open one.</p>
+      : free && busy ? <p role="status" className="muted">Opening the free books…</p> : <section className="feed"><h1>Feeds and catalogs</h1><p className="muted">Follow a website’s RSS or Atom feed, or a book catalog in the OPDS format. {status.hosted ? 'A catalog on your home network cannot be reached from here.' : 'Calibre’s content server works too, on this computer or your home network.'} {NAME} looks only when you open one.</p>
         {feeds.length > 0 && <ul className="jobs">{feeds.map(f => <li key={f.url}><div><strong>{f.title}</strong> <span className="muted">{new URL(f.url).host}</span></div><button disabled={!!busy} aria-label={`Open ${f.title}`} onClick={() => void show([{ url: f.url, saved: f.url }])}>{busy === f.url ? 'Opening…' : 'Open'}</button></li>)}</ul>}
         <form className="form" onSubmit={e => { e.preventDefault(); void follow(String(new FormData(e.currentTarget).get('url')).trim()) }}><label>Address of the feed, or of the website<div className="join"><input name="url" type="url" required placeholder="https://" /><button className="primary" disabled={!!busy}>{busy === 'add' ? 'Looking…' : 'Follow'}</button></div></label></form>{problem}
         <p className="muted">Only add what you may use this way.</p></section>}

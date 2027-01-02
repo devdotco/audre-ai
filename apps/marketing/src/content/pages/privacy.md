@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 heading: Privacy policy
-description: What the Audre app, this website and Audre Cloud do with information about you, and the choices you have.
+description: What the Audre app, this website and TLK.ai Books do with information about you, and the choices you have.
 group: legal
 ---
 {effective}
@@ -12,7 +12,7 @@ This policy explains how {owner} ("Audre", "we" or "us") handles personal inform
 |---|---|
 | The Audre app on your own computer | Nothing |
 | Our website, tlk.ai/books | Ordinary connection records, and nothing you type into the reader on it |
-| Audre Cloud, our hosted service | Your account details and the books you choose to put there |
+| TLK.ai Books, our hosted service | Your account details and the books you choose to put there |
 
 If someone else runs Audre on their own server and gives you access, they decide what happens to your information, and this policy does not apply. Ask them.
 
@@ -25,7 +25,7 @@ The app contacts others only in these cases, each started by you:
 - **Hugging Face,** when you download the voice. It sees your internet address.
 - **A website you name,** when you add an article by its address, and Project Gutenberg when you add one of the free classics.
 - **A speech service you connect.** It receives the text you listen to, under its own privacy policy. We are not part of that exchange.
-- **A server you connect for sync.** It receives what you chose to sync. If that server is Audre Cloud, the sections below apply.
+- **A server you connect for sync.** It receives what you chose to sync. If that server is TLK.ai Books, the sections below apply.
 
 ## Our website
 
@@ -37,7 +37,7 @@ Our servers, and Cloudflare, which delivers the site for us, process your intern
 
 If you write to us, we keep your message and address for as long as we need them to help you and to keep a record of what was agreed.
 
-## Audre Cloud
+## TLK.ai Books
 
 This section applies only if you create an account.
 
@@ -67,7 +67,7 @@ This section applies only if you create an account.
 
 We never see or store your full card number. You give it to Stripe directly.
 
-Audre Cloud uses two cookies, both needed for it to work and neither for advertising. One keeps you signed in for up to 30 days. The other holds a random mark that tells a browser you have used before from a new one. It stays for up to 400 days, also after you sign out, unless you clear it.
+TLK.ai Books uses two cookies, both needed for it to work and neither for advertising. One keeps you signed in for up to 30 days. The other holds a random mark that tells a browser you have used before from a new one. It stays for up to 400 days, also after you sign out, unless you clear it.
 
 When you choose a password, we check it against the public list of leaked passwords at [Have I Been Pwned](https://haveibeenpwned.com/Passwords). Our server sends that service the first 5 of the 40 characters of a scrambled form of the password, which hundreds of other passwords share. It never sends the password, your address or anything else about you.
 
@@ -82,7 +82,7 @@ If you save a book for offline listening, your browser keeps a copy on that devi
 
 ### What you should know about security
 
-Your connection is encrypted, and accounts are kept apart by the database itself. Audre Cloud is **not** end-to-end encrypted. The service has to open your books to read them aloud, so our servers can technically read them. If that is not acceptable for a document, use the free app, where it never leaves your computer.
+Your connection is encrypted, and accounts are kept apart by the database itself. TLK.ai Books is **not** end-to-end encrypted. The service has to open your books to read them aloud, so our servers can technically read them. If that is not acceptable for a document, use the free app, where it never leaves your computer.
 
 No system is perfectly secure. If a breach affects your personal information, we will tell you and the authorities as the law requires.
 
@@ -106,7 +106,7 @@ We share personal information only with companies that help us run the service, 
 | Cloudflare | Delivers and protects our sites | Connection details, and traffic passing through |
 | Our hosting and storage providers | Run the servers and keep the files | Everything in your account, on our instructions |
 
-Audio in Audre Cloud is made on servers we control, with a voice model we run. Your text is not sent to a separate speech company unless you connect one yourself, with your own key. Our servers then send it the text you listen to with its voices, and its own privacy policy applies.
+Audio in TLK.ai Books is made on servers we control, with a voice model we run. Your text is not sent to a separate speech company unless you connect one yourself, with your own key. Our servers then send it the text you listen to with its voices, and its own privacy policy applies.
 
 If you connect an AI service and ask it about a book, our servers send it your question, the book's title, your last few questions and answers about that book, and passages of up to about 12,000 characters. That service's privacy policy applies, and it decides whether it keeps them. We do not keep your questions or its answers.
 
@@ -143,7 +143,7 @@ We do not make decisions about you by automatic means that have legal or similar
 
 ## Children
 
-Audre Cloud is for adults. You must be 18 to open an account. We do not knowingly collect personal information from children under 13. If you believe a child has given us some, tell us and we will delete it. The app on your computer collects nothing from anyone.
+TLK.ai Books is for adults. You must be 18 to open an account. We do not knowingly collect personal information from children under 13. If you believe a child has given us some, tell us and we will delete it. The app on your computer collects nothing from anyone.
 
 ## Changes
 

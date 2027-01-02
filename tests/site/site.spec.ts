@@ -92,7 +92,7 @@ test.describe('the free library', () => {
     for (const [, src] of (await r.text()).matchAll(/type="image\/jpeg" href="https:\/\/audre\.ai([^"]*)"/g)) expect(existsSync(join(site, 'public', src!)), src).toBe(true)
     // Following the page finds the catalog, and a book's button names the file.
     expect(html('/books')).toMatch(/<link rel="alternate" type="application\/atom\+xml;profile=opds-catalog;kind=acquisition"[^>]*href="https:\/\/audre\.ai\/books\/opds\.xml"/)
-    await page.goto('/books/henry-david-thoreau-walden'); await expect(page.getByRole('link', { name: 'Add to Audre Cloud' })).toHaveAttribute('href', 'https://app.audre.ai/?title=Walden&url=https%3A%2F%2Faudre.ai%2Flibrary%2Fhenry-david-thoreau-walden.epub')
+    await page.goto('/books/henry-david-thoreau-walden'); await expect(page.getByRole('link', { name: 'Add to TLK.ai Books' })).toHaveAttribute('href', 'https://app.audre.ai/?title=Walden&url=https%3A%2F%2Faudre.ai%2Flibrary%2Fhenry-david-thoreau-walden.epub')
   })
   test('every cover, drawing and file it names is there, and nothing in a chapter can run', () => {
     for (const p of paths.filter(chapter)) { const inside = html(p).split('<div class="page">')[1]!.split('<nav class="turn"')[0]!; expect(inside.length, p).toBeGreaterThan(20); expect(inside, p).not.toMatch(/<script|<iframe|\son\w+=|javascript:/i) }

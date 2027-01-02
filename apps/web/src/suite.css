@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The reader as a part of TLK.ai: its typeface, ruled lines and header. Without AUDRE_PART_OF=tlk none of this applies. */
+@import '@fontsource-variable/archivo/wdth.css';
+[data-part-of=tlk] { --sans: 'Archivo Variable', system-ui, sans-serif; --rule: 1.5px solid var(--ink) }
+[data-part-of=tlk] :is(.library, .settings, .signin, .dialog, .empty) :is(h1, h2, h3) { font-family: var(--sans); font-weight: 700; font-stretch: 112%; letter-spacing: -.03em }
+[data-part-of=tlk] :is(.signin, .settings, .library) > h1 { font-size: clamp(2rem, 4vw, 2.9rem); line-height: 1.02 }
+[data-part-of=tlk] .settings section { border-top: var(--rule) }
+[data-part-of=tlk] .about :is(h2, h3) { font-stretch: 100%; letter-spacing: -.01em }
+[data-part-of=tlk] .facts dd { font-family: var(--sans); font-weight: 700 }
+[data-part-of=tlk] :is(button, .button):not(.icon, .text-button, .play, .pick, .passage) { border-radius: 6px; font-weight: 600 }
+[data-part-of=tlk] .dialog:not(.side) { border: var(--rule); border-radius: 12px }
+.wordmark { font: 800 1.7rem/1 var(--sans); font-stretch: 120%; letter-spacing: -.055em } .wordmark i { font-style: normal; color: var(--talk) }
+.suite { gap: .75rem; min-height: 4.5rem; padding-inline: clamp(1.25rem, 4vw, 3rem); border-bottom: var(--rule) } .suite-nav { display: flex; align-items: center; gap: 1.6rem; margin-left: 1.25rem } .suite-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 600; text-decoration: none; text-underline-offset: 8px; white-space: nowrap } .suite-nav a:hover, .suite-nav .here { text-decoration: underline }
+.alone { position: fixed; inset: 0 0 auto; justify-self: stretch } .signin:has(.alone) { padding-top: 6rem; padding-bottom: 2rem } .signin:has(.alone) > .muted { max-width: 20rem; text-align: center }
+[data-part-of=tlk] .page { display: flex; flex-direction: column } [data-part-of=tlk] .page > main { flex: 1 0 auto; width: 100%; align-content: start }
+.suite-foot { border-top: var(--rule); background: #141817; color: #fff; padding: 2.5rem clamp(1.25rem, 4vw, 3rem); display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2.5rem } .suite-foot nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem } .suite-foot a { display: inline-flex; align-items: center; min-height: 44px; color: #c3c9c8; text-decoration: none } .suite-foot a:hover { color: #fff; text-decoration: underline } .suite-foot :focus-visible { outline-color: #fff }
+@media (max-width: 800px) { .suite .away { display: none } .suite-nav { margin-left: .25rem } .suite { min-height: 4rem; padding-inline: 1rem } }

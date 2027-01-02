@@ -3,6 +3,7 @@ import { placesOf } from '../../../packages/document-format/src/words.ts'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Ask, canAsk, type Turn } from './ask.tsx'
 import { api, ApiError, message, type Annotation, type AudreDocument, type DocumentSummary, type ExportInfo, type Settings, type VoiceGroup } from './api.ts'
+import { NAME } from './brand.ts'
 import { chooseHere, chosenHere, deviceLanguage, deviceVoiceName, deviceVoices, hush, languageName, leftOut, say as speak, shortName, subscribeHere, toSay } from './device.ts'
 import { referenceBlocks } from '../../../packages/document-format/src/references.ts'
 import { columnNames, tableRows } from '../../../packages/document-format/src/tables.ts'
@@ -58,7 +59,7 @@ function BookView({ player, summary, doc, flat, starts, saved, status, settings,
   const text = useRef<HTMLElement>(null), say = useCallback((m: string) => { setToast(m); setTimeout(() => setToast(''), 3500) }, [])
   const saveLook = (c: Partial<Look>) => { const next = { ...look, ...c }; setLook(next); localStorage.setItem('audre.look', JSON.stringify(next)); applyTheme(next.theme) }
 
-  useEffect(() => { document.title = `${summary.title} · Audre` }, [summary.title])
+  useEffect(() => { document.title = `${summary.title} · ${NAME}` }, [summary.title])
   // The page follows the voice into a new chapter only while it is speaking.
   useEffect(() => { setViewing(section) }, [section])
   useEffect(() => { window.scrollTo(0, 0) }, [viewing])
@@ -223,7 +224,7 @@ export function VoicePicker({ settings, language = navigator.language, onPick, o
     setPlaying(key); setError('')
     try { const r = await fetch(`/api/v1/voices/sample?${new URLSearchParams({ provider, voice })}`); if (!r.ok) throw new ApiError(r.status, '', (await r.json()).error.message); const a = audio.current = new Audio(URL.createObjectURL(await r.blob())); a.onended = () => setPlaying(''); await a.play() } catch (e) { setPlaying(''); setError(message(e)) }
   }
-  return <Dialog side title="Voice" onClose={onClose}><p className="muted">All voices are synthetic.</p>{error && <p className="error" role="alert">{error}</p>}{groups?.map(g => <section key={g.provider.id} className="voices"><h3>{g.provider.name}</h3><p className="muted">{g.provider.local ? 'Text stays on this computer.' : g.provider.id === HOSTED ? 'Made by your Audre account.' : 'Text is sent to this service.'}{!g.ready && ` ${g.detail ?? ''}`}</p>
+  return <Dialog side title="Voice" onClose={onClose}><p className="muted">All voices are synthetic.</p>{error && <p className="error" role="alert">{error}</p>}{groups?.map(g => <section key={g.provider.id} className="voices"><h3>{g.provider.name}</h3><p className="muted">{g.provider.local ? 'Text stays on this computer.' : g.provider.id === HOSTED ? `Made by your ${NAME} account.` : 'Text is sent to this service.'}{!g.ready && ` ${g.detail ?? ''}`}</p>
     <ul>{g.voices.filter(v => g.provider.id !== 'system' || v.locale.startsWith('en')).map(v => { const chosen = !here && settings.provider === g.provider.id && settings.voice === v.id; return <li key={v.id}><button className="pick" aria-pressed={chosen} disabled={!g.ready} onClick={() => { chooseHere(''); void onPick(g.provider.id, v.id) }}><strong>{v.name}</strong><small>{v.description ?? v.locale}{v.quality && ` · grade ${v.quality}`}</small></button>{(g.provider.local || g.provider.id === HOSTED) && <button className="icon" disabled={!g.ready} aria-label={`${playing === `${g.provider.id}/${v.id}` ? 'Stop' : 'Hear'} ${v.name}`} onClick={() => void sample(g.provider.id, v.id)}><Icon name={playing === `${g.provider.id}/${v.id}` ? 'pause' : 'play'} size={16} /></button>}</li> })}</ul></section>)}<DeviceVoices language={language} here={here} onError={setError} onSample={() => { audio.current?.pause(); setPlaying('') }} /></Dialog>
 }
 
@@ -235,7 +236,7 @@ function DeviceVoices({ language, here, onError, onSample }: { language: string;
   const base = (l: string) => l.split(/[-_]/)[0]!.toLowerCase(), languages = [...new Set(voices.map(v => base(v.lang)))].map(l => [l, languageName(l)] as const).sort((a, b) => a[1].localeCompare(b[1]))
   const chosen = voices.find(v => v.voiceURI === here), pick = shown || base(chosen?.lang ?? (languages.some(([l]) => l === base(language)) ? language : voices[0]!.lang))
   const hear = (v: SpeechSynthesisVoice) => { onSample(); if (playing === v.voiceURI) { hush(); setPlaying(''); return } setPlaying(v.voiceURI); onError(''); speak(v, shortName(v.name), 1).then(done => { if (done) setPlaying('') }, (e: Error) => { setPlaying(''); onError(e.message) }) }
-  return <section className="voices"><h3>Voices on this device</h3><p className="muted">These came with your device. They need no download, and your text stays here. They sound plainer than Audre’s voices, may stop when the screen locks, and cannot be saved to a file. Your choice is for this device only.</p>
+  return <section className="voices"><h3>Voices on this device</h3><p className="muted">These came with your device. They need no download, and your text stays here. They sound plainer than {NAME}’s voices, may stop when the screen locks, and cannot be saved to a file. Your choice is for this device only.</p>
     {languages.length > 1 && <label>Language<select value={pick} onChange={e => setShown(e.target.value)}>{languages.map(([l, name]) => <option key={l} value={l}>{name}</option>)}</select></label>}
     <ul>{voices.filter(v => base(v.lang) === pick).map(v => <li key={v.voiceURI}><button className="pick" aria-pressed={v.voiceURI === here} onClick={() => { if (playing) hush(); setPlaying(''); chooseHere(v.voiceURI) }}><strong>{shortName(v.name)}</strong><small>{languageName(v.lang)}</small></button><button className="icon" aria-label={`${playing === v.voiceURI ? 'Stop' : 'Hear'} ${shortName(v.name)}, ${languageName(v.lang)}`} onClick={() => hear(v)}><Icon name={playing === v.voiceURI ? 'pause' : 'play'} size={16} /></button></li>)}</ul></section>
 }

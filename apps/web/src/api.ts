@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { NAME, named, TLK } from './brand.ts'
 import type { AudreDocument } from '../../../packages/document-format/src/types.ts'
 import type { Annotation, DocumentSummary, ExportStatus, Settings } from '../../../packages/library/src/index.ts'
 import type { ProviderInfo, VoiceInfo } from '../../../packages/tts-contract/src/index.ts'
@@ -18,12 +19,12 @@ export interface ExportInfo { id: string; documentId: string; status: ExportStat
 export interface Imported { unread?: number; document: DocumentSummary; existing: boolean; updated?: boolean; warnings: string[] }
 
 export interface Scan { id: string; state: 'reading' | 'done' | 'failed'; done: number; total: number; document?: DocumentSummary; warnings?: string[]; error?: string }
-export class ApiError extends Error { readonly status: number; readonly code: string; constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code } }
+export class ApiError extends Error { readonly status: number; readonly code: string; constructor(status: number, code: string, message: string) { super(named(message)); this.status = status; this.code = code } }
 
 export async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response
   try { response = await fetch(`/api/v1${path}`, init) }
-  catch (error) { if (init?.signal?.aborted) throw error; throw new ApiError(0, 'offline', 'Audre could not be reached. Check that it is running and that you are connected, then try again.') }
+  catch (error) { if (init?.signal?.aborted) throw error; throw new ApiError(0, 'offline', `${NAME} could not be reached. ${TLK ? 'Check' : 'Check that it is running and'} that you are connected, then try again.`) }
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: { code: string; message: string } } | null
     if (response.status === 401 && body?.error?.code === 'sign_in') window.dispatchEvent(new Event('audre:signin'))

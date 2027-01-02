@@ -2,14 +2,26 @@
 /** The few messages the service sends. Plain text, and never anything a stranger typed. */
 import { createTransport } from 'nodemailer'
 
-export interface Mail { to: string; subject: string; text: string }
+import { nameIn, type PartOf } from './part-of.ts'
+
+export interface Mail { to: string; subject: string; text: string; html?: string }
 export type Send = (mail: Mail) => Promise<void>
 /** `url` is any SMTP service, such as smtps://user:password@mail.example.com:465. */
-export function smtp(url: string, from: string): Send {
+export function smtp(url: string, from: string, partOf?: PartOf): Send {
   if (!/^smtps?:\/\//.test(url)) throw new Error('AUDRE_SMTP_URL must start with smtp:// or smtps://.')
   const secure = url.startsWith('smtps:'), local = /@?(localhost|127\.0\.0\.1)[:/]/.test(url), transport = createTransport({ url, connectionTimeout: 15_000, socketTimeout: 30_000, ...(secure || local ? {} : { requireTLS: true }) })
   // Click tracking would rewrite the secret links in these messages and send them past another company.
-  return async m => { await transport.sendMail({ ...m, from, headers: { 'X-SMTPAPI': JSON.stringify({ filters: { clicktrack: { settings: { enable: 0 } }, opentrack: { settings: { enable: 0 } } } }) } }) }
+  return async m => { await transport.sendMail({ ...(partOf ? dress(m) : m), from, headers: { 'X-SMTPAPI': JSON.stringify({ filters: { clicktrack: { settings: { enable: 0 } }, opentrack: { settings: { enable: 0 } } } }) } }) }
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`), FONT = "'Archivo',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
+const label = (url: string) => /#\/(start|join)\//.test(url) ? 'Create your account' : /#\/reset\//.test(url) ? 'Choose a password' : /#\/email\//.test(url) ? 'Use this address' : /#\/settings/.test(url) ? 'Open Settings' : 'Open your library'
+/** The same message in the name and look of TLK.ai. The plain text still says everything. */
+export function dress(m: Mail): Mail {
+  const subject = nameIn(m.subject), text = nameIn(m.text), said = text.replace(/\n\nTLK\.ai Books$/, '')
+  const line = (l: string) => /^https?:\/\/\S+$/.test(l) ? /\/books\/terms/.test(l) ? `<a href="${esc(l)}" style="color:#101312">${esc(l)}</a>` : `<a href="${esc(l)}" style="display:inline-block;margin:12px 0 4px;padding:14px 22px;background:#ff4f12;border-radius:6px;font-weight:700;color:#101312;text-decoration:none">${label(l)}</a>` : esc(l)
+  const body = said.split('\n\n').map(p => `<p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#101312">${p.split('\n').map(line).join('<br>')}</p>`).join('')
+  return { ...m, subject, text, html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(subject)}</title></head><body style="margin:0;background:#e9ebeb"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e9ebeb"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#f7f8f8;border:2px solid #101312;border-radius:12px;border-collapse:separate;font-family:${FONT}"><tr><td style="padding:18px 28px;border-bottom:2px solid #101312;font-size:24px;font-weight:800;letter-spacing:-1px"><a href="https://tlk.ai" style="color:#101312;text-decoration:none">tlk<span style="color:#ff4f12">.</span>ai</a> <span style="font-weight:600;letter-spacing:0;font-size:17px;color:#4a5250">Books</span></td></tr><tr><td style="padding:30px 28px 14px"><h1 style="margin:0 0 16px;font-size:26px;line-height:1.15;letter-spacing:-.7px;color:#101312">${esc(subject)}</h1>${body}</td></tr><tr><td style="padding:16px 28px;border-top:1px solid #c3c9c8;font-size:14px;line-height:1.5;color:#4a5250">Sent by TLK.ai Books about your account. <a href="https://tlk.ai/books" style="color:#4a5250">tlk.ai/books</a></td></tr></table></td></tr></table></body></html>` }
 }
 
 const end = '\n\nIf you did not ask for this, you can ignore it. Nothing changes.\n\nAudre'

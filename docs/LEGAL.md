@@ -7,7 +7,7 @@
 | Topic | What the draft says | Question |
 |---|---|---|
 | Indemnity | People indemnify Nead, LLC for their content, their use of the audio, and breaking the terms. Not for losses we cause | Is it enforceable against consumers where we sell? Should business plans get an intellectual property indemnity from us? |
-| The AGPL | The terms, indemnity included, cover the website and Audre Cloud only | The license forbids adding restrictions to the app. Is the separation clear enough? |
+| The AGPL | The terms, indemnity included, cover the website and TLK.ai Books only | The license forbids adding restrictions to the app. Is the separation clear enough? |
 | Law and courts | Arkansas law, Benton County courts, as in our other products. No arbitration and no class waiver | Add either? |
 | Liability | Capped at 12 months of fees or $100, whichever is more | Right amount? |
 | Age | 18 for a hosted account | Allow younger readers with a parent or a school? |
