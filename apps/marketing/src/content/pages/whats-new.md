@@ -6,6 +6,12 @@ group: resources
 ---
 Audre Cloud always has the newest version. For the free app, get the [latest source](/download) and build it again. Your library stays as it is.
 
+## January 2, 2027
+
+**Audre is now part of TLK.ai.** These pages and the free library moved from audre.ai to tlk.ai/books. Old addresses lead to the same page in its new place, so your bookmarks and book catalogs keep working. Your Audre Cloud account, your books and your sign-in are where they were, at app.audre.ai.
+
+**New colors.** Audre now wears the colors of TLK.ai: gray, black and one orange, which marks the sound. The sentence and the word being read are orange. Light, dark and sepia are all still there.
+
 ## January 1, 2027
 
 **Titles at the top of the page, in books with short chapters.** Many books print the name of the chapter or section at the top of every page. Audre left it out only when it came back on at least three pages, so in a book with short sections you heard "1.3. The first program" in the middle of a sentence, again and again. It now also goes by the page number beside the title, and by the titles in the book itself. We tried 24 books and long reports: 17 had such titles, and nearly all of them are gone. Sentences that go on from one page to the next are whole again. A cookbook or workbook with a new title on each page keeps its titles.

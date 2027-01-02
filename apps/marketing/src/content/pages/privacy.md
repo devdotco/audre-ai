@@ -11,7 +11,7 @@ This policy explains how {owner} ("Audre", "we" or "us") handles personal inform
 | | What we receive |
 |---|---|
 | The Audre app on your own computer | Nothing |
-| This website, audre.ai | Ordinary connection records, and nothing you type into the reader on it |
+| Our website, tlk.ai/books | Ordinary connection records, and nothing you type into the reader on it |
 | Audre Cloud, our hosted service | Your account details and the books you choose to put there |
 
 If someone else runs Audre on their own server and gives you access, they decide what happens to your information, and this policy does not apply. Ask them.
@@ -27,9 +27,11 @@ The app contacts others only in these cases, each started by you:
 - **A speech service you connect.** It receives the text you listen to, under its own privacy policy. We are not part of that exchange.
 - **A server you connect for sync.** It receives what you chose to sync. If that server is Audre Cloud, the sections below apply.
 
-## This website
+## Our website
 
-The site sets no cookies and has no advertising. Text you type into the "What Audre says" box stays in your browser. The reader on the homepage is a demonstration, and does not send us what you do in it.
+Audre's pages are at tlk.ai/books. Until January 2, 2027 they were at audre.ai, which now sends you there. They are part of TLK.ai, and only its own sign-in sets a cookie. If you use the radio or an account there, [its privacy page](https://tlk.ai/privacy) applies to that.
+
+Audre's pages set no cookies and have no advertising. Text you type into the "What Audre says" box stays in your browser. The reader on the first page is a demonstration, and does not send us what you do in it.
 
 Our servers, and Cloudflare, which delivers the site for us, process your internet address, browser type, the page you asked for and the time. We use this to deliver pages, stop abuse and find faults. We do not use it to build a profile of you.
 

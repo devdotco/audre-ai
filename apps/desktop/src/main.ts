@@ -32,7 +32,7 @@ async function start(): Promise<void> {
   open()
 }
 function open(): void {
-  window = new BrowserWindow({ width: 1180, height: 820, minWidth: 380, minHeight: 520, title: 'Audre', show: false, backgroundColor: '#f5f4f0',
+  window = new BrowserWindow({ width: 1180, height: 820, minWidth: 380, minHeight: 520, title: 'Audre', show: false, backgroundColor: '#e9ebeb',
     // Audio must keep going while the window is hidden.
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } })
   window.once('ready-to-show', () => window?.show()); window.on('closed', () => { window = undefined })

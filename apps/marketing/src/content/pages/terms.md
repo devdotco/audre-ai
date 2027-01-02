@@ -1,7 +1,7 @@
 ---
 title: Terms of service
 heading: Terms of service
-description: The agreement for using audre.ai and Audre Cloud, and how it relates to the license of the free app.
+description: The agreement for using tlk.ai/books and Audre Cloud, and how it relates to the license of the free app.
 group: legal
 ---
 {effective}
@@ -10,7 +10,7 @@ These terms are an agreement between you and {owner} ("Audre", "we" or "us"). By
 
 ## What these terms cover
 
-**The Services** are the website at audre.ai and Audre Cloud, the hosted service we run, including its accounts, sync and interfaces for other programs.
+**The Services** are Audre's website at tlk.ai/books, which was at audre.ai until January 2, 2027, and Audre Cloud, the hosted service we run, including its accounts, sync and interfaces for other programs.
 
 **The Software** is the Audre app and the rest of our published source code. It is licensed under the GNU Affero General Public License, version 3 only (the "AGPL"). **These terms do not apply to your use of the Software, and nothing here limits a right the AGPL gives you.** That includes the sections on indemnity and acceptable use. If you run the Software yourself, only its license applies, including its statement that it comes without warranty.
 

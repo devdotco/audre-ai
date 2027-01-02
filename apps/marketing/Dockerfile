@@ -8,7 +8,9 @@ RUN pnpm install --frozen-lockfile --filter @audre/marketing --filter @audre/web
 ARG AUDRE_SITE_LIVE=0
 # With 1, the free library is fetched from GitHub and shown.
 ARG AUDRE_LIBRARY=0
-ENV AUDRE_SITE_LIVE=$AUDRE_SITE_LIVE AUDRE_LIBRARY=$AUDRE_LIBRARY NEXT_TELEMETRY_DISABLED=1
+# With an address, such as https://tlk.ai/books, every page sends people to the same page there.
+ARG AUDRE_MOVED_TO=
+ENV AUDRE_MOVED_TO=$AUDRE_MOVED_TO AUDRE_SITE_LIVE=$AUDRE_SITE_LIVE AUDRE_LIBRARY=$AUDRE_LIBRARY NEXT_TELEMETRY_DISABLED=1
 RUN node apps/web/demo/build.mjs && node apps/marketing/scripts/library.ts && pnpm --filter @audre/marketing build
 RUN cp -r apps/marketing/public apps/marketing/.next/standalone/apps/marketing/public && cp -r apps/marketing/.next/static apps/marketing/.next/standalone/apps/marketing/.next/static
 
